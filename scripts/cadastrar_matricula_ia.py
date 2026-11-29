@@ -23,6 +23,7 @@ if BASE_DIR not in sys.path:
 
 from config import DB_PATH, EXPORT_BASE_FOLDER, MATRICULAS_INBOX_FOLDER
 from database.connection import DatabaseManager, execute_query
+from database.models import create_tables
 from services.gestores.cliente_manager import limpar_documento, vincular_cliente_propriedade
 from services.gestores.matricula_manager import (
     definir_caminho_documento_sigef,
@@ -687,6 +688,9 @@ def main():
             "erro": "Nenhum dado fornecido. Use --json, --file ou envie JSON via stdin."
         }, ensure_ascii=False))
         sys.exit(1)
+
+    with DatabaseManager() as conn:
+        create_tables(conn)
 
     resultado = processar_matricula_ia(
         payload_dict,
