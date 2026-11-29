@@ -116,16 +116,16 @@ Exemplo de payload limpo (somente campos extraídos):
 ---
 
 ### 3. Gravação Automática no GerenciGeo
-Execute o utilitário oficial de persistência:
+Execute o utilitário oficial de persistência (prefira `--file` apontando para arquivo temporário fora do repositório — ex.: em `%TEMP%` ou `scratch/` da conversa — ou envio via `stdin`, removendo o temporário após o uso; evite `--json '...'` no PowerShell quando houver apóstrofos ou textos extensos):
 ```powershell
-python scripts/cadastrar_cliente_ia.py --json '<PAYLOAD_JSON>'
+python scripts/cadastrar_cliente_ia.py --file '<CAMINHO_JSON_TEMP>'
 ```
 
 **Anexo de arquivos (imagens ou PDFs)**:
 - Passe `--image "<caminho>"` para que o GerenciGeo arquive a cópia em `uploads/documentos_clientes/{id}/` e registre em `cliente_documentos`.
-- Para **múltiplos arquivos** (ex.: frente e verso do documento, ou vários documentos do mesmo cliente), repita `--image`:
+- Para **múltiplos arquivos** (ex.: frente e verso do documento, ou vários documentos do mesmo cliente), repita `--image`. Quando o lote misturar tipos diferentes de documento (ex.: RG + Comprovante de Residência), informe o tipo via prefixo `TIPO:<caminho>`:
   ```powershell
-  python scripts/cadastrar_cliente_ia.py --json '<PAYLOAD_JSON>' --image "frente.jpg" --image "verso.jpg"
+  python scripts/cadastrar_cliente_ia.py --file '<CAMINHO_JSON_TEMP>' --image "RG:frente.jpg" --image "COMPROVANTE_RESIDENCIA:luz.pdf"
   ```
 
 **Regras de Enriquecimento, Simulação e Sobrescrita**:
@@ -142,6 +142,6 @@ python scripts/cadastrar_cliente_ia.py --json '<PAYLOAD_JSON>'
 ### 4. Apresentação do Resumo ao Usuário
 Apresente uma resposta objetiva em Português do Brasil contendo:
 1. Status da operação (`✅ Cliente Cadastrado com Sucesso` ou `🔄 Cadastro Atualizado/Enriquecido`).
-2. Tabela com os dados extraídos e gravados no banco (e indicação de campos que foram preservados, se aplicável).
+2. Tabela com os dados extraídos e gravados no banco (e indicação clara dos itens em `campos_ignorados_por_conflito`, caso o documento traga valores divergentes dos já preservados no cadastro).
 3. Confirmação do(s) documento(s) anexado(s), tipo detectado e ID do cliente no sistema.
 4. Avisos/Pendências técnicas (ex.: falta de dados do cônjuge para INCRA/SIGEF ou algum campo ilegível no documento que precise de confirmação manual).

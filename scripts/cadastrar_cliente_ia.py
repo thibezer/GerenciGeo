@@ -281,6 +281,35 @@ def _inferir_tipo_documento(dados: Dict[str, Any]) -> str:
     return "RG"
 
 
+def _parsear_especificacao_anexo(item: Any) -> tuple[Optional[str], Optional[str]]:
+    """
+    Extrai `(caminho, tipo_documento_opcional)` de uma entrada de anexo.
+    Suporta:
+      - `"C:/caminho/rg.jpg"`
+      - `"COMPROVANTE_RESIDENCIA:C:/caminho/luz.pdf"` (prefixo com 2+ letras/underscore)
+      - `{"caminho": "...", "tipo_documento": "..."}`
+    """
+    if isinstance(item, dict):
+        cam = item.get("caminho") or item.get("path")
+        tipo = item.get("tipo_documento") or item.get("tipo")
+        if tipo:
+            tipo = str(tipo).strip().upper()
+            tipo = "RG" if tipo == "CIN" else tipo
+        return (str(cam).strip() if cam else None, tipo or None)
+
+    if not item or not isinstance(item, str):
+        return None, None
+
+    s = item.strip()
+    m = re.match(r"^([A-Za-z][A-Za-z0-9_]{1,}):(.+)$", s)
+    if m:
+        tipo = m.group(1).strip().upper()
+        tipo = "RG" if tipo == "CIN" else tipo
+        caminho = m.group(2).strip()
+        return caminho or None, tipo
+    return s, None
+
+
 def _hash_arquivo(caminho: str) -> str:
     """Calcula SHA-256 de um arquivo em blocos para detectar anexos duplicados."""
     h = hashlib.sha256()
@@ -296,6 +325,7 @@ def anexar_arquivo_documento(
     dados: Dict[str, Any],
     nome_cliente: Optional[str] = None,
     cpf_cnpj: Optional[str] = None,
+    tipo_documento_forcado: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
     """Copia a imagem/PDF para a pasta oficial de documentos do cliente e registra na base e no histórico."""
     if not caminho_imagem or not os.path.exists(caminho_imagem):
@@ -306,16 +336,30 @@ def anexar_arquivo_documento(
         ext = os.path.splitext(nome_arquivo)[1].lower() or ".png"
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:19]
 
-        tipo_doc = _inferir_tipo_documento(dados)
+        if tipo_documento_forcado:
+            tipo_doc = str(tipo_documento_forcado).strip().upper()
+            if tipo_doc == "CIN":
+                tipo_doc = "RG"
+        else:
+            tipo_doc = _inferir_tipo_documento(dados)
 
-        numero_doc = (
-            dados.get("rg_ie")
-            or dados.get("cnh_numero")
-            or dados.get("certidao_casamento_matricula")
-            or dados.get("cpf_cnpj")
-            or dados.get("cep")
-            or "DOCUMENTO"
-        )
+        if tipo_doc == "CNH":
+            numero_doc = dados.get("cnh_numero") or dados.get("rg_ie") or dados.get("cpf_cnpj") or "DOCUMENTO"
+        elif tipo_doc == "CERTIDAO_CASAMENTO":
+            numero_doc = dados.get("certidao_casamento_matricula") or dados.get("cpf_cnpj") or "DOCUMENTO"
+        elif tipo_doc == "COMPROVANTE_RESIDENCIA":
+            numero_doc = dados.get("cep") or dados.get("cpf_cnpj") or "COMPROVANTE"
+        elif tipo_doc == "CARTAO_CNPJ":
+            numero_doc = dados.get("cpf_cnpj") or "DOCUMENTO"
+        else:
+            numero_doc = (
+                dados.get("rg_ie")
+                or dados.get("cnh_numero")
+                or dados.get("certidao_casamento_matricula")
+                or dados.get("cpf_cnpj")
+                or dados.get("cep")
+                or "DOCUMENTO"
+            )
 
         # Destino
         destino_dir = os.path.join(BASE_DIR, "uploads", "documentos_clientes", str(cliente_id))
@@ -424,12 +468,25 @@ def anexar_arquivo_documento(
         return None
 
 
-def _filtrar_enriquecimento(cliente_id: int, dados: Dict[str, Any], sobrescrever: bool) -> Dict[str, Any]:
+def _valores_equivalentes_cliente(campo: str, val_atual: Any, val_novo: Any) -> bool:
+    if campo in ("cpf_cnpj", "cpf_conjuge", "cep", "cnh_numero"):
+        return re.sub(r"\D", "", str(val_atual or "")) == re.sub(r"\D", "", str(val_novo or ""))
+    if campo in ("sexo", "estado", "rg_orgao", "rg_uf", "rg_orgao_conjuge", "rg_uf_conjuge", "genero_conjuge", "tipo_pessoa"):
+        return str(val_atual or "").strip().upper() == str(val_novo or "").strip().upper()
+    return str(val_atual or "").strip().lower() == str(val_novo or "").strip().lower()
+
+
+def _filtrar_enriquecimento_detalhado(
+    cliente_id: int,
+    dados: Dict[str, Any],
+    sobrescrever: bool,
+) -> tuple[Dict[str, Any], List[Dict[str, Any]]]:
     """
     Em atualizações, preserva dados pré-existentes válidos no banco quando sobrescrever=False,
-    e faz merge de metadados para não apagar chaves já gravadas.
+    faz merge de metadados e registra campos divergentes ignorados para reporte ao usuário.
     """
     dados_filtrados = dict(dados)
+    conflitos: List[Dict[str, Any]] = []
 
     # Merge de metadados existentes
     if "metadados" in dados_filtrados and isinstance(dados_filtrados["metadados"], dict):
@@ -442,10 +499,16 @@ def _filtrar_enriquecimento(cliente_id: int, dados: Dict[str, Any], sobrescrever
         for k, v in dados_filtrados["metadados"].items():
             if sobrescrever or not meta_atual.get(k):
                 meta_atual[k] = v
+            elif str(meta_atual.get(k) or "").strip() != str(v or "").strip():
+                conflitos.append({
+                    "campo": f"metadados.{k}",
+                    "valor_atual": meta_atual.get(k),
+                    "valor_documento": v,
+                })
         dados_filtrados["metadados"] = meta_atual
 
     if sobrescrever:
-        return dados_filtrados
+        return dados_filtrados, []
 
     row_atual = execute_query("""
         SELECT p.nome as nome_completo, p.cpf_cnpj, p.rg as rg_ie, p.genero as sexo,
@@ -464,25 +527,47 @@ def _filtrar_enriquecimento(cliente_id: int, dados: Dict[str, Any], sobrescrever
     """, params=(cliente_id,), fetch_one=True)
 
     if not row_atual:
-        return dados_filtrados
+        return dados_filtrados, []
 
     atual = dict(row_atual)
     resultado = {}
+    ignorar_conflito = {
+        "metadados", "cpf_cnpj", "tipo_documento",
+        "caminho_imagem", "imagem_path", "caminhos_imagens",
+        "nome", "filiacao_mae", "filiacao_pai", "filiacao",
+        "data_nascimento", "data_abertura", "genero", "cpf", "cnpj", "rg",
+        "sobrescrever", "dry_run",
+    }
     for k, v in dados_filtrados.items():
         if k in ("metadados", "cpf_cnpj", "tipo_documento", "caminho_imagem", "imagem_path", "caminhos_imagens"):
             resultado[k] = v
             continue
         if k == "nome":
             continue
+        if k not in atual:
+            resultado[k] = v
+            continue
         valor_atual = atual.get(k)
         # Só preenche se o campo atual no banco estiver vazio/nulo
         if valor_atual is None or (isinstance(valor_atual, str) and not valor_atual.strip()):
             resultado[k] = v
+        elif k not in ignorar_conflito and not _valores_equivalentes_cliente(k, valor_atual, v):
+            conflitos.append({
+                "campo": k,
+                "valor_atual": valor_atual,
+                "valor_documento": v,
+            })
 
     # Garante nome_completo válido exigido por atualizar_cliente
     if "nome_completo" not in resultado and atual.get("nome_completo"):
         resultado["nome_completo"] = atual["nome_completo"]
 
+    return resultado, conflitos
+
+
+def _filtrar_enriquecimento(cliente_id: int, dados: Dict[str, Any], sobrescrever: bool) -> Dict[str, Any]:
+    """Wrapper retrocompatível que retorna apenas o dicionário filtrado para atualização."""
+    resultado, _ = _filtrar_enriquecimento_detalhado(cliente_id, dados, sobrescrever=sobrescrever)
     return resultado
 
 
@@ -576,8 +661,11 @@ def processar_cadastro_ia(
         return {"sucesso": False, "erro": "Nome completo não identificado no documento ou no cadastro existente."}
 
     # 2. Prepara payload final e executa (ou simula em dry_run)
+    campos_ignorados_por_conflito: List[Dict[str, Any]] = []
     if acao == "ATUALIZADO" and cliente_id:
-        dados_update = _filtrar_enriquecimento(cliente_id, dados, sobrescrever=sobrescrever)
+        dados_update, campos_ignorados_por_conflito = _filtrar_enriquecimento_detalhado(
+            cliente_id, dados, sobrescrever=sobrescrever
+        )
         campos_atualizados = [k for k in dados_update.keys() if k not in ("nome_completo", "cpf_cnpj")]
         nome = dados_update.get("nome_completo") or nome
         if dry_run:
@@ -590,6 +678,7 @@ def processar_cadastro_ia(
                 "nome": nome,
                 "cpf_cnpj": cpf_cnpj,
                 "campos_salvos": campos_atualizados,
+                "campos_ignorados_por_conflito": campos_ignorados_por_conflito,
                 "dados_preparados": dados_update,
                 "mensagem": f"[DRY-RUN] Cliente '{nome}' (ID: {cliente_id}) seria atualizado."
             }
@@ -611,6 +700,7 @@ def processar_cadastro_ia(
                 "nome": nome,
                 "cpf_cnpj": cpf_cnpj,
                 "campos_salvos": campos_atualizados,
+                "campos_ignorados_por_conflito": [],
                 "dados_preparados": dados,
                 "mensagem": f"[DRY-RUN] Novo cliente '{nome}' seria cadastrado."
             }
@@ -626,27 +716,40 @@ def processar_cadastro_ia(
         acao = "CRIADO"
 
     # 3. Anexa documento(s) se imagem(ns)/PDF(s) fornecidos
-    caminhos_lista: List[str] = []
+    especificacoes_anexos: List[Any] = []
     if isinstance(caminho_imagem, list):
-        caminhos_lista.extend([c for c in caminho_imagem if c])
+        especificacoes_anexos.extend([c for c in caminho_imagem if c])
     elif isinstance(caminho_imagem, str) and caminho_imagem:
-        caminhos_lista.append(caminho_imagem)
+        especificacoes_anexos.append(caminho_imagem)
 
     for extra_key in ("caminho_imagem", "imagem_path"):
         if dados.get(extra_key):
-            caminhos_lista.append(dados[extra_key])
+            especificacoes_anexos.append(dados[extra_key])
     if isinstance(dados.get("caminhos_imagens"), list):
-        caminhos_lista.extend([c for c in dados["caminhos_imagens"] if c])
+        especificacoes_anexos.extend([c for c in dados["caminhos_imagens"] if c])
+
+    anexos_resolvidos: List[tuple[str, Optional[str]]] = []
+    chaves_vistas = set()
+    for esp in especificacoes_anexos:
+        c_doc, tipo_forcado = _parsear_especificacao_anexo(esp)
+        if not c_doc:
+            continue
+        chave_dedup = (os.path.normcase(os.path.abspath(c_doc)), tipo_forcado)
+        if chave_dedup in chaves_vistas:
+            continue
+        chaves_vistas.add(chave_dedup)
+        anexos_resolvidos.append((c_doc, tipo_forcado))
 
     docs_anexos = []
     avisos_duplicidade = []
-    for c_doc in dict.fromkeys(caminhos_lista):
+    for c_doc, tipo_forcado in anexos_resolvidos:
         info = anexar_arquivo_documento(
             cliente_id,
             c_doc,
             dados,
             nome_cliente=nome,
             cpf_cnpj=cpf_cnpj,
+            tipo_documento_forcado=tipo_forcado,
         )
         if info:
             docs_anexos.append(info)
@@ -695,6 +798,7 @@ def processar_cadastro_ia(
         "nome": nome,
         "cpf_cnpj": cpf_cnpj,
         "campos_salvos": campos_atualizados,
+        "campos_ignorados_por_conflito": campos_ignorados_por_conflito,
         "documento_anexo": doc_info,
         "documentos_anexos": docs_anexos,
         "avisos_duplicidade": avisos_duplicidade,
@@ -707,7 +811,7 @@ def main():
     parser = argparse.ArgumentParser(description="Cadastro de Clientes via IA e OCR Multimodal - GerenciGeo")
     parser.add_argument("--json", type=str, help="Payload JSON contendo os dados extraídos do documento.")
     parser.add_argument("--file", type=str, help="Caminho para arquivo .json contendo os dados.")
-    parser.add_argument("--image", action="append", help="Caminho do print/foto/PDF do documento (pode ser repetido para múltiplos anexos).")
+    parser.add_argument("--image", action="append", help="Caminho do print/foto/PDF do documento (aceita prefixo TIPO:caminho e repetição).")
     parser.add_argument("--sobrescrever", action="store_true", help="Permite sobrescrever campos já preenchidos em clientes existentes.")
     parser.add_argument("--dry-run", action="store_true", help="Simula a operação e exibe os dados preparados sem gravar no banco.")
 

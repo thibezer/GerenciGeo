@@ -11,6 +11,10 @@ _ALIASES_MATRICULA = {
     "ccir": ("codigo_ccir", "ccir"),
     "itr": ("codigo_itr", "itr"),
     "denominacao": ("denominacao_gleba", "denominacao"),
+    "cri_comarca": ("cri_comarca", "comarca"),
+    "cri_circunscricao": ("cri_circunscricao", "cartorio"),
+    "livro_registro": ("livro_registro", "livro"),
+    "folha_registro": ("folha_registro", "folha", "ficha"),
     "valor_itr": ("valor_itr",),
     "georreferenciamento": ("georreferenciamento",),
     "matricula_origem_desenho_id": ("matricula_origem_desenho_id",),
@@ -166,6 +170,7 @@ _MSG_PROP_ARQUIVADA = "Operação Bloqueada: Existe um levantamento ARQUIVADO vi
 _CAMPOS_MONITORADOS = (
     ("numero_matricula", str), ("ccir", str), ("itr", str), ("area_ha", float),
     ("area_sigef_ha", float), ("valor_itr", float), ("denominacao", str), ("georreferenciamento", str),
+    ("cri_comarca", str), ("cri_circunscricao", str), ("livro_registro", str), ("folha_registro", str),
     ("desenho_id", int),
 )
 

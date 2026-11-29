@@ -377,6 +377,88 @@ class TestCadastrarClienteIA(unittest.TestCase):
             if os.path.exists(tmp_path):
                 os.remove(tmp_path)
 
+    def test_sem_duplicidade_cliente_documentos_tipo_por_anexo_conflito_sexo_e_mime(self):
+        from fastapi.testclient import TestClient
+        from api import app
+
+        cpf_teste = "45317828791"
+        row_antigo = execute_query(
+            "SELECT c.id, c.pessoa_id FROM clientes c JOIN pessoas p ON c.pessoa_id = p.id WHERE p.cpf_cnpj = ?",
+            params=(cpf_teste,),
+            fetch_one=True,
+        )
+        if row_antigo:
+            execute_query("DELETE FROM cliente_documentos WHERE pessoa_id = ?", params=(row_antigo["pessoa_id"],), commit=True)
+            execute_query("DELETE FROM clientes WHERE id = ?", params=(row_antigo["id"],), commit=True)
+            execute_query("DELETE FROM pessoas WHERE id = ?", params=(row_antigo["pessoa_id"],), commit=True)
+
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f_rg, \
+             tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as f_comp:
+            f_rg.write(b"\x89PNG\r\n\x1a\nfakepng")
+            f_comp.write(b"%PDF-1.4 fakecomp")
+            p_rg, p_comp = f_rg.name, f_comp.name
+
+        try:
+            res = processar_cadastro_ia(
+                {
+                    "nome_completo": "Joana Sem Sexo Definido",
+                    "cpf_cnpj": cpf_teste,
+                    "rg_ie": "55.444.333-2",
+                    "cidade": "Umuarama",
+                    "estado": "PR",
+                },
+                caminho_imagem=[f"RG:{p_rg}", f"COMPROVANTE_RESIDENCIA:{p_comp}"],
+            )
+            self.assertTrue(res["sucesso"], res)
+            cid = res["cliente_id"]
+            pid = res["pessoa_id"]
+            self.assertEqual(len(res["documentos_anexos"]), 2)
+            self.assertEqual(res["documentos_anexos"][0]["tipo"], "RG")
+            self.assertEqual(res["documentos_anexos"][1]["tipo"], "COMPROVANTE_RESIDENCIA")
+
+            # Apenas 1 linha de RG (enriquecida com o arquivo) e 1 de COMPROVANTE_RESIDENCIA
+            docs_db = execute_query(
+                "SELECT id, tipo_documento, arquivo_path FROM cliente_documentos WHERE pessoa_id = ? ORDER BY id ASC",
+                params=(pid,),
+                fetch_all=True,
+            )
+            self.assertEqual(len(docs_db), 2)
+            self.assertEqual(docs_db[0]["tipo_documento"], "RG")
+            self.assertTrue(docs_db[0]["arquivo_path"])
+
+            # Download da imagem via API retorna MIME image/png (não application/pdf)
+            client = TestClient(app)
+            r_dl = client.get(f"/clientes/{cid}/documentos/{docs_db[0]['id']}/arquivo")
+            self.assertEqual(r_dl.status_code, 200)
+            self.assertTrue(r_dl.headers["content-type"].startswith("image/png"), r_dl.headers)
+
+            # Atualização sem sexo não força "M" e reporta conflito de cidade preservando Umuarama
+            res_upd = processar_cadastro_ia({
+                "cpf_cnpj": cpf_teste,
+                "cidade": "Cruzeiro do Oeste",
+                "endereco_completo": "Rua Nova, 10",
+            })
+            self.assertTrue(res_upd["sucesso"], res_upd)
+            conflitos = res_upd.get("campos_ignorados_por_conflito") or []
+            self.assertTrue(any(c["campo"] == "cidade" and c["valor_atual"] == "Umuarama" for c in conflitos), conflitos)
+
+            row_chk = execute_query(
+                "SELECT p.genero, c.sexo, c.cidade FROM clientes c JOIN pessoas p ON c.pessoa_id = p.id WHERE c.id = ?",
+                params=(cid,),
+                fetch_one=True,
+            )
+            self.assertIsNone(row_chk["genero"])
+            self.assertIsNone(row_chk["sexo"])
+            self.assertEqual(row_chk["cidade"], "Umuarama")
+
+            for doc in res["documentos_anexos"]:
+                if os.path.exists(doc["caminho"]):
+                    os.remove(doc["caminho"])
+        finally:
+            for p_tmp in (p_rg, p_comp):
+                if os.path.exists(p_tmp):
+                    os.remove(p_tmp)
+
 
 if __name__ == "__main__":
     unittest.main()

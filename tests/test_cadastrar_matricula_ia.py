@@ -116,6 +116,100 @@ class TestCadastrarMatriculaIA(unittest.TestCase):
         self.assertEqual(data["numero_matricula"], "554433")
         self.assertEqual(data["area_registrada_ha"], 35.5)
 
+    def test_desenho_tranca_readonly_enriquecimento_e_anti_colisao_comarca(self):
+        num_comum = "112233"
+        rows_old = execute_query(
+            "SELECT id, propriedade_id FROM matriculas WHERE numero_matricula = ?",
+            params=(num_comum,),
+            fetch_all=True,
+        ) or []
+        for r in rows_old:
+            execute_query("DELETE FROM levantamentos WHERE propriedade_id = ?", params=(r["propriedade_id"],), commit=True)
+            execute_query("DELETE FROM matriculas WHERE id = ?", params=(r["id"],), commit=True)
+            execute_query("DELETE FROM propriedades WHERE id = ?", params=(r["propriedade_id"],), commit=True)
+
+        # 1. Criação em Umuarama cria desenho_id automaticamente
+        r_um = processar_matricula_ia({
+            "numero_matricula": num_comum,
+            "nome_propriedade": "Fazenda Umuarama",
+            "municipio": "Umuarama",
+            "cri_comarca": "Umuarama",
+            "uf": "PR",
+            "area_ha": 10.0,
+        })
+        self.assertTrue(r_um["sucesso"], r_um)
+        self.assertIsNotNone(r_um["desenho_id"])
+
+        # 2. Mesmo número em comarca diferente (Iporã) cria propriedade separada, sem colidir
+        r_ip = processar_matricula_ia({
+            "numero_matricula": num_comum,
+            "nome_propriedade": "Fazenda Iporã",
+            "municipio": "Iporã",
+            "cri_comarca": "Iporã",
+            "uf": "PR",
+            "area_ha": 20.0,
+        })
+        self.assertTrue(r_ip["sucesso"], r_ip)
+        self.assertNotEqual(r_ip["propriedade_id"], r_um["propriedade_id"])
+        self.assertNotEqual(r_ip["matricula_id"], r_um["matricula_id"])
+
+        # 3. Atualização sem sobrescrever preserva cri_comarca e reporta conflito; preenche folha vazia
+        r_upd = processar_matricula_ia({
+            "propriedade_id": r_um["propriedade_id"],
+            "numero_matricula": num_comum,
+            "cri_comarca": "Cruzeiro do Oeste",
+            "folha_registro": "42",
+        })
+        self.assertTrue(r_upd["sucesso"], r_upd)
+        self.assertEqual(r_upd["comarca"], "Umuarama")
+        self.assertTrue(
+            any(c["campo"] == "cri_comarca" and c["valor_atual"] == "Umuarama" for c in r_upd["campos_ignorados_por_conflito"]),
+            r_upd["campos_ignorados_por_conflito"],
+        )
+
+        # 4. Atualização com sobrescrever=True altera e grava histórico
+        r_over = processar_matricula_ia(
+            {
+                "propriedade_id": r_um["propriedade_id"],
+                "numero_matricula": num_comum,
+                "cri_comarca": "Umuarama 1º Ofício",
+            },
+            sobrescrever=True,
+        )
+        self.assertTrue(r_over["sucesso"], r_over)
+        self.assertEqual(r_over["comarca"], "Umuarama 1º Ofício")
+        hist = execute_query(
+            "SELECT campo_alterado FROM matricula_historico_logs WHERE id_matricula = ?",
+            params=(r_um["matricula_id"],),
+            fetch_all=True,
+        )
+        self.assertTrue(any(h["campo_alterado"] == "cri_comarca" for h in hist), hist)
+
+        # 5. Tranca Read-Only: levantamento ARQUIVADO bloqueia alteração via IA
+        prof = execute_query("SELECT id FROM profissionais LIMIT 1", fetch_one=True)
+        if not prof:
+            prof_id = execute_query(
+                "INSERT INTO profissionais (nome, registro) VALUES ('Prof Teste', '123')",
+                commit=True,
+            )
+        else:
+            prof_id = prof["id"]
+        lev_id = execute_query(
+            "INSERT INTO levantamentos (propriedade_id, profissional_id, data_inicio, status) VALUES (?, ?, '2026-01-01', 'ARQUIVADO')",
+            params=(r_um["propriedade_id"], prof_id),
+            commit=True,
+        )
+        try:
+            r_blk = processar_matricula_ia({
+                "propriedade_id": r_um["propriedade_id"],
+                "numero_matricula": num_comum,
+                "codigo_itr": "9.999.999-9",
+            })
+            self.assertFalse(r_blk["sucesso"])
+            self.assertEqual(r_blk.get("status_code"), 403)
+        finally:
+            execute_query("DELETE FROM levantamentos WHERE id = ?", params=(lev_id,), commit=True)
+
 
 if __name__ == "__main__":
     unittest.main()

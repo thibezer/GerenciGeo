@@ -49,6 +49,9 @@ saida_rinex/
 saida_ppp/
 saida_hgo/
 uploads/
+*_ia_payload*.json
+payload_*_ia.json
+*_limpo.pdf
 
 # Arquivos de Ferramentas / Editores / IDEs
 .vscode/

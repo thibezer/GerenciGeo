@@ -175,7 +175,51 @@ def salvar_documento_cliente(cliente_id: int, doc_data: dict) -> dict:
         numero = str(doc_data.get("numero", "")).strip()
         if not numero:
             return {"error": "Número do documento é obrigatório."}
-        
+
+        # Se já existe um registro automático sem arquivo físico para o mesmo tipo e número,
+        # enriquece-o com o anexo em vez de criar uma linha duplicada.
+        if doc_data.get("arquivo_path"):
+            doc_sem_anexo = execute_query(
+                """
+                SELECT id FROM cliente_documentos
+                WHERE pessoa_id = ? AND UPPER(tipo_documento) = ? AND TRIM(numero) = ?
+                  AND (arquivo_path IS NULL OR TRIM(arquivo_path) = '')
+                ORDER BY id ASC LIMIT 1
+                """,
+                params=(pessoa_id, tipo, numero),
+                fetch_one=True,
+            )
+            if doc_sem_anexo:
+                execute_query(
+                    """
+                    UPDATE cliente_documentos
+                    SET orgao_emissor = COALESCE(?, orgao_emissor),
+                        uf_emissor = COALESCE(?, uf_emissor),
+                        categoria_cnh = COALESCE(?, categoria_cnh),
+                        data_emissao = COALESCE(?, data_emissao),
+                        data_validade = COALESCE(?, data_validade),
+                        observacoes = COALESCE(?, observacoes),
+                        arquivo_path = ?,
+                        arquivo_nome = ?,
+                        tamanho_bytes = ?
+                    WHERE id = ?
+                    """,
+                    params=(
+                        doc_data.get("orgao_emissor"),
+                        doc_data.get("uf_emissor"),
+                        doc_data.get("categoria_cnh"),
+                        doc_data.get("data_emissao"),
+                        doc_data.get("data_validade"),
+                        doc_data.get("observacoes"),
+                        doc_data.get("arquivo_path"),
+                        doc_data.get("arquivo_nome"),
+                        doc_data.get("tamanho_bytes"),
+                        doc_sem_anexo["id"],
+                    ),
+                    commit=True,
+                )
+                return {"message": "Documento salvo com sucesso", "atualizado_existente": True}
+
         query = """
             INSERT INTO cliente_documentos (
                 pessoa_id, tipo_documento, numero, orgao_emissor, uf_emissor,
@@ -404,7 +448,7 @@ def cadastrar_cliente(cli_data: dict) -> dict:
     cidade = cli_data.get("cidade")
     estado = cli_data.get("estado")
     cep = cli_data.get("cep")
-    sexo = cli_data.get("sexo", "M")
+    sexo = _vazio_para_none(cli_data.get("sexo") or cli_data.get("genero"))
     senha_gov_raw = cli_data.get("senha_gov")
     metadados = cli_data.get("metadados", {})
     documentos = cli_data.get("documentos", [])
@@ -727,7 +771,7 @@ def atualizar_cliente(cliente_id: int, cli_data: dict) -> dict:
     cidade = cli_data.get("cidade")
     estado = cli_data.get("estado")
     cep = cli_data.get("cep")
-    sexo = cli_data.get("sexo") or "M"
+    sexo = _vazio_para_none(cli_data.get("sexo") or cli_data.get("genero") or old_data.get("genero"))
     senha_gov_input = cli_data.get("senha_gov")
     metadados = cli_data.get("metadados")
     documentos = cli_data.get("documentos")

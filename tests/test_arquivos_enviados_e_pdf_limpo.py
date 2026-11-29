@@ -291,6 +291,22 @@ class TestArquivosEnviadosEPdfLimpo(unittest.TestCase):
         data_cli = json.loads(p.stdout)
         self.assertTrue(data_cli["resultados"][0]["ja_enviado"])
 
+    def test_verificar_arquivo_ia_limpar_pdf_inbox_nao_suja_pasta_entrada(self):
+        from config import MATRICULAS_INBOX_FOLDER
+        from scripts.verificar_arquivo_ia import _resolver_saida_pdf_limpo
+
+        origem_inbox = os.path.join(MATRICULAS_INBOX_FOLDER, "certidao_999.pdf")
+        destino = _resolver_saida_pdf_limpo(origem_inbox, None)
+        self.assertNotEqual(
+            os.path.dirname(os.path.abspath(destino)),
+            os.path.abspath(MATRICULAS_INBOX_FOLDER),
+        )
+        self.assertEqual(
+            os.path.dirname(os.path.abspath(destino)),
+            os.path.abspath(tempfile.gettempdir()),
+        )
+        self.assertTrue(destino.endswith("certidao_999_limpo.pdf"))
+
 
 if __name__ == "__main__":
     unittest.main()

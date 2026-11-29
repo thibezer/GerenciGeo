@@ -112,9 +112,9 @@ Monte o JSON com os dados consolidados:
 ---
 
 ### 3. Execução da Automação no GerenciGeo
-Execute o utilitário oficial passando o JSON e os caminhos dos documentos (adicione `--remover-origem` quando o arquivo vier da pasta `Documentos_Entrada_IA`, para apagá-lo da pasta de entrada automaticamente após o arquivamento seguro):
+Execute o utilitário oficial passando o JSON (gravado temporariamente fora do repositório, ex.: `%TEMP%` ou `scratch/` da conversa, e removido após o uso) e os caminhos dos documentos (adicione `--remover-origem` quando o arquivo vier da pasta `Documentos_Entrada_IA`, para apagá-lo da pasta de entrada automaticamente após o arquivamento seguro; use `--sobrescrever` somente quando o usuário pedir para substituir dados já cadastrados na matrícula):
 ```powershell
-python scripts/cadastrar_matricula_ia.py --file '<CAMINHO_JSON>' --pdf '<CAMINHO_DO_PDF>' --memorial-sigef '<CAMINHO_MEMORIAL_SIGEF>' --mapa-sigef '<CAMINHO_MAPA_SIGEF>' --remover-origem
+python scripts/cadastrar_matricula_ia.py --file '<CAMINHO_JSON_TEMP>' --pdf '<CAMINHO_DO_PDF>' --memorial-sigef '<CAMINHO_MEMORIAL_SIGEF>' --mapa-sigef '<CAMINHO_MAPA_SIGEF>' --remover-origem
 ```
 > Também é possível enviar apenas `--memorial-sigef` e/ou `--mapa-sigef` (sem `--pdf`) para anexar os documentos oficiais do SIGEF a uma matrícula já cadastrada (localizada por `numero_matricula`, `matricula_id` ou `georreferenciamento` / UUID da parcela SIGEF) e gravar `area_sigef_ha` e `georreferenciamento`.
 
@@ -137,7 +137,7 @@ Quando o usuário enviar um **Memorial Descritivo Oficial do SIGEF** ou um **Map
 
 ### 4. Apresentação do Resumo ao Usuário
 Retorne uma apresentação clara contendo:
-- Tabela com os dados cartorários, área oficial e códigos INCRA/ITR.
-- Rastreamento dos proprietários atuais vinculados à matrícula.
+- Tabela com os dados cartorários, área oficial e códigos INCRA/ITR (e alerta se houver itens em `campos_ignorados_por_conflito` preservados no banco).
+- Rastreamento dos proprietários atuais vinculados à matrícula (destacando com destaque qualquer proprietário com status `CLIENTE_NAO_ENCONTRADO_SUGERIR_CADASTRO`).
 - Memorial perimetral e confrontações identificadas no registro.
-- Identificação dos IDs cadastrados no sistema e confirmação do PDF arquivado.
+- Identificação dos IDs cadastrados no sistema (`propriedade_id`, `matricula_id`, `desenho_id`) e confirmação do PDF arquivado.

@@ -12,16 +12,35 @@ import argparse
 import json
 import os
 import sys
+import tempfile
 
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
+from config import MATRICULAS_INBOX_FOLDER
 from services.gestores.historico_arquivos_service import (
     listar_arquivos_enviados,
     verificar_arquivo_enviado,
 )
 from services.processamento.pdf_limpeza import gerar_pdf_sem_marca
+
+
+def _resolver_saida_pdf_limpo(origem: str, saida_explicita: str | None) -> str:
+    """Evita gerar `_limpo.pdf` órfão dentro da pasta monitorada `Documentos_Entrada_IA`."""
+    if saida_explicita:
+        return os.path.abspath(saida_explicita)
+    inbox_abs = os.path.abspath(MATRICULAS_INBOX_FOLDER)
+    origem_abs = os.path.abspath(origem)
+    try:
+        dentro_inbox = os.path.commonpath([inbox_abs, origem_abs]) == inbox_abs
+    except ValueError:
+        dentro_inbox = False
+
+    stem = os.path.splitext(os.path.basename(origem_abs))[0]
+    if dentro_inbox:
+        return os.path.join(tempfile.gettempdir(), f"{stem}_limpo.pdf")
+    return os.path.splitext(origem_abs)[0] + "_limpo.pdf"
 
 
 def main() -> None:
@@ -48,11 +67,7 @@ def main() -> None:
 
     if args.limpar_pdf:
         origem = os.path.abspath(args.limpar_pdf)
-        destino = (
-            os.path.abspath(args.saida)
-            if args.saida
-            else os.path.splitext(origem)[0] + "_limpo.pdf"
-        )
+        destino = _resolver_saida_pdf_limpo(origem, args.saida)
         res = gerar_pdf_sem_marca(origem, destino)
         print(json.dumps(res, indent=2, ensure_ascii=False))
         sys.exit(0 if res.get("sucesso") else 1)

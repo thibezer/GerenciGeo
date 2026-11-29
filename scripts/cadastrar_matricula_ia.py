@@ -13,6 +13,7 @@ import json
 import shutil
 import logging
 import argparse
+import unicodedata
 from datetime import datetime
 from typing import Dict, Any, Optional, List
 
@@ -26,10 +27,12 @@ from database.connection import DatabaseManager, execute_query
 from database.models import create_tables
 from services.gestores.cliente_manager import limpar_documento, vincular_cliente_propriedade
 from services.gestores.matricula_manager import (
+    MatriculaErro,
+    _tem_levantamento_arquivado,
+    atualizar_matricula,
+    criar_matricula_propriedade,
     definir_caminho_documento_sigef,
     definir_caminhos_pdf,
-    resolver_campos_matricula,
-    COLUNAS_MATRICULA,
 )
 from services.processamento.pdf_limpeza import gerar_pdf_sem_marca
 from services.gestores.historico_arquivos_service import (
@@ -269,12 +272,130 @@ def _remover_arquivo_entrada_se_aplicavel(caminho_origem: Optional[str], caminho
     return False
 
 
+def _normalizar_comparacao(valor: Optional[str]) -> str:
+    """Normaliza texto para comparação insensível a maiúsculas e acentos."""
+    if not valor:
+        return ""
+    s = unicodedata.normalize("NFKD", str(valor).strip().lower())
+    return "".join(ch for ch in s if not unicodedata.combining(ch))
+
+
+def _buscar_propriedade_por_matricula(
+    num_busca: str,
+    comarca_ref: Optional[str] = None,
+    municipio_ref: Optional[str] = None,
+) -> Optional[int]:
+    """
+    Localiza uma propriedade que já possua a matrícula informada, exigindo compatibilidade
+    de comarca/município quando disponíveis para evitar colisão entre comarcas distintas.
+    """
+    if not num_busca:
+        return None
+    candidatos = execute_query(
+        """
+        SELECT p.id AS propriedade_id, p.municipio, m.cri_comarca
+        FROM propriedades p
+        JOIN matriculas m ON m.propriedade_id = p.id
+        WHERE REPLACE(REPLACE(m.numero_matricula, '.', ''), '-', '') = ?
+        ORDER BY m.id ASC
+        """,
+        params=(num_busca,),
+        fetch_all=True,
+    ) or []
+    if not candidatos:
+        return None
+
+    refs = {
+        _normalizar_comparacao(v)
+        for v in (comarca_ref, municipio_ref)
+        if v and _normalizar_comparacao(v) not in ("", "nao informado")
+    }
+    if not refs:
+        return candidatos[0]["propriedade_id"] if len(candidatos) == 1 else None
+
+    sem_local = []
+    for row in candidatos:
+        locais_row = {
+            _normalizar_comparacao(v)
+            for v in (row["cri_comarca"], row["municipio"])
+            if v and _normalizar_comparacao(v) not in ("", "nao informado")
+        }
+        if locais_row & refs:
+            return row["propriedade_id"]
+        if not locais_row:
+            sem_local.append(row["propriedade_id"])
+
+    return sem_local[0] if len(sem_local) == 1 and len(candidatos) == 1 else None
+
+
+def _valor_matricula_vazio(campo: str, valor: Any, num_matricula: str) -> bool:
+    if valor is None:
+        return True
+    if campo in ("area_ha", "area_sigef_ha", "reserva_legal_ha"):
+        try:
+            return float(valor) <= 0
+        except (TypeError, ValueError):
+            return True
+    txt = str(valor).strip()
+    if not txt:
+        return True
+    if campo == "denominacao" and txt == f"Matrícula {num_matricula}":
+        return True
+    return False
+
+
+def _valores_equivalentes_matricula(campo: str, val_atual: Any, val_novo: Any) -> bool:
+    if campo in ("area_ha", "area_sigef_ha", "reserva_legal_ha"):
+        try:
+            return round(float(val_atual), 4) == round(float(val_novo), 4)
+        except (TypeError, ValueError):
+            return False
+    return str(val_atual or "").strip() == str(val_novo or "").strip()
+
+
+def _filtrar_enriquecimento_matricula(
+    atual: Dict[str, Any],
+    candidatos: Dict[str, Any],
+    num_matricula: str,
+    sobrescrever: bool,
+) -> tuple[Dict[str, Any], List[Dict[str, Any]]]:
+    """
+    Preserva dados já preenchidos na matrícula quando `sobrescrever=False` e
+    lista campos divergentes ignorados para reporte transparente ao usuário.
+    """
+    mapa_coluna_db = {
+        "codigo_ccir": "ccir",
+        "codigo_itr": "itr",
+    }
+    if sobrescrever:
+        return dict(candidatos), []
+
+    update_filtrado: Dict[str, Any] = {}
+    conflitos: List[Dict[str, Any]] = []
+    for chave, valor_novo in candidatos.items():
+        if valor_novo is None or (isinstance(valor_novo, str) and not valor_novo.strip()):
+            continue
+        col_db = mapa_coluna_db.get(chave, chave)
+        valor_atual = atual.get(col_db)
+        if _valor_matricula_vazio(col_db, valor_atual, num_matricula):
+            update_filtrado[chave] = valor_novo
+        elif not _valores_equivalentes_matricula(col_db, valor_atual, valor_novo):
+            conflitos.append({
+                "campo": col_db,
+                "valor_atual": valor_atual,
+                "valor_documento": valor_novo,
+            })
+
+    return update_filtrado, conflitos
+
+
 def processar_matricula_ia(
     dados_brutos: Dict[str, Any],
     caminho_pdf: Optional[str] = None,
     remover_origem: bool = False,
     caminho_memorial_sigef: Optional[str] = None,
     caminho_mapa_sigef: Optional[str] = None,
+    sobrescrever: bool = False,
 ) -> Dict[str, Any]:
     """
     Processa dados extraídos de certidão de matrícula e/ou documentos oficiais do SIGEF
@@ -282,6 +403,7 @@ def processar_matricula_ia(
     a matrícula correspondentes, arquivando os documentos e associando os proprietários.
     """
     dados = dict(dados_brutos)
+    sobrescrever = bool(sobrescrever or dados.get("sobrescrever"))
     num_matricula = limpar_numero_matricula(dados.get("numero_matricula") or dados.get("matricula"))
     uuid_sigef = _normalizar_texto_ou_json(
         dados.get("codigo_sigef") or dados.get("parcela_sigef") or dados.get("uuid_sigef")
@@ -313,10 +435,10 @@ def processar_matricula_ia(
     if not num_matricula:
         return {"sucesso": False, "erro": "Número da matrícula não identificado."}
 
-    municipio = (dados.get("municipio") or dados.get("cri_comarca") or dados.get("comarca") or "").strip()
+    municipio_informado = (dados.get("municipio") or dados.get("municipio_localizacao") or dados.get("municipio_imovel") or "").strip()
+    comarca_informada = (dados.get("cri_comarca") or dados.get("comarca") or "").strip()
+    municipio = (municipio_informado or comarca_informada or "Não Informado").strip()
     uf = (dados.get("uf") or "PR").strip().upper()[:2]
-    if not municipio:
-        municipio = "Não Informado"
 
     # CCIR / CAR / ITR
     codigo_ccir = dados.get("codigo_ccir") or dados.get("ccir")
@@ -329,9 +451,12 @@ def processar_matricula_ia(
     if codigo_itr:
         codigo_itr = str(codigo_itr).strip()
 
-    # Denominação do imóvel
-    denominacao = dados.get("denominacao") or dados.get("nome_imovel") or dados.get("denominacao_gleba") or f"Matrícula {num_matricula}"
-    nome_propriedade = dados.get("nome_propriedade") or denominacao
+    # Denominação do imóvel (só usa fallback genérico em criação)
+    denominacao_informada = _normalizar_texto_ou_json(
+        dados.get("denominacao") or dados.get("nome_imovel") or dados.get("denominacao_gleba")
+    )
+    denominacao = denominacao_informada or f"Matrícula {num_matricula}"
+    nome_propriedade = _normalizar_texto_ou_json(dados.get("nome_propriedade")) or denominacao
 
     # Cálculo da Área em Hectares
     area_ha = converter_area_para_hectares(dados, uf)
@@ -339,6 +464,7 @@ def processar_matricula_ia(
     # 1. Localização ou Criação da Propriedade
     propriedade_id = dados.get("propriedade_id")
     acao_propriedade = "EXISTENTE"
+    num_busca = re.sub(r'\D', '', num_matricula)
 
     if not propriedade_id:
         # Busca por CCIR se presente
@@ -353,18 +479,13 @@ def processar_matricula_ia(
                 if row_p:
                     propriedade_id = row_p["id"]
 
-        # Busca por matrícula já existente com o mesmo número
+        # Busca por matrícula já existente com o mesmo número e comarca/município compatível
         if not propriedade_id:
-            num_busca = re.sub(r'\D', '', num_matricula)
-            row_m = execute_query(
-                """SELECT p.id FROM propriedades p 
-                   JOIN matriculas m ON m.propriedade_id = p.id 
-                   WHERE REPLACE(REPLACE(m.numero_matricula, '.', ''), '-', '') = ?""",
-                params=(num_busca,),
-                fetch_one=True
+            propriedade_id = _buscar_propriedade_por_matricula(
+                num_busca,
+                comarca_ref=comarca_informada,
+                municipio_ref=municipio_informado,
             )
-            if row_m:
-                propriedade_id = row_m["id"]
 
         # Se ainda não encontrada, busca pelo nome exato no mesmo município
         if not propriedade_id:
@@ -386,6 +507,14 @@ def processar_matricula_ia(
                     propriedade_id = cursor.lastrowid
                     conn.commit()
                 acao_propriedade = "CRIADA"
+
+    # Bloqueia alterações caso exista levantamento arquivado na propriedade (Tranca Read-Only)
+    if acao_propriedade != "CRIADA" and propriedade_id and _tem_levantamento_arquivado(int(propriedade_id)):
+        return {
+            "sucesso": False,
+            "erro": "Operação Bloqueada: Existe um levantamento ARQUIVADO vinculado a esta propriedade.",
+            "status_code": 403,
+        }
 
     # Enriquece campos vazios da propriedade (mesmo quando propriedade_id já foi informado)
     cns_ri = _normalizar_texto_ou_json(dados.get("cns_ri"))
@@ -410,22 +539,24 @@ def processar_matricula_ia(
             execute_query(f"UPDATE propriedades SET {', '.join(campos_up_p)} WHERE id = ?", params=tuple(vals_up_p), commit=True)
             acao_propriedade = "ATUALIZADA"
 
-    # 2. Localização ou Criação da Matrícula
+    # 2. Localização ou Criação da Matrícula (delegando ao matricula_manager)
     matricula_id = None
     acao_matricula = "CRIADA"
-    num_busca = re.sub(r'\D', '', num_matricula)
-    
+    desenho_id = None
+    campos_salvos: List[str] = []
+    campos_ignorados_por_conflito: List[Dict[str, Any]] = []
+
     row_mat = execute_query(
-        "SELECT id, area_ha, caminho_arquivo_pdf FROM matriculas WHERE propriedade_id = ? AND REPLACE(REPLACE(numero_matricula, '.', ''), '-', '') = ?",
+        "SELECT * FROM matriculas WHERE propriedade_id = ? AND REPLACE(REPLACE(numero_matricula, '.', ''), '-', '') = ?",
         params=(propriedade_id, num_busca),
         fetch_one=True
     )
 
-    cri_comarca = dados.get("cri_comarca") or dados.get("comarca") or municipio
-    cri_circ = dados.get("cri_circunscricao") or dados.get("cartorio") or f"Registro de Imóveis de {cri_comarca} - {uf}"
-    livro = dados.get("livro_registro") or dados.get("livro") or "2"
-    folha = dados.get("folha_registro") or dados.get("folha") or dados.get("ficha")
-    memorial_georref = (
+    cri_comarca_in = _normalizar_texto_ou_json(dados.get("cri_comarca") or dados.get("comarca"))
+    cri_circ_in = _normalizar_texto_ou_json(dados.get("cri_circunscricao") or dados.get("cartorio"))
+    livro_in = _normalizar_texto_ou_json(dados.get("livro_registro") or dados.get("livro"))
+    folha_in = _normalizar_texto_ou_json(dados.get("folha_registro") or dados.get("folha") or dados.get("ficha"))
+    memorial_georref = _normalizar_texto_ou_json(
         dados.get("georreferenciamento")
         or dados.get("codigo_sigef")
         or dados.get("parcela_sigef")
@@ -434,12 +565,11 @@ def processar_matricula_ia(
         or dados.get("divisas_confrontacoes")
     )
     area_sigef_raw = dados.get("area_sigef_ha")
-    area_sigef_ha = float(area_sigef_raw) if area_sigef_raw not in (None, "") else None
+    area_sigef_ha = round(float(area_sigef_raw), 4) if area_sigef_raw not in (None, "") else None
     cnm = _normalizar_texto_ou_json(dados.get("cnm"))
-    municipio_loc = _normalizar_texto_ou_json(dados.get("municipio_localizacao") or dados.get("municipio_imovel") or dados.get("municipio"))
-    uf_loc = _normalizar_texto_ou_json(dados.get("uf_localizacao") or dados.get("uf_imovel") or uf)
-    if uf_loc:
-        uf_loc = uf_loc.upper()[:2]
+    municipio_loc = _normalizar_texto_ou_json(dados.get("municipio_localizacao") or dados.get("municipio_imovel") or municipio_informado)
+    uf_loc_in = _normalizar_texto_ou_json(dados.get("uf_localizacao") or dados.get("uf_imovel") or dados.get("uf"))
+    uf_loc = uf_loc_in.upper()[:2] if uf_loc_in else None
     data_abertura = _normalizar_texto_ou_json(dados.get("data_abertura") or dados.get("data_registro"))
     data_emissao_certidao = _normalizar_texto_ou_json(dados.get("data_emissao_certidao") or dados.get("data_certidao"))
     tipo_certidao = _normalizar_texto_ou_json(dados.get("tipo_certidao"))
@@ -449,60 +579,101 @@ def processar_matricula_ia(
     confrontantes_estruturados = _normalizar_texto_ou_json(dados.get("confrontantes_estruturados"))
 
     if row_mat:
-        matricula_id = row_mat["id"]
+        atual_mat = dict(row_mat)
+        matricula_id = atual_mat["id"]
         acao_matricula = "ATUALIZADA"
-        
-        # Atualiza a matrícula mantendo área registrada se existente
-        sql_up_m = """
-            UPDATE matriculas 
-            SET
-                cri_comarca = COALESCE(?, cri_comarca),
-                cri_circunscricao = COALESCE(?, cri_circunscricao),
-                livro_registro = COALESCE(?, livro_registro),
-                folha_registro = COALESCE(?, folha_registro),
-                ccir = COALESCE(?, ccir),
-                itr = COALESCE(?, itr),
-                denominacao = COALESCE(?, denominacao),
-                georreferenciamento = COALESCE(?, georreferenciamento),
-                area_ha = COALESCE(?, area_ha),
-                area_sigef_ha = COALESCE(?, area_sigef_ha),
-                cnm = COALESCE(?, cnm),
-                municipio_localizacao = COALESCE(?, municipio_localizacao),
-                uf_localizacao = COALESCE(?, uf_localizacao),
-                data_abertura = COALESCE(?, data_abertura),
-                data_emissao_certidao = COALESCE(?, data_emissao_certidao),
-                tipo_certidao = COALESCE(?, tipo_certidao),
-                onus_ativos = COALESCE(?, onus_ativos),
-                reserva_legal_ha = COALESCE(?, reserva_legal_ha),
-                confrontantes_estruturados = COALESCE(?, confrontantes_estruturados)
-            WHERE id = ?
-        """
-        execute_query(sql_up_m, params=(
-            cri_comarca, cri_circ, livro, folha, codigo_ccir, codigo_itr,
-            denominacao, memorial_georref, area_ha, area_sigef_ha,
-            cnm, municipio_loc, uf_loc, data_abertura, data_emissao_certidao,
-            tipo_certidao, onus_ativos, reserva_legal_ha, confrontantes_estruturados,
-            matricula_id
-        ), commit=True)
+
+        candidatos_update: Dict[str, Any] = {}
+        pares_update = (
+            ("cri_comarca", cri_comarca_in),
+            ("cri_circunscricao", cri_circ_in),
+            ("livro_registro", livro_in),
+            ("folha_registro", folha_in),
+            ("codigo_ccir", codigo_ccir),
+            ("codigo_itr", codigo_itr),
+            ("denominacao", denominacao_informada),
+            ("georreferenciamento", memorial_georref),
+            ("area_ha", area_ha),
+            ("area_sigef_ha", area_sigef_ha),
+            ("cnm", cnm),
+            ("municipio_localizacao", municipio_loc),
+            ("uf_localizacao", uf_loc),
+            ("data_abertura", data_abertura),
+            ("data_emissao_certidao", data_emissao_certidao),
+            ("tipo_certidao", tipo_certidao),
+            ("onus_ativos", onus_ativos),
+            ("reserva_legal_ha", reserva_legal_ha),
+            ("confrontantes_estruturados", confrontantes_estruturados),
+        )
+        for chave_u, val_u in pares_update:
+            if val_u is not None:
+                candidatos_update[chave_u] = val_u
+
+        dados_update, campos_ignorados_por_conflito = _filtrar_enriquecimento_matricula(
+            atual_mat,
+            candidatos_update,
+            num_matricula=num_matricula,
+            sobrescrever=sobrescrever,
+        )
+        campos_salvos = list(dados_update.keys())
+        if dados_update:
+            try:
+                atualizar_matricula(matricula_id, dados_update)
+            except MatriculaErro as e_mat:
+                return {"sucesso": False, "erro": e_mat.mensagem, "status_code": e_mat.status}
+
+        row_pos = execute_query(
+            "SELECT desenho_id, cri_comarca, area_ha, area_sigef_ha, ccir, itr FROM matriculas WHERE id = ?",
+            params=(matricula_id,),
+            fetch_one=True,
+        )
+        if row_pos:
+            desenho_id = row_pos["desenho_id"]
+            cri_comarca_saida = row_pos["cri_comarca"] or cri_comarca_in or municipio
+            area_ha = row_pos["area_ha"]
+            area_sigef_ha = row_pos["area_sigef_ha"]
+            codigo_ccir = codigo_ccir or row_pos["ccir"]
+            codigo_itr = codigo_itr or row_pos["itr"]
+        else:
+            cri_comarca_saida = cri_comarca_in or municipio
     else:
-        # Insere nova matrícula
-        with DatabaseManager() as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-                INSERT INTO matriculas (
-                    propriedade_id, numero_matricula, cri_comarca, cri_circunscricao, livro_registro,
-                    folha_registro, ccir, itr, denominacao, georreferenciamento, area_ha, area_sigef_ha,
-                    cnm, municipio_localizacao, uf_localizacao, data_abertura, data_emissao_certidao,
-                    tipo_certidao, onus_ativos, reserva_legal_ha, confrontantes_estruturados
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """, (
-                propriedade_id, num_matricula, cri_comarca, cri_circ, livro,
-                folha, codigo_ccir, codigo_itr, denominacao, memorial_georref, area_ha, area_sigef_ha,
-                cnm, municipio_loc, uf_loc, data_abertura, data_emissao_certidao,
-                tipo_certidao, onus_ativos, reserva_legal_ha, confrontantes_estruturados
-            ))
-            matricula_id = cursor.lastrowid
-            conn.commit()
+        cri_comarca_create = cri_comarca_in or (municipio if municipio != "Não Informado" else None)
+        cri_circ_create = cri_circ_in or (
+            f"Registro de Imóveis de {cri_comarca_create} - {uf}" if cri_comarca_create else None
+        )
+        livro_create = livro_in or "2"
+        dados_create: Dict[str, Any] = {
+            "numero_matricula": num_matricula,
+            "denominacao": denominacao,
+            "cri_comarca": cri_comarca_create,
+            "cri_circunscricao": cri_circ_create,
+            "livro_registro": livro_create,
+            "folha_registro": folha_in,
+            "codigo_ccir": codigo_ccir,
+            "codigo_itr": codigo_itr,
+            "georreferenciamento": memorial_georref,
+            "area_ha": area_ha,
+            "area_sigef_ha": area_sigef_ha,
+            "cnm": cnm,
+            "municipio_localizacao": municipio_loc or (municipio if municipio != "Não Informado" else None),
+            "uf_localizacao": uf_loc or uf,
+            "data_abertura": data_abertura,
+            "data_emissao_certidao": data_emissao_certidao,
+            "tipo_certidao": tipo_certidao,
+            "onus_ativos": onus_ativos,
+            "reserva_legal_ha": reserva_legal_ha,
+            "confrontantes_estruturados": confrontantes_estruturados,
+        }
+        dados_create = {k: v for k, v in dados_create.items() if v is not None}
+        campos_salvos = [k for k in dados_create.keys() if k != "numero_matricula"]
+        try:
+            matricula_id = criar_matricula_propriedade(int(propriedade_id), dados_create)
+        except MatriculaErro as e_mat:
+            return {"sucesso": False, "erro": e_mat.mensagem, "status_code": e_mat.status}
+
+        row_pos = execute_query("SELECT desenho_id FROM matriculas WHERE id = ?", params=(matricula_id,), fetch_one=True)
+        desenho_id = row_pos["desenho_id"] if row_pos else None
+        cri_comarca_saida = cri_comarca_create or municipio
 
     # 3. Anexa o PDF da matrícula (original + versão sem marca d'água) se fornecido
     caminho_doc = caminho_pdf or dados.get("caminho_arquivo_pdf") or dados.get("arquivo_pdf")
@@ -618,9 +789,10 @@ def processar_matricula_ia(
         "sucesso": True,
         "propriedade_id": propriedade_id,
         "matricula_id": matricula_id,
+        "desenho_id": desenho_id,
         "numero_matricula": num_matricula,
         "nome_propriedade": nome_propriedade,
-        "comarca": cri_comarca,
+        "comarca": cri_comarca_saida,
         "uf": uf,
         "area_registrada_ha": area_ha,
         "area_sigef_ha": area_sigef_ha,
@@ -628,6 +800,8 @@ def processar_matricula_ia(
         "codigo_itr": codigo_itr,
         "acao_propriedade": acao_propriedade,
         "acao_matricula": acao_matricula,
+        "campos_salvos": campos_salvos,
+        "campos_ignorados_por_conflito": campos_ignorados_por_conflito,
         "proprietarios": proprietarios_vinculados,
         "arquivo_pdf_salvo": pdf_salvo,
         "arquivo_pdf_limpo_salvo": pdf_limpo_salvo,
@@ -651,6 +825,7 @@ def main():
     parser.add_argument("--memorial-sigef", type=str, help="Caminho do PDF do Memorial Descritivo Oficial (SIGEF).")
     parser.add_argument("--mapa-sigef", type=str, help="Caminho do PDF do Mapa/Planta Oficial (SIGEF).")
     parser.add_argument("--remover-origem", action="store_true", help="Remove o arquivo de origem (ex.: da pasta Documentos_Entrada_IA) após arquivá-lo com sucesso.")
+    parser.add_argument("--sobrescrever", action="store_true", help="Permite sobrescrever campos já preenchidos em matrículas existentes.")
     parser.add_argument("--listar-entrada", action="store_true", help="Lista arquivos pendentes na pasta de entrada (Documentos_Entrada_IA) e encerra.")
 
     args = parser.parse_args()
@@ -698,6 +873,7 @@ def main():
         remover_origem=args.remover_origem,
         caminho_memorial_sigef=args.memorial_sigef,
         caminho_mapa_sigef=args.mapa_sigef,
+        sobrescrever=args.sobrescrever,
     )
     print(json.dumps(resultado, indent=2, ensure_ascii=False))
 

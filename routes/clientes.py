@@ -473,7 +473,14 @@ def get_arquivo_documento_cliente(cliente_id: int, doc_id: int, download: bool =
     
     filename = row["arquivo_nome"] or os.path.basename(file_path)
     disposition = "attachment" if download else "inline"
-    return FileResponse(file_path, media_type="application/pdf", filename=filename, content_disposition_type=disposition)
+    import mimetypes
+    media_type, _ = mimetypes.guess_type(file_path)
+    return FileResponse(
+        file_path,
+        media_type=media_type or "application/octet-stream",
+        filename=filename,
+        content_disposition_type=disposition,
+    )
 
 # ── Profissionais ─────────────────────────────────────────────────────────────
 
