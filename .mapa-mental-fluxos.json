@@ -1,0 +1,963 @@
+{
+  "versao": 1,
+  "raizId": "n1",
+  "contador": 132,
+  "nos": {
+    "n1": {
+      "texto": "GerenciGeo — Fluxos do Usuário",
+      "filhos": [
+        "n2",
+        "n9",
+        "n20",
+        "n39",
+        "n48",
+        "n61",
+        "n64",
+        "n71",
+        "n79",
+        "n82",
+        "n84",
+        "n93"
+      ]
+    },
+    "n2": {
+      "texto": "🔐 Login (#login)",
+      "filhos": [
+        "n3",
+        "n6"
+      ],
+      "cor": "#64748b",
+      "nota": "Rota pública (#login). Sidebar oculta; redireciona para #dashboard se já autenticado.",
+      "tags": [
+        "publico",
+        "auth"
+      ]
+    },
+    "n3": {
+      "texto": "Formulário de Login",
+      "filhos": [
+        "n4",
+        "n5"
+      ],
+      "cor": "#64748b",
+      "icone": "🔑"
+    },
+    "n4": {
+      "texto": "Campos",
+      "cor": "#64748b",
+      "nota": "E-mail Profissional (#login-email, email, obrigatório) | Senha de Acesso (#login-password, password, obrigatório) | Permanecer conectado (#login-remember, checkbox)"
+    },
+    "n5": {
+      "texto": "Funções",
+      "cor": "#64748b",
+      "nota": "Entrar no Sistema (#btn-submit-login -> AuthService.login) | Mostrar/Ocultar Senha (#btn-toggle-login-pwd) | Esqueceu a senha? (#link-forgot-pwd) | Ir para Cadastro (#link-switch-to-register)"
+    },
+    "n6": {
+      "texto": "Formulário de Cadastro",
+      "filhos": [
+        "n7",
+        "n8"
+      ],
+      "cor": "#64748b",
+      "icone": "📝"
+    },
+    "n7": {
+      "texto": "Campos",
+      "cor": "#64748b",
+      "nota": "Nome Completo (#register-name) | E-mail Profissional (#register-email) | Senha (#register-password, mín. 6 chars) | Confirmar Senha (#register-password-confirm)"
+    },
+    "n8": {
+      "texto": "Funções",
+      "cor": "#64748b",
+      "nota": "Criar Conta e Entrar (#btn-submit-register -> AuthService.register, trata aprovação pendente) | Toggle Senha (#btn-toggle-reg-pwd) | Voltar ao Login (#link-switch-to-login)"
+    },
+    "n9": {
+      "texto": "📊 Dashboard (#dashboard)",
+      "filhos": [
+        "n10",
+        "n13",
+        "n16",
+        "n19"
+      ],
+      "cor": "#3b82f6",
+      "nota": "Panorama Operacional. Rota padrão. Exibe status da API (#api-status), mapa Leaflet e Action Center.",
+      "tags": [
+        "online",
+        "local"
+      ]
+    },
+    "n10": {
+      "texto": "Mapa Leaflet (#map)",
+      "filhos": [
+        "n11",
+        "n12"
+      ],
+      "cor": "#3b82f6",
+      "icone": "🗺️"
+    },
+    "n11": {
+      "texto": "Camadas & Controles",
+      "cor": "#3b82f6",
+      "nota": "Google Satellite Hybrid | WMS SIGEF Oficial | Nossos Imóveis | Escala métrica | Norte Geográfico | Fullscreen | Painel Flutuante Camadas Locais (Minimizar, Enquadrar todos, Focar imóvel, Baixar SHP)"
+    },
+    "n12": {
+      "texto": "Popups do Mapa",
+      "cor": "#3b82f6",
+      "nota": "Popup Imóvel Local (Nome, Matrícula, Área CCIR, Local, Baixar Shapefile .ZIP) | Popup SIGEF (Código, Área, Matrícula, ART, Baixar Shapefile .ZIP, Ver no SIGEF Oficial)"
+    },
+    "n13": {
+      "texto": "Action Center Híbrido",
+      "filhos": [
+        "n14",
+        "n15"
+      ],
+      "cor": "#3b82f6",
+      "icone": "⚡"
+    },
+    "n14": {
+      "texto": "Aba Auditoria (#painel-alertas)",
+      "cor": "#3b82f6",
+      "nota": "Filtros: TODOS, CRITICO, ALERTA, MANUAL | Recarregar alertas | Cards com Concluir/Excluir tarefa manual ou Ir para Levantamento (grava gerencigeo_focus_levantamento) | Link Ver Agenda (#pendencias)"
+    },
+    "n15": {
+      "texto": "Aba Ações Rápidas",
+      "cor": "#3b82f6",
+      "nota": "Atalhos: Levantamentos, Clientes, Propriedades, Nuvem Hub (#modal-nuvem-sync), Organizador HGO, Banco CCIR"
+    },
+    "n16": {
+      "texto": "Modal Nova Tarefa (#modal-nova-tarefa-rapida)",
+      "filhos": [
+        "n17",
+        "n18"
+      ],
+      "cor": "#3b82f6",
+      "icone": "📌"
+    },
+    "n17": {
+      "texto": "Campos",
+      "cor": "#3b82f6",
+      "nota": "Título da Tarefa * (#input-nova-tarefa-titulo, text) | Prioridade (#select-nova-tarefa-prioridade: ALTA/MEDIA/BAIXA) | Prazo (#input-nova-tarefa-prazo, date) | Descrição (#textarea-nova-tarefa-descricao, textarea)"
+    },
+    "n18": {
+      "texto": "Funções",
+      "cor": "#3b82f6",
+      "nota": "Salvar Tarefa (#btn-salvar-nova-tarefa -> criarPendenciaRapida + recarrega alertas) | Cancelar (#btn-cancelar-nova-tarefa)"
+    },
+    "n19": {
+      "texto": "Modal Parcela SIGEF (#parcel-modal)",
+      "cor": "#3b82f6",
+      "nota": "Exibe detalhes da parcela SIGEF | Ações: Baixar Shapefile (.ZIP) (#sigef-shp-link) | Abrir no SIGEF/INCRA (#sigef-link)",
+      "icone": "🛰️"
+    },
+    "n20": {
+      "texto": "👥 Clientes (#clientes)",
+      "filhos": [
+        "n21",
+        "n24",
+        "n31",
+        "n37"
+      ],
+      "cor": "#8b5cf6",
+      "nota": "Listagem e gestão completa de clientes PF/PJ, cônjuges, documentos, metadados e auditoria.",
+      "tags": [
+        "online",
+        "local",
+        "crud"
+      ]
+    },
+    "n21": {
+      "texto": "Listagem & Filtros",
+      "filhos": [
+        "n22",
+        "n23"
+      ],
+      "cor": "#8b5cf6",
+      "icone": "📋"
+    },
+    "n22": {
+      "texto": "Toolbar & Busca",
+      "cor": "#8b5cf6",
+      "nota": "Segmentos: Todos, PF, PJ, Pendências | Busca (#busca-cliente, atalho /, Esc limpa) | Botões: Arquivos enviados, Novo cliente"
+    },
+    "n23": {
+      "texto": "Tabela & Ações em Lote",
+      "cor": "#8b5cf6",
+      "nota": "Colunas ordenáveis: Cliente, Contato, Cidade, Vínculos, Senha GOV, Situação, Ações | Ações linha: Revelar Senha GOV (auditoria), Editar, Excluir, Abrir Detalhes | Barra Lote: Excluir selecionados, Paginação (10/25/50/100)"
+    },
+    "n24": {
+      "texto": "Modal Cadastro / Edição (#modal-cliente)",
+      "filhos": [
+        "n25",
+        "n26",
+        "n27",
+        "n28",
+        "n29",
+        "n30"
+      ],
+      "cor": "#8b5cf6",
+      "icone": "✏️"
+    },
+    "n25": {
+      "texto": "Seletor PF / PJ",
+      "cor": "#8b5cf6",
+      "nota": "#btn-tipo-pf (Pessoa Física) | #btn-tipo-pj (Pessoa Jurídica) — alterna blocos de campos obrigatórios"
+    },
+    "n26": {
+      "texto": "Campos Pessoa Física",
+      "cor": "#8b5cf6",
+      "nota": "Nome Completo *, Sexo/Gênero, CPF * (máscara), Data Nascimento, Estado Civil, Profissão, Nacionalidade, Naturalidade, CIN (usar CPF -> copia para RG), RG (Número, Órgão, UF), CNH (Nº, Categoria, Validade, Órgão/UF)"
+    },
+    "n27": {
+      "texto": "Campos Pessoa Jurídica",
+      "cor": "#8b5cf6",
+      "nota": "Razão Social *, Nome Fantasia, CNPJ *, IE, IM, Data Fundação, Representante Legal (PF) (#select-representante-legal)"
+    },
+    "n28": {
+      "texto": "Campos Cônjuge & Regime Notarial",
+      "cor": "#8b5cf6",
+      "nota": "Exibido para Casado/União Estável: Nome, Gênero, CPF, CIN, RG (Nº, Órg., UF), Profissão, Nacionalidade, Regime de Bens, Data Celebração, Matrícula Certidão (32 díg.), Cartório Civil, Livro, Folha, Termo"
+    },
+    "n29": {
+      "texto": "Campos Contato & Localização",
+      "cor": "#8b5cf6",
+      "nota": "Telefone/Celular | E-mail | Senha Gov.br | CEP (busca automática ViaCEP) | Logradouro | Número/Compl. | Bairro | Cidade (datalist IBGE) | UF (27 UFs)"
+    },
+    "n30": {
+      "texto": "Funções",
+      "cor": "#8b5cf6",
+      "nota": "Salvar Cliente (#btn-salvar-cliente -> POST/PUT /clientes) | Cancelar (#btn-cancelar-cliente) | Auto-preenchimento ViaCEP + IBGE + CIN"
+    },
+    "n31": {
+      "texto": "Modal Detalhes do Cliente (#modal-detalhes-cliente)",
+      "filhos": [
+        "n32",
+        "n33",
+        "n34",
+        "n35",
+        "n36"
+      ],
+      "cor": "#8b5cf6",
+      "icone": "🪪"
+    },
+    "n32": {
+      "texto": "Aba Dados Cadastrais",
+      "cor": "#8b5cf6",
+      "nota": "Empresa (PJ), Qualificação, Pills RG/CNH com copiar e badge validade, Cônjuge, WhatsApp (#btn-det-whatsapp), Revelar/Copiar Senha GOV, Propriedades Vinculadas (navega para #propriedades)"
+    },
+    "n33": {
+      "texto": "Aba Documentos & Anexos",
+      "cor": "#8b5cf6",
+      "nota": "Dropzone PDF Identidade (POST /importar-identidade-pdf) | Form #form-add-doc: Tipo (RG/CNH/CREA/CAU/OAB/PASSAPORTE/OUTRO), Número *, Órgão/UF, Validade | Ações: Adicionar, Ver PDF, Excluir"
+    },
+    "n34": {
+      "texto": "Aba Metadados",
+      "cor": "#8b5cf6",
+      "nota": "Form #form-add-meta: Chave *, Valor * | Ações: Adicionar metadado, Remover metadado"
+    },
+    "n35": {
+      "texto": "Aba Histórico & Auditoria",
+      "cor": "#8b5cf6",
+      "nota": "Sub-aba Edições Cadastrais (#det-cli-logs) | Sub-aba Auditoria de Acesso Sensível (#det-cli-acessos)"
+    },
+    "n36": {
+      "texto": "Funções do Cabeçalho",
+      "cor": "#8b5cf6",
+      "nota": "Copiar CPF/CNPJ | Importar PDF Identidade | Editar (abre #modal-cliente) | Excluir cliente"
+    },
+    "n37": {
+      "texto": "Modal Arquivos Enviados IA (#modal-historico-arquivos-ia)",
+      "filhos": [
+        "n38"
+      ],
+      "cor": "#8b5cf6",
+      "icone": "🗂️"
+    },
+    "n38": {
+      "texto": "Campos & Funções",
+      "cor": "#8b5cf6",
+      "nota": "Segmentos: TODOS, CLIENTE, MATRICULA, PROPRIEDADE | Dropzone/Input múltiplo (#hist-arq-input-check) | Busca (#hist-arq-busca) | Conferir SHA-256 (POST /arquivos-enviados/verificar) | Excluir registro (DELETE)"
+    },
+    "n39": {
+      "texto": "🏡 Propriedades (#propriedades)",
+      "filhos": [
+        "n40",
+        "n42",
+        "n46",
+        "n47"
+      ],
+      "cor": "#10b981",
+      "nota": "Gestão de imóveis rurais, vínculos de proprietários (%), glebas/matrículas, cartórios RI e anexos.",
+      "tags": [
+        "online",
+        "local",
+        "crud"
+      ]
+    },
+    "n40": {
+      "texto": "Listagem & Filtros",
+      "filhos": [
+        "n41"
+      ],
+      "cor": "#10b981",
+      "icone": "📋"
+    },
+    "n41": {
+      "texto": "Toolbar & Tabela",
+      "cor": "#10b981",
+      "nota": "Segmentos: Todas, Com levantamento, Sem levantamento, Pendências | Busca (#busca-propriedade, atalho /) | Botões: Arquivos enviados, Nova propriedade | Colunas ordenáveis: Imóvel rural, Proprietário, Docs (CAR/CCIR), Vínculos, Cadastro, Situação | Lote: Excluir selecionadas | Paginação"
+    },
+    "n42": {
+      "texto": "Modal Unificado de Propriedade (#modal-propriedade)",
+      "filhos": [
+        "n43",
+        "n44",
+        "n45"
+      ],
+      "cor": "#10b981",
+      "icone": "📑"
+    },
+    "n43": {
+      "texto": "Aba Dados Gerais & Anexos",
+      "cor": "#10b981",
+      "nota": "Campos: Nome da Propriedade *, Município *, UF *, Ofício do RI, CNS do RI (chips de sugestão #ri-municipio-sugestoes + desvincular + Outro RI), Código CAR, Código CCIR | Anexos CAR/CCIR (Dropzone upload, abrir, baixar, excluir) | Funções: Salvar/Cadastrar, Cancelar, Excluir propriedade"
+    },
+    "n44": {
+      "texto": "Aba Proprietários",
+      "cor": "#10b981",
+      "nota": "Campos: Buscar Cliente (combobox #busca-proprietario-cliente), Participação (%) * (#vinc-participacao) | Indicadores: Status composição e quota restante | Tabela: Editar participação, Remover vínculo (DELETE)"
+    },
+    "n45": {
+      "texto": "Aba Glebas & Matrículas",
+      "cor": "#10b981",
+      "nota": "Campos: Nº Matrícula *, Denominação *, Área (Ha) *, Área SIGEF (Ha), CCIR, ITR/NIRF, Valor ITR (R$), SIGEF UUID, Gleba Unificada (#select-new-mat-origem-desenho) | Tabela: Upload PDF, Tirar marca (local), Ver Sem marca/Original, Excluir PDF, Histórico, Editar, Excluir"
+    },
+    "n46": {
+      "texto": "Modal Histórico Matrícula (#modal-historico-matricula)",
+      "cor": "#10b981",
+      "nota": "Tabela somente leitura (#tbl-hist-mat-corpo: Campo, Antigo, Novo, Data/Hora) | Botão Fechar (Esc)",
+      "icone": "🕒"
+    },
+    "n47": {
+      "texto": "Modal Arquivos Enviados IA (#modal-historico-arquivos-ia)",
+      "cor": "#10b981",
+      "nota": "Mesmo modal compartilhado aberto com filtro inicial MATRICULA (conferência SHA-256 e histórico).",
+      "icone": "🗂️"
+    },
+    "n48": {
+      "texto": "📍 Levantamentos (#levantamentos)",
+      "filhos": [
+        "n49",
+        "n52",
+        "n55",
+        "n58"
+      ],
+      "cor": "#f59e0b",
+      "nota": "Rota Local-only. Lista projetos de levantamento em modo Lista ou Cards e dá acesso à Mesa de Trabalho.",
+      "tags": [
+        "local-only",
+        "geodesia"
+      ]
+    },
+    "n49": {
+      "texto": "Listagem & Filtros",
+      "filhos": [
+        "n50",
+        "n51"
+      ],
+      "cor": "#f59e0b",
+      "icone": "📋"
+    },
+    "n50": {
+      "texto": "Toolbar & Visualização",
+      "cor": "#f59e0b",
+      "nota": "Segmentos: Todos, Andamento, Concluídos, Arquivados, Pendências | Toggle Lista/Cards (#lev-view-toggle) | Busca (#busca-levantamento, /) | Botões: Triagem (#btn-triagem-txt), Novo (#btn-novo-lev)"
+    },
+    "n51": {
+      "texto": "Ações por Levantamento",
+      "cor": "#f59e0b",
+      "nota": "Auditar & Triar (abre #mesa_trabalho) | Desarquivar (admin/mod + justificativa >=10 chars) | Editar | Link do cliente (compartilhar) | Limpar dados | Excluir (opção apagar pasta física)"
+    },
+    "n52": {
+      "texto": "Modal Novo/Editar (#modal-levantamento)",
+      "filhos": [
+        "n53",
+        "n54"
+      ],
+      "cor": "#f59e0b",
+      "icone": "📝"
+    },
+    "n53": {
+      "texto": "Campos",
+      "cor": "#f59e0b",
+      "nota": "Propriedade * (combobox #input-lev-prop-busca) | Responsável Técnico * (#select-lev-profissional) | Data Início * (#input-lev-data) | Número TRT (#input-lev-trt-numero) | Data Quitação TRT (#input-lev-trt-data) | Status * (edição: EM_ANDAMENTO, CONCLUIDO, ARQUIVADO)"
+    },
+    "n54": {
+      "texto": "Funções",
+      "cor": "#f59e0b",
+      "nota": "Salvar (#btn-submit-lev -> POST/PUT /levantamentos; confirma se ARQUIVADO) | Cancelar / Fechar"
+    },
+    "n55": {
+      "texto": "Modal Triagem Espacial (#modal-triagem)",
+      "filhos": [
+        "n56",
+        "n57"
+      ],
+      "cor": "#f59e0b",
+      "icone": "🗺️"
+    },
+    "n56": {
+      "texto": "Campos",
+      "cor": "#f59e0b",
+      "nota": "Dropzone/File .TXT múltiplo (#input-file-triagem) | Fuso UTM * (18S..25S, padrão 22) | Inverter N/E (#chk-inverter-ne) | Levantamento Destino * (#select-destino-triagem) | Matrícula opcional | Base de Campo opcional"
+    },
+    "n57": {
+      "texto": "Funções",
+      "cor": "#f59e0b",
+      "nota": "Processar (#btn-processar-triagem -> POST /pontos/analisar-txt e plota polilinha no mapa Leaflet #mapa-triagem) | Confirmar e Importar (#btn-salvar-associacao-triagem -> POST /importar-txt) | Fechar e resetar"
+    },
+    "n58": {
+      "texto": "Modal Link do Cliente (#modal-compartilhar-lev)",
+      "filhos": [
+        "n59",
+        "n60"
+      ],
+      "cor": "#f59e0b",
+      "icone": "🔗"
+    },
+    "n59": {
+      "texto": "Campos",
+      "cor": "#f59e0b",
+      "nota": "Link público readonly (#cmp-link) | Validade (#cmp-validade: 7, 30, 90, Sem validade) | PIN 4-8 dígitos (#cmp-pin) | Remover PIN (#cmp-remover-pin, checkbox)"
+    },
+    "n60": {
+      "texto": "Funções",
+      "cor": "#f59e0b",
+      "nota": "Gerar/Salvar link (POST /compartilhar) | Copiar link | Abrir em nova aba (#compartilhado/{codigo}) | Enviar WhatsApp | Revogar link (DELETE)"
+    },
+    "n61": {
+      "texto": "🛰️ Organizador HGO (#hgo)",
+      "filhos": [
+        "n62",
+        "n63"
+      ],
+      "cor": "#06b6d4",
+      "nota": "Rota Local-only. Conversão e organização em lote de pastas GNSS/HGO.",
+      "tags": [
+        "local-only",
+        "rinex"
+      ]
+    },
+    "n62": {
+      "texto": "Controles & Status",
+      "cor": "#06b6d4",
+      "nota": "Botões: Procurar pasta (#btn-pick-folder -> GET /pick-folder) | Converter e organizar (#btn-start-hgo -> POST /process/hgo) | Faixa pasta (#lbl-folder-path) + Chip status (#hgo-estado)",
+      "icone": "📂"
+    },
+    "n63": {
+      "texto": "Progresso & Terminal",
+      "cor": "#06b6d4",
+      "nota": "Barra de progresso (#hgo-progress-panel) | Terminal de logs (#terminal-output-hgo) com polling a cada 1s em GET /logs | Sem modais.",
+      "icone": "💻"
+    },
+    "n64": {
+      "texto": "📄 Banco CCIR (#ccir)",
+      "filhos": [
+        "n65",
+        "n66",
+        "n67",
+        "n68"
+      ],
+      "cor": "#14b8a6",
+      "nota": "Rota Local-only. Consulta local de planilhas CCIR, sincronização e emissão no portal INCRA.",
+      "tags": [
+        "local-only",
+        "incra"
+      ]
+    },
+    "n65": {
+      "texto": "Toolbar & Busca Avançada",
+      "cor": "#14b8a6",
+      "nota": "Toolbar: Planilhas (#btn-planilhas), Abrir pasta (#btn-open-ccir-folder), Favorito INCRA (bookmarklet), Sincronizar (#btn-sync-ccir) | Form #form-ccir-search: Código imóvel, Denominação, Titular, Município, Área min/max, Detenção % min/max, Limpar, Filtrar (até 200) | Tabela ordenável",
+      "icone": "🔍"
+    },
+    "n66": {
+      "texto": "Popover Planilhas (#popover-planilhas)",
+      "cor": "#14b8a6",
+      "nota": "Lista arquivos CCIR importados (#ccir-imported-files) | Ação: Excluir arquivo (DELETE /ccir/files/{filename})",
+      "icone": "📑"
+    },
+    "n67": {
+      "texto": "Modal Ficha do Imóvel (#ccir-modal)",
+      "cor": "#14b8a6",
+      "nota": "Somente leitura: Denominação, Município/UF, Área Total, IBGE, tabela de Titulares e % Detenção | Ações: Fechar Ficha, Emitir CCIR (INCRA)",
+      "icone": "👁️"
+    },
+    "n68": {
+      "texto": "Modal Emissor INCRA (#modal-ccir-emissao)",
+      "filhos": [
+        "n69",
+        "n70"
+      ],
+      "cor": "#14b8a6",
+      "icone": "🌐"
+    },
+    "n69": {
+      "texto": "Campos",
+      "cor": "#14b8a6",
+      "nota": "Preview imóvel/código/titular | CPF ou CNPJ do Declarante * (#input-emissao-cpf, máscara + sugestão automática clicável #lbl-emissao-sugestao, salvo em localStorage)"
+    },
+    "n70": {
+      "texto": "Funções",
+      "cor": "#14b8a6",
+      "nota": "Copiar & Ir para o INCRA (copia JSON para clipboard e abre sncr.serpro.gov.br/ccir/emissao) | Cancelar"
+    },
+    "n71": {
+      "texto": "🧭 Área de Fronteira (#fronteira)",
+      "filhos": [
+        "n72",
+        "n75"
+      ],
+      "cor": "#ec4899",
+      "nota": "Rota Local-only (Lei 6.634/79). Cálculo elipsoidal GRS80 e emissão de Laudo + Requerimento de Ratificação.",
+      "tags": [
+        "local-only",
+        "fronteira"
+      ]
+    },
+    "n72": {
+      "texto": "Painel Principal (#form-gerar-fronteira)",
+      "filhos": [
+        "n73",
+        "n74"
+      ],
+      "cor": "#ec4899",
+      "icone": "📋"
+    },
+    "n73": {
+      "texto": "Campos",
+      "cor": "#ec4899",
+      "nota": "Propriedade * (#select-fronteira-prop) | Matrícula(s) * (checkboxes + Marcar todas + upload Shapefile .ZIP por matrícula) | Responsável técnico * | Número TRT * | Data quitação | Dropzone Shapefile geral (.ZIP)"
+    },
+    "n74": {
+      "texto": "Monitor & Documentos",
+      "cor": "#ec4899",
+      "nota": "Monitor Geodésico (vértice mais próximo, distância km GRS80, alerta <=150 km) | Lista Documentos Emitidos: Laudo Técnico (HTML) e Requerimento (HTML) por matrícula | Botão Revisar dados e gerar impressões"
+    },
+    "n75": {
+      "texto": "Modal Cruzamento de Dados (#modal-dados-fronteira)",
+      "filhos": [
+        "n76",
+        "n77",
+        "n78"
+      ],
+      "cor": "#ec4899",
+      "icone": "📝"
+    },
+    "n76": {
+      "texto": "Campos Imóvel & Proprietário",
+      "cor": "#ec4899",
+      "nota": "Imóvel: Nome *, Município *, UF *, CAR, CCIR | Proprietário: Nome *, CPF/CNPJ *, RG/IE, Estado Civil *, Regime de Bens | Bloco Cônjuge condicional: Nome *, CPF *, RG"
+    },
+    "n77": {
+      "texto": "Campos Matrículas Selecionadas",
+      "cor": "#ec4899",
+      "nota": "Repetido por matrícula: Nº Matrícula *, CCIR *, ITR/NIRF, Comarca *, CRI Circunscrição, Livro, Folha"
+    },
+    "n78": {
+      "texto": "Funções",
+      "cor": "#ec4899",
+      "nota": "Salvar Dados & Abrir Impressão (#btn-save-and-generate -> POST atualizar-dados-fronteira, PUT TRT e abre Laudo + Requerimento HTML em novas abas) | Cancelar"
+    },
+    "n79": {
+      "texto": "🔢 Contagem de Pontos (#contagem_pontos)",
+      "filhos": [
+        "n80",
+        "n81"
+      ],
+      "cor": "#eab308",
+      "nota": "Rota Local-only. Controle de numeração sequencial M/P/V por código credenciado e detecção de lacunas/conflitos.",
+      "tags": [
+        "local-only",
+        "incra"
+      ]
+    },
+    "n80": {
+      "texto": "Blocos de Código & Painéis",
+      "cor": "#eab308",
+      "nota": "Tiles Marco (M), Ponto (P), Virtual (V) com próximo código disponível | Copiar próximo nome | Painel expansível de lacunas (#contagem-lacunas) | Painel expansível de conflitos (<details>)",
+      "icone": "🏷️"
+    },
+    "n81": {
+      "texto": "Abas Projetos & Terceiros",
+      "cor": "#eab308",
+      "nota": "Aba Projetos: toggles Só meus pontos / Mostrar terceiros, busca (/), tabela ordenável (Projeto, P, V, M, Pontos, Fora do padrão) | Aba Terceiros: Código, Tipo, Faixas usadas, Pontos | Botão Atualizar | Sem modais.",
+      "icone": "📊"
+    },
+    "n82": {
+      "texto": "✅ Pendências (#pendencias)",
+      "filhos": [
+        "n83"
+      ],
+      "cor": "#ef4444",
+      "nota": "Agenda de tarefas operacionais. Acessível via #pendencias e Action Center do Dashboard.",
+      "tags": [
+        "online",
+        "local"
+      ]
+    },
+    "n83": {
+      "texto": "Filtros, Form Inline & Tabela",
+      "cor": "#ef4444",
+      "nota": "Segmentos: Abertas, Alta prioridade, Concluídas, Todas | Busca (/) | Form inline #form-pendencia: Nova tarefa *, Descrição, Prioridade (BAIXA/MEDIA/ALTA) + Adicionar | Tabela ordenável com Concluir e Excluir | Sem modais.",
+      "icone": "📝"
+    },
+    "n84": {
+      "texto": "⚙️ Configurações (#configuracoes)",
+      "filhos": [
+        "n85",
+        "n88",
+        "n89",
+        "n90",
+        "n91",
+        "n92"
+      ],
+      "cor": "#6366f1",
+      "nota": "Gestão de Responsáveis Técnicos, Minha Conta, Controle de Acessos (admin) e Nuvem Hub.",
+      "tags": [
+        "online",
+        "local",
+        "admin"
+      ]
+    },
+    "n85": {
+      "texto": "Aba Responsáveis Técnicos",
+      "filhos": [
+        "n86",
+        "n87"
+      ],
+      "cor": "#6366f1",
+      "icone": "👷"
+    },
+    "n86": {
+      "texto": "Tabela & Ações",
+      "cor": "#6366f1",
+      "nota": "Busca (/) | Botão Adicionar profissional | Tabela: Banco de Pontos, Editar, Excluir | Card Sincronização Nuvem (#btn-global-sync-pill) | Instruções técnicas"
+    },
+    "n87": {
+      "texto": "Form Lateral (#form-profissional)",
+      "cor": "#6366f1",
+      "nota": "Campos: Nome *, Formação *, Nacionalidade, CPF * (validação), RG, Conselho *, Registro *, Cód. INCRA *, End. Residencial, End. Comercial, Telefone, E-mail | Ações: Salvar (POST/PUT), Cancelar"
+    },
+    "n88": {
+      "texto": "Aba Minha Conta",
+      "cor": "#6366f1",
+      "nota": "Card Perfil e Sessão | Form Alterar Senha: Senha atual *, Nova senha * (mín 6), Confirmar * | Ação: Atualizar Senha (POST /auth/change-password)",
+      "icone": "👤"
+    },
+    "n89": {
+      "texto": "Aba Controle de Acessos (Admin)",
+      "cor": "#6366f1",
+      "nota": "Filtros (Todos, Pendentes/Bloqueados, Ativos, Admins), busca, Novo Usuário | Tabela: Aprovar, Bloquear, Editar, Senha, Revogar, Excluir | Form Usuário: Nome *, E-mail *, Senha inicial *, Perfil (user/moderator/admin), Status (Ativo/Bloqueado)",
+      "icone": "🛡️"
+    },
+    "n90": {
+      "texto": "Modal Banco de Vértices (#modal-banco-pontos)",
+      "cor": "#6366f1",
+      "nota": "Somente leitura: Estatísticas M/P/V (total, último, próximo, lacunas) + tabela de vértices do profissional | Fechar (Esc)",
+      "icone": "📍"
+    },
+    "n91": {
+      "texto": "Modal Redefinir Senha (#modal-reset-senha)",
+      "cor": "#6366f1",
+      "nota": "Campos: Nova senha *, Confirmar nova senha * | Ações: Salvar Nova Senha (POST /reset-password), Cancelar",
+      "icone": "🔑"
+    },
+    "n92": {
+      "texto": "Modal Global Nuvem Hub (#modal-nuvem-sync)",
+      "cor": "#6366f1",
+      "nota": "Desconectado: E-mail, Senha, Login | Conectado: Toggle Realtime Sync, Sincronizar Tudo, Pull Manual, Push Manual, Feed de Eventos, Logout",
+      "icone": "☁️"
+    },
+    "n93": {
+      "texto": "🌐 Compartilhado (#compartilhado)",
+      "filhos": [
+        "n94",
+        "n95",
+        "n96"
+      ],
+      "cor": "#0ea5e9",
+      "nota": "Visualização pública do levantamento para o cliente. Sem login e sem sidebar.",
+      "tags": [
+        "publico",
+        "online",
+        "local"
+      ]
+    },
+    "n94": {
+      "texto": "Cabeçalho & Canvas",
+      "cor": "#0ea5e9",
+      "nota": "Header: Nome propriedade, Município, Proprietários, Botão Tabela de vértices, Botão Baixar CSV (UTF-8 BOM) | Canvas <ui-canvas-cad> em modo somente leitura",
+      "icone": "🗺️"
+    },
+    "n95": {
+      "texto": "Painel Lateral & Tabela Inferior",
+      "cor": "#0ea5e9",
+      "nota": "Painel Lateral: Resumo do imóvel ou Vértice selecionado (Anterior/Próximo, UTM, Geo, Alt, Confrontante) | Painel Inferior redimensionável: Abas Perímetro e Todos os vértices + Busca em tempo real",
+      "icone": "📊"
+    },
+    "n96": {
+      "texto": "Overlay de PIN / Estado (#pub-estado)",
+      "cor": "#0ea5e9",
+      "nota": "Exibido para link expirado/inválido ou protegido por PIN | Campo: #input-pin-publico (4-8 dígitos) | Ação: Abrir mapa (envia X-Share-Pin)",
+      "icone": "🔒"
+    },
+    "n97": {
+      "texto": "🛠️ Mesa de Trabalho Geodésica (#mesa_trabalho)",
+      "filhos": [
+        "n98",
+        "n105",
+        "n111",
+        "n115",
+        "n121",
+        "n132"
+      ],
+      "posicao": {
+        "x": 1650,
+        "y": -150
+      }
+    },
+    "n98": {
+      "texto": "1. Header & Ribbon (3 Camadas)",
+      "filhos": [
+        "n99",
+        "n100",
+        "n101",
+        "n102",
+        "n103",
+        "n104"
+      ],
+      "cor": "#f59e0b",
+      "nota": "App Bar + Metadados + Ribbon Oficial <ui-ribbon> com 4 abas (atalhos 1..4).",
+      "icone": "🧭"
+    },
+    "n99": {
+      "texto": "Camada 1 — App Bar & Contexto",
+      "cor": "#f59e0b",
+      "nota": "QAT: Voltar (#levantamentos, Esc), Salvar Rascunho (Ctrl+S) | Nav Global | Fuso UTM (21S..25S) | Seletor Matrícula (mostra Gleba Unificada) | Avatar"
+    },
+    "n100": {
+      "texto": "Camada 2 — Metadados",
+      "cor": "#f59e0b",
+      "nota": "Propriedade, Status badge, Proprietários (%), CAR, Área Medida + Discrepância (alerta >1% ou autointerseção), TRT"
+    },
+    "n101": {
+      "texto": "Aba 1: Mesa Geodésica (Tecla 1)",
+      "cor": "#f59e0b",
+      "nota": "Ingestão (Abrir modal, Processar Lote Ctrl+Enter, Triagem Matrículas) | Vizinhos SIGEF (Importar CSV/ODS, Unificar, Exibir/Ocultar, Apagar) | Coordenadas (UTM/Geo, Fonte Campo/SIGEF) | Exportar (Planilha SIGEF .ods, CSV UTM, CSV Tabela, KML, RINEX ZIP) | AutoCAD (Enviar GCOLA / Receber GCOPIAR) | Edição (Offset O, Vértice Virtual, Reordenar Norte, Base Manual) | Projeto (Nuvem, Arquivar Read-Only, Zerar Dados)"
+    },
+    "n102": {
+      "texto": "Aba 2: Org. de Perímetro (Tecla 2)",
+      "cor": "#f59e0b",
+      "nota": "Topografia: Offset CAD (O), Vértice Virtual, Calcular Lados, Reordenar Manual"
+    },
+    "n103": {
+      "texto": "Aba 3: Peças de Cartório (Tecla 3)",
+      "cor": "#f59e0b",
+      "nota": "Memorial Descritivo, Requerimento, Triagem Matrículas"
+    },
+    "n104": {
+      "texto": "Aba 4: Histórico Auditoria (Tecla 4)",
+      "cor": "#f59e0b",
+      "nota": "Auditoria: Validar INCRA (#btn-verificar-sigmas)"
+    },
+    "n105": {
+      "texto": "2. Painel Esquerdo (F4 / Resizer)",
+      "filhos": [
+        "n106",
+        "n107",
+        "n108",
+        "n109",
+        "n110"
+      ],
+      "cor": "#8b5cf6",
+      "nota": "Alterna entre Modo Propriedades (AutoCAD Style) e Ordenador Manual na etapa cartório.",
+      "icone": "📐"
+    },
+    "n106": {
+      "texto": "Propriedades: Geral (0 sel.)",
+      "cor": "#8b5cf6",
+      "nota": "Readonly: Nome, Status, CAR, INCRA, Matrícula Ativa, Áreas (Mat/SIGEF/Medida), Diferença, Perímetro, Vértices, Confrontantes, Fuso"
+    },
+    "n107": {
+      "texto": "Propriedades: Vértice Único (Auto-save + Paste)",
+      "cor": "#8b5cf6",
+      "nota": "Identificação (Nome, Tipo M/P/V/B, Cód SIGEF, Matrícula, Sugerir Cód) | Coords UTM (E, N, Alt, ΔE/ΔN/3D) | Geo (Lat, Lon, Alt) | Precisão (σE, σN, σZ, Resultante) | INCRA/SIGEF (27 métodos PG1..PB2, 13 limites LA1..LN6, Base apoio) | Confrontação (Nome, Matrícula, Cartório) | Polígono (Ignorar, Excluir)"
+    },
+    "n108": {
+      "texto": "Propriedades: Edição Múltipla (>=2 sel.)",
+      "cor": "#8b5cf6",
+      "nota": "Aplicar/Desfazer em lote: Tipo, Matrícula, Método, Tipo Limite, Confrontante (Nome/Mat/Cartório), Ignorar Polígono, Excluir Selecionados"
+    },
+    "n109": {
+      "texto": "Propriedades: Segmento / Divisa",
+      "cor": "#8b5cf6",
+      "nota": "Auto-save PATCH /segmentos/{id}: Trecho, Matrícula, Extensão, Azimute, Desnível, Tipo Limite, Método, Confrontante, Matrícula/CNS, Anuência assinada"
+    },
+    "n110": {
+      "texto": "Ordenador Manual (Etapa Cartório)",
+      "cor": "#8b5cf6",
+      "nota": "Undo/Redo (Ctrl+Z/Y, 50 passos) | Sobrepostos | Busca | Caminhar Clique | Inverter Sentido | Sugerir Ordem (2-Opt) | Iniciar pelo Norte | Travar/Destravar Sequência | Drag-and-drop + Input Ordem + Shift+Check | Salvar Ordem (POST /salvar-ordem + alerta borboleta) | Rascunho localStorage"
+    },
+    "n111": {
+      "texto": "3. Área Principal (Etapas)",
+      "filhos": [
+        "n112",
+        "n113",
+        "n114"
+      ],
+      "cor": "#22c55e",
+      "icone": "🗂️"
+    },
+    "n112": {
+      "texto": "Etapa Geoprocessamento (Tabela Vértices)",
+      "cor": "#22c55e",
+      "nota": "Banner INCRA (M/P/V) | Filtros (todos, bases, rovers, brutos, corrigidos, UTM/Geo, Nome/SIGEF, Só Polígono, Arquivos, Busca F2) | Tabela virtualizada com foco zoom 21 e checkbox Políg inline | Barras Lote (#vtx-batch-bar e #batch-action-bar-mesa: Ignorar, Offset V, Promover, Integrar, Filtrar Revit, Deletar)"
+    },
+    "n113": {
+      "texto": "Etapa Peças de Cartório (Split-View)",
+      "cor": "#22c55e",
+      "nota": "8 Peças Técnicas HTML (Req. Cartório, Laudo/Memorial, Decl. Resp., Termo SIGEF, Manual Prop., Anuência Desmembr., Averb. Casamento, Dispensa Via) | Card Confrontantes (busca, ordem, chips filtro, lote PDF, dispensar/exigir, focar) | Form Qualificação Completa (PF/PJ, Cônjuge, Representantes Legais PJ, Coproprietários, Usufruto/DRL, Anexo PDF, Ctrl+S, Salvar e próximo) | Homologação INCRA (.txt/.csv/.ods, mapear abas/Gleba) | Vértices & Alterações SIGEF (edição inline + lote)"
+    },
+    "n114": {
+      "texto": "Etapa Auditoria",
+      "cor": "#22c55e",
+      "nota": "Cards contadores (#auditoria-total-pontos, #auditoria-total-matricula, #auditoria-total-conflitos) e lista de duplicidades no banco"
+    },
+    "n115": {
+      "texto": "4. Mapa / Canvas (<ui-canvas-cad>)",
+      "filhos": [
+        "n116",
+        "n117",
+        "n118",
+        "n119",
+        "n120"
+      ],
+      "cor": "#06b6d4",
+      "icone": "🗺️"
+    },
+    "n116": {
+      "texto": "Toolbar Flutuante & Controles",
+      "cor": "#06b6d4",
+      "nota": "Toolbar App: Caneta (P), Offset (O), Dividir (D), Virtual, Vizinhos, Confrontantes (Cartório), SIGEF (Cartório) | Shadow DOM: Camadas QGIS, Enquadrar, Snap (S/Alt), Limpar Seleção, HUD Coordenadas UTM/Geo"
+    },
+    "n117": {
+      "texto": "8 Camadas QGIS",
+      "cor": "#06b6d4",
+      "nota": "Satélite Google | WMS SIGEF (popup + Importar CSV) | Poligonal Homologada | Marcos Homologados | Vizinhos WKT/CSV | Perímetro Imóvel | Vértices Levantamento | Grade UTM (config sincronizada via BroadcastChannel)"
+    },
+    "n118": {
+      "texto": "Ferramenta Caneta (P)",
+      "cor": "#06b6d4",
+      "nota": "Seleção poligonal com ímã e Ray-Casting; Ctrl/Shift aditivo; Backspace/Ctrl+Z desfaz vértice; Esc cancela"
+    },
+    "n119": {
+      "texto": "Ferramenta Offset CAD (O)",
+      "cor": "#06b6d4",
+      "nota": "Ghost line em tempo real (>=2 vértices); input distância (m) + lado Direita/Esquerda; Enter/Clique grava"
+    },
+    "n120": {
+      "texto": "Ferramenta Divisão de Lotes (D)",
+      "cor": "#06b6d4",
+      "nota": "Requer 2 vértices consecutivos; modos Áreas Iguais 50% ou Área Definida (ha/m2, Alvo Base/Remanescente, Gleba A/B) ou Gleba Unificada; Preview mapa + Confirmar + Desfazer (Ctrl+Z)"
+    },
+    "n121": {
+      "texto": "5. Modais da Mesa (11)",
+      "filhos": [
+        "n122",
+        "n123",
+        "n124",
+        "n125",
+        "n126",
+        "n127",
+        "n128",
+        "n129",
+        "n130",
+        "n131"
+      ],
+      "cor": "#ec4899",
+      "icone": "🪟"
+    },
+    "n122": {
+      "texto": "Ingestão Quadripolar (#container-ingestao-arquivos)",
+      "cor": "#ec4899",
+      "nota": "Dropzone (.gns/.txt/.csv/.xlsx/.ods) + Drag Global | Destinos: Base PPP, Rover Est. Corrigido, Rover Est. Bruto, Rover RTK (vincula base) | Checkbox Inverter N/E | Processar (Ctrl+Enter)"
+    },
+    "n123": {
+      "texto": "Criar Vértices Virtuais (#vv-overlay)",
+      "cor": "#ec4899",
+      "nota": "3 Abas: Interseção (PA2), F. Domínio (PA1+PA2), Deslocamento (cadeia) | Escolher pontos no mapa | Presets largura/distância, Lado, Prefixo, Diagrama SVG | Tabela prévia + σP INCRA (<=50cm) | Ver mapa / Inserir"
+    },
+    "n124": {
+      "texto": "Inserir Virtuais no Perímetro",
+      "cor": "#ec4899",
+      "nota": "Select posição (#sel-posicao-perimetro: final ou após vértice X) | Inserir / Cancelar"
+    },
+    "n125": {
+      "texto": "Unificar Sobrepostos",
+      "cor": "#ec4899",
+      "nota": "Tolerância (3, 5, 10, 50 cm) | Radio escolher vértice mestre por grupo | Unificar (com snapshot Ctrl+Z)"
+    },
+    "n126": {
+      "texto": "Filtro Seleção Revit (#modal-filtro-revit-mesa)",
+      "cor": "#ec4899",
+      "nota": "Checkboxes categorias (marco, base, rover, bruto, corrigido, vizinho) | Todos / Nenhum / OK"
+    },
+    "n127": {
+      "texto": "Unificar SIGEF (#modal-unificar-sigef)",
+      "cor": "#ec4899",
+      "nota": "Inputs: vertices.csv *, limites.csv * | Unificar e Salvar (download TXT)"
+    },
+    "n128": {
+      "texto": "Sync Inteligente CAD (#modal-cad-sync-preview)",
+      "cor": "#ec4899",
+      "nota": "Lê GCOPIAR do clipboard | Campos: Matrícula destino, Reconstruir poligonal | Tabela preview | Confirmar Sync"
+    },
+    "n129": {
+      "texto": "Triagem Matrículas (#modal-triagem-matriculas)",
+      "cor": "#ec4899",
+      "nota": "Dropzone + Ctrl+V imagem | Vínculo (apenas cadastrar, proprietário, confrontante) + Observação | Fila com duplicidade, Abrir, Editar vínculo/obs, Copiar prompt IA"
+    },
+    "n130": {
+      "texto": "Preview Divisa Anuência (#modal-preview-divisa-anuencia)",
+      "cor": "#ec4899",
+      "nota": "Split-view: Mapa Leaflet (Satélite/Escuro) + Métricas + Tabela segmentos | Gerar Anuência Oficial / Ver no CAD Principal"
+    },
+    "n131": {
+      "texto": "Nuvem Hub & Diálogos Cartório",
+      "cor": "#ec4899",
+      "nota": "Modal Global #modal-nuvem-sync | Parâmetros Peça (TRT, Data, Equipamento, CNS, Parcelas) | Dados Averbação Casamento (10 campos) | Popup SIGEF"
+    },
+    "n132": {
+      "texto": "6. Atalhos de Teclado",
+      "cor": "#eab308",
+      "nota": "1-4 Abas | F2 Busca vértice | F4 Painel Props | Del Excluir | Esc Fechar/Cancelar | Ctrl+Enter Processar | Ctrl+S Salvar | Ctrl+Z/Y Undo/Redo | P Caneta | O Offset | D Dividir | S/Alt Snap | Ctrl/Shift+Clique Multi-seleção",
+      "icone": "⌨️"
+    }
+  },
+  "conexoes": [
+    {
+      "id": "c1",
+      "de": "n51",
+      "para": "n97",
+      "rotulo": "Auditar & Triar (abre Mesa)",
+      "cor": "#f59e0b",
+      "espessura": 2,
+      "estilo": "tracejada",
+      "seta": true
+    }
+  ],
+  "contadorConexoes": 1,
+  "flutuantes": [
+    "n97"
+  ]
+}
