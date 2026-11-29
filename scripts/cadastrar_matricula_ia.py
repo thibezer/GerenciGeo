@@ -650,8 +650,8 @@ def main():
     parser.add_argument("--pdf", type=str, help="Caminho do arquivo PDF da certidão de matrícula.")
     parser.add_argument("--memorial-sigef", type=str, help="Caminho do PDF do Memorial Descritivo Oficial (SIGEF).")
     parser.add_argument("--mapa-sigef", type=str, help="Caminho do PDF do Mapa/Planta Oficial (SIGEF).")
-    parser.add_argument("--remover-origem", action="store_true", help="Remove o arquivo de origem (ex.: da pasta Matriculas_Entrada) após arquivá-lo com sucesso.")
-    parser.add_argument("--listar-entrada", action="store_true", help="Lista arquivos pendentes na pasta de entrada (Matriculas_Entrada) e encerra.")
+    parser.add_argument("--remover-origem", action="store_true", help="Remove o arquivo de origem (ex.: da pasta Documentos_Entrada_IA) após arquivá-lo com sucesso.")
+    parser.add_argument("--listar-entrada", action="store_true", help="Lista arquivos pendentes na pasta de entrada (Documentos_Entrada_IA) e encerra.")
 
     args = parser.parse_args()
 

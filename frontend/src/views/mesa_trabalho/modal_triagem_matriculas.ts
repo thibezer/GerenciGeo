@@ -379,7 +379,7 @@ export async function abrirModalTriagemMatriculas(ctx?: MesaTrabalhoContext): Pr
       }
       const data = await res.json();
       const lista: ArquivoTriagem[] = Array.isArray(data.arquivos) ? data.arquivos : [];
-      pastaCaminhoEl.textContent = data.pasta_entrada || 'Matriculas_Entrada';
+      pastaCaminhoEl.textContent = data.pasta_entrada || 'Documentos_Entrada_IA';
       badgeTotalEl.textContent = `${lista.length} ${lista.length === 1 ? 'pendente' : 'pendentes'}`;
 
       if (lista.length === 0) {

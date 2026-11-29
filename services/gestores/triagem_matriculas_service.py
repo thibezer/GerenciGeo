@@ -1,5 +1,5 @@
 """
-services/gestores/triagem_matriculas_service.py — Gestão da fila de triagem de matrículas (Matriculas_Entrada).
+services/gestores/triagem_matriculas_service.py — Gestão da fila de triagem de documentos da IA (Documentos_Entrada_IA).
 
 Permite listar, enviar, visualizar, anotar observações (proprietário, confrontante ou apenas cadastrar)
 e remover arquivos da pasta de entrada usada pela skill `cadastrar-matricula`.

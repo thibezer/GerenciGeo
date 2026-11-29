@@ -17,8 +17,8 @@ Esta skill orienta o agente a realizar a leitura visual minuciosa (OCR Multimoda
 
 ## 📋 Protocolo de Execução Passo a Passo
 
-### 0. Pasta de Entrada (`Matriculas_Entrada`) & Conferência Anti-Repetição
-Quando o usuário pedir para **"analisar as matrículas da pasta"**, **"processar a pasta de entrada"** ou similar, liste primeiro os arquivos pendentes na pasta oficial (`D:\Programação\Geo\Matriculas_Entrada`):
+### 0. Pasta de Entrada (`Documentos_Entrada_IA`) & Conferência Anti-Repetição
+Quando o usuário pedir para **"analisar as matrículas da pasta"**, **"analisar os arquivos da pasta"**, **"processar a pasta de entrada"** ou similar, liste primeiro os arquivos pendentes na pasta oficial (`D:\Programação\Geo\Documentos_Entrada_IA`):
 ```powershell
 python scripts/cadastrar_matricula_ia.py --listar-entrada
 ```
@@ -112,7 +112,7 @@ Monte o JSON com os dados consolidados:
 ---
 
 ### 3. Execução da Automação no GerenciGeo
-Execute o utilitário oficial passando o JSON e os caminhos dos documentos (adicione `--remover-origem` quando o arquivo vier da pasta `Matriculas_Entrada`, para apagá-lo da pasta de entrada automaticamente após o arquivamento seguro):
+Execute o utilitário oficial passando o JSON e os caminhos dos documentos (adicione `--remover-origem` quando o arquivo vier da pasta `Documentos_Entrada_IA`, para apagá-lo da pasta de entrada automaticamente após o arquivamento seguro):
 ```powershell
 python scripts/cadastrar_matricula_ia.py --file '<CAMINHO_JSON>' --pdf '<CAMINHO_DO_PDF>' --memorial-sigef '<CAMINHO_MEMORIAL_SIGEF>' --mapa-sigef '<CAMINHO_MAPA_SIGEF>' --remover-origem
 ```
