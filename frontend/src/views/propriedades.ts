@@ -77,6 +77,10 @@ export const propriedadesRoute: RouteDef = {
               <kbd class="lp-kbd" title="Atalho: pressione / para buscar">/</kbd>
             </span>
           </label>
+          <button type="button" class="lp-btn-sec local-only-route" id="btn-prop-enviar-ia" title="Enviar matrículas, memorial ou mapa SIGEF para absorção por IA">
+            <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+            Enviar p/ IA
+          </button>
           <button type="button" class="lp-btn-sec" id="btn-prop-arquivos-enviados" title="Histórico e conferência de arquivos já enviados">
             <i data-lucide="file-check-2" class="w-4 h-4"></i>
             Arquivos enviados
@@ -881,6 +885,12 @@ export const propriedadesRoute: RouteDef = {
     document.getElementById('btn-fechar-modal-prop')?.addEventListener('click', fecharModalPropriedade);
     document.getElementById('btn-cancelar-prop')?.addEventListener('click', fecharModalPropriedade);
     document.getElementById('btn-fechar-modal-hist-mat')?.addEventListener('click', fecharModalHistMat);
+
+    document.getElementById('btn-prop-enviar-ia')?.addEventListener('click', () => {
+       import('./mesa_trabalho/modal_triagem_matriculas').then(({ abrirModalTriagemMatriculas }) => {
+          abrirModalTriagemMatriculas();
+       });
+    });
 
     document.getElementById('btn-prop-arquivos-enviados')?.addEventListener('click', () => {
        abrirModalHistoricoArquivosIA('MATRICULA');
