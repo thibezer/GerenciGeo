@@ -572,6 +572,8 @@ function ensureSchema(PDO $pdo): void {
     addColumnSafe($pdo, 'matriculas', 'folha_registro', 'VARCHAR(50) NULL');
     addColumnSafe($pdo, 'matriculas', 'caminho_arquivo_pdf', 'VARCHAR(255) NULL');
     addColumnSafe($pdo, 'matriculas', 'caminho_arquivo_pdf_limpo', 'VARCHAR(255) NULL');
+    addColumnSafe($pdo, 'matriculas', 'caminho_arquivo_memorial_sigef', 'VARCHAR(255) NULL');
+    addColumnSafe($pdo, 'matriculas', 'caminho_arquivo_mapa_sigef', 'VARCHAR(255) NULL');
     addColumnSafe($pdo, 'matriculas', 'cri_comarca', 'VARCHAR(150) NULL');
     addColumnSafe($pdo, 'matriculas', 'cri_circunscricao', 'VARCHAR(100) NULL');
     addColumnSafe($pdo, 'matriculas', 'valor_itr', 'DECIMAL(12,2) NULL');

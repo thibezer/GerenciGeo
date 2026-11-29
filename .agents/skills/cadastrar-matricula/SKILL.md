@@ -1,6 +1,6 @@
 ---
 name: cadastrar-matricula
-description: "Extrai automaticamente todos os dados de matrículas imobiliárias rurais (cartório de registro de imóveis, livro, folha, área em alqueires/hectares, CCIR/INCRA, ITR/NIRF, proprietários vigentes, confrontantes e memorial descritivo) e cadastra ou atualiza a matrícula e a propriedade no GerenciGeo via scripts/cadastrar_matricula_ia.py."
+description: "Extrai automaticamente todos os dados de matrículas imobiliárias rurais (cartório de registro de imóveis, livro, folha, área em alqueires/hectares, CCIR/INCRA, ITR/NIRF, proprietários vigentes, confrontantes e memorial descritivo) e documentos oficiais do SIGEF (Memorial Descritivo e Mapa/Planta SIGEF), cadastrando ou atualizando a matrícula e arquivando os PDFs no GerenciGeo via scripts/cadastrar_matricula_ia.py."
 ---
 
 # Skill: `cadastrar-matricula` — Extração de Certidões de Registro & Lançamento de Propriedades
@@ -112,16 +112,26 @@ Monte o JSON com os dados consolidados:
 ---
 
 ### 3. Execução da Automação no GerenciGeo
-Execute o utilitário oficial passando o JSON e o caminho do PDF (adicione `--remover-origem` quando o arquivo vier da pasta `Matriculas_Entrada`, para apagá-lo da pasta de entrada automaticamente após o arquivamento seguro):
+Execute o utilitário oficial passando o JSON e os caminhos dos documentos (adicione `--remover-origem` quando o arquivo vier da pasta `Matriculas_Entrada`, para apagá-lo da pasta de entrada automaticamente após o arquivamento seguro):
 ```powershell
-python scripts/cadastrar_matricula_ia.py --file '<CAMINHO_JSON>' --pdf '<CAMINHO_DO_PDF>' --remover-origem
+python scripts/cadastrar_matricula_ia.py --file '<CAMINHO_JSON>' --pdf '<CAMINHO_DO_PDF>' --memorial-sigef '<CAMINHO_MEMORIAL_SIGEF>' --mapa-sigef '<CAMINHO_MAPA_SIGEF>' --remover-origem
 ```
+> Também é possível enviar apenas `--memorial-sigef` e/ou `--mapa-sigef` (sem `--pdf`) para anexar os documentos oficiais do SIGEF a uma matrícula já cadastrada (localizada por `numero_matricula`, `matricula_id` ou `georreferenciamento` / UUID da parcela SIGEF) e gravar `area_sigef_ha` e `georreferenciamento`.
 
 O script executa de forma atômica:
 1. Encontra ou cadastra a `propriedade`.
-2. Cria ou atualiza a `matricula` com o memorial descritivo e dados cartorários.
+2. Cria ou atualiza a `matricula` com o memorial descritivo, `area_sigef_ha`, `georreferenciamento` (UUID SIGEF) e dados cartorários.
 3. Associa automaticamente os proprietários já cadastrados no banco via tabela `propriedade_clientes`.
-4. Copia e arquiva o PDF **original** na pasta oficial (`uploads/documentos_matriculas/{id}/`), gera automaticamente a versão **sem marca d'água** (`_Sem_Marca.pdf`) via Ghostscript + PyMuPDF e registra o arquivo em `arquivos_enviados_ia` para evitar envios repetidos.
+4. Copia e arquiva o PDF **original** da certidão na pasta oficial (`uploads/documentos_matriculas/{id}/`), gera automaticamente a versão **sem marca d'água** (`_Sem_Marca.pdf`), arquiva também o **Memorial SIGEF** (`_Memorial_SIGEF.pdf`) e o **Mapa SIGEF** (`_Mapa_SIGEF.pdf`) e registra todos em `arquivos_enviados_ia` para evitar envios repetidos.
+
+### 3.1. Leitura de Memorial Descritivo Oficial (SIGEF) e Mapa/Planta Oficial (SIGEF)
+Quando o usuário enviar um **Memorial Descritivo Oficial do SIGEF** ou um **Mapa / Planta Oficial do SIGEF**:
+1. Extraia obrigatoriamente:
+   - `georreferenciamento` (Código/UUID da Parcela SIGEF, ex.: `a5b4c3d2-...`)
+   - `area_sigef_ha` (Área certificada no SIGEF com 4 casas decimais, em hectares)
+   - `numero_matricula`, `cns_ri` / `cri_comarca`, `codigo_ccir`, `municipio`, `uf`, `denominacao`
+   - `confrontantes_estruturados` (vértices `De -> Até`, azimute, distância e confrontante/CNS) quando for o Memorial SIGEF.
+2. Envie o arquivo com `--memorial-sigef` e/ou `--mapa-sigef` para que fique armazenado e visível na aba **Matrículas** da propriedade.
 
 ---
 

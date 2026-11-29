@@ -36,6 +36,14 @@ interface UIModalElement extends HTMLElement {
 
 const MODAL_ID = 'modal-historico-arquivos-ia';
 
+const LABELS_TIPO_DOC: Record<string, string> = {
+  MATRICULA: 'Matrícula',
+  MEMORIAL_SIGEF: 'Memorial SIGEF',
+  MAPA_SIGEF: 'Mapa SIGEF',
+  CAR: 'CAR',
+  CCIR: 'CCIR',
+};
+
 const formatarTamanho = (bytes?: number | null): string => {
   const b = Number(bytes || 0);
   if (b <= 0) return '-';
@@ -166,7 +174,8 @@ const carregarListaArquivos = async () => {
       const origemBadge = item.origem_envio === 'IA_CHAT'
         ? `<span class="lp-tag lp-tag-pf">IA Chat</span>`
         : `<span class="lp-tag lp-tag-info">Upload</span>`;
-      const tipoTxt = item.tipo_documento || item.categoria || 'ARQUIVO';
+      const rawTipo = (item.tipo_documento || item.categoria || 'ARQUIVO').toUpperCase();
+      const tipoTxt = LABELS_TIPO_DOC[rawTipo] || item.tipo_documento || item.categoria || 'ARQUIVO';
       const hashCurto = (item.sha256 || '').slice(0, 10);
       const dataFmt = formatarDataHoraUtc(item.enviado_em);
 

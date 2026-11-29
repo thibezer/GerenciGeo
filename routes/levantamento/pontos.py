@@ -44,12 +44,14 @@ from services.gestores.matricula_manager import (
     MatriculaErro,
     atualizar_matricula,
     criar_matricula,
+    definir_caminho_documento_sigef,
     definir_caminhos_pdf,
     excluir_matricula,
     listar_historico,
     listar_levantamentos_ativos,
     listar_matriculas_do_levantamento,
     obter_caminhos_pdf,
+    obter_caminhos_sigef,
     obter_propriedade_e_numero,
     vincular_desenho,
 )
@@ -355,6 +357,140 @@ def delete_matricula_pdf(mid: int):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+_SIGEF_DOC_META = {
+    "memorial": {
+        "sufixo": "Memorial_SIGEF",
+        "titulo": "Memorial Descritivo Oficial (SIGEF)",
+        "tipo_hist": "MEMORIAL_SIGEF",
+    },
+    "mapa": {
+        "sufixo": "Mapa_SIGEF",
+        "titulo": "Mapa / Planta Oficial (SIGEF)",
+        "tipo_hist": "MAPA_SIGEF",
+    },
+}
+
+
+def _validar_tipo_doc_sigef(tipo: str) -> str:
+    t = (tipo or "").strip().lower()
+    if t not in _SIGEF_DOC_META:
+        raise HTTPException(
+            status_code=400,
+            detail="Tipo de documento SIGEF inválido. Use 'memorial' ou 'mapa'.",
+        )
+    return t
+
+
+@router.post("/matriculas/{mid}/sigef/{tipo}")
+async def upload_matricula_doc_sigef(mid: int, tipo: str, file: UploadFile = File(...)):
+    """Anexa o Memorial Descritivo Oficial ou o Mapa/Planta Oficial do SIGEF à matrícula."""
+    try:
+        chave = _validar_tipo_doc_sigef(tipo)
+        meta = _SIGEF_DOC_META[chave]
+
+        row = obter_propriedade_e_numero(mid)
+        if not row:
+            raise HTTPException(status_code=404, detail="Matrícula não encontrada")
+
+        prop_id = row["propriedade_id"]
+        verificar_propriedade_arquivada(prop_id)
+
+        from config import EXPORT_BASE_FOLDER
+        prop_folder = os.path.join(EXPORT_BASE_FOLDER, "Propriedades", f"Prop_{prop_id}")
+        os.makedirs(prop_folder, exist_ok=True)
+
+        ext = os.path.splitext(file.filename or "")[1].lower() or ".pdf"
+        if ext not in (".pdf", ".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff"):
+            raise HTTPException(
+                status_code=400,
+                detail="Formato inválido. Envie PDF ou imagem (PNG, JPG, WEBP, TIF).",
+            )
+
+        filename_dest = f"Matricula_{mid}_{meta['sufixo']}{ext}"
+        filepath_dest = os.path.join(prop_folder, filename_dest)
+
+        content = await file.read()
+        with open(filepath_dest, "wb") as buffer:
+            buffer.write(content)
+
+        definir_caminho_documento_sigef(mid, chave, filepath_dest)
+
+        try:
+            prop_row = execute_query(
+                "SELECT nome_propriedade FROM propriedades WHERE id = ?",
+                params=(prop_id,),
+                fetch_one=True,
+            )
+            nome_prop = prop_row["nome_propriedade"] if prop_row else f"Propriedade #{prop_id}"
+            registrar_arquivo_enviado(
+                nome_arquivo=file.filename or filename_dest,
+                sha256=calcular_sha256_bytes(content),
+                tamanho_bytes=len(content),
+                categoria="MATRICULA",
+                tipo_documento=meta["tipo_hist"],
+                entidade_tipo="matricula",
+                entidade_id=mid,
+                entidade_nome=f"Matrícula {row['numero_matricula']} — {nome_prop}",
+                origem_envio="UI_UPLOAD",
+                caminho_arquivado=filepath_dest,
+                resumo_extracao=meta["titulo"],
+            )
+        except Exception as ex_hist:
+            logging.getLogger(__name__).warning(f"Aviso ao registrar upload SIGEF no histórico: {ex_hist}")
+
+        return {
+            "sucesso": True,
+            "tipo": chave,
+            "message": f"{meta['titulo']} anexado à matrícula com sucesso!",
+            "caminho": filepath_dest,
+        }
+    except Exception as e:
+        raise _http_erro(e) if not isinstance(e, HTTPException) else e
+
+
+@router.get("/matriculas/{mid}/sigef/{tipo}")
+def download_matricula_doc_sigef(mid: int, tipo: str, download: bool = False):
+    """Abre ou baixa o Memorial Descritivo Oficial ou o Mapa/Planta Oficial do SIGEF da matrícula."""
+    try:
+        chave = _validar_tipo_doc_sigef(tipo)
+        meta = _SIGEF_DOC_META[chave]
+        caminhos = obter_caminhos_sigef(mid)
+        path = _resolver_caminho_pdf_matricula(mid, caminhos.get(chave))
+        if not path or not os.path.exists(path):
+            raise HTTPException(
+                status_code=404,
+                detail=f"{meta['titulo']} não encontrado para esta matrícula.",
+            )
+        disposition = "attachment" if download else "inline"
+        return FileResponse(path, filename=os.path.basename(path), content_disposition_type=disposition)
+    except Exception as e:
+        raise _http_erro(e) if not isinstance(e, HTTPException) else e
+
+
+@router.delete("/matriculas/{mid}/sigef/{tipo}")
+def delete_matricula_doc_sigef(mid: int, tipo: str):
+    """Remove o Memorial Descritivo Oficial ou o Mapa/Planta Oficial do SIGEF da matrícula."""
+    try:
+        chave = _validar_tipo_doc_sigef(tipo)
+        meta = _SIGEF_DOC_META[chave]
+        row = obter_propriedade_e_numero(mid)
+        if row:
+            verificar_propriedade_arquivada(row["propriedade_id"])
+
+        caminhos = obter_caminhos_sigef(mid)
+        path = _resolver_caminho_pdf_matricula(mid, caminhos.get(chave))
+        if path and os.path.exists(path):
+            try:
+                os.remove(path)
+            except OSError as ex_rm:
+                logging.getLogger(__name__).warning(f"Aviso ao remover {chave} SIGEF da matrícula {mid}: {ex_rm}")
+
+        definir_caminho_documento_sigef(mid, chave, None)
+        return {"sucesso": True, "message": f"{meta['titulo']} removido com sucesso."}
+    except Exception as e:
+        raise _http_erro(e) if not isinstance(e, HTTPException) else e
 
 @router.get("/matriculas/{mid}/historico")
 def get_matricula_historico(mid: int):

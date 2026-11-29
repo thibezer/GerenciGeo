@@ -25,6 +25,7 @@ from config import DB_PATH, EXPORT_BASE_FOLDER, MATRICULAS_INBOX_FOLDER
 from database.connection import DatabaseManager, execute_query
 from services.gestores.cliente_manager import limpar_documento, vincular_cliente_propriedade
 from services.gestores.matricula_manager import (
+    definir_caminho_documento_sigef,
     definir_caminhos_pdf,
     resolver_campos_matricula,
     COLUNAS_MATRICULA,
@@ -156,6 +157,84 @@ def anexar_arquivo_matricula(
         return None
 
 
+_SIGEF_DOC_CONFIG = {
+    "memorial": {
+        "sufixo": "Memorial_SIGEF",
+        "tipo_hist": "MEMORIAL_SIGEF",
+        "resumo": "Memorial Descritivo Oficial (SIGEF)",
+    },
+    "mapa": {
+        "sufixo": "Mapa_SIGEF",
+        "tipo_hist": "MAPA_SIGEF",
+        "resumo": "Mapa / Planta Oficial (SIGEF)",
+    },
+}
+
+
+def anexar_documento_sigef_matricula(
+    matricula_id: int,
+    propriedade_id: int,
+    caminho_arquivo: str,
+    tipo_doc: str,
+    num_matricula: str,
+    nome_propriedade: str = "",
+) -> Optional[Dict[str, Any]]:
+    """
+    Arquiva o Memorial Descritivo Oficial ou o Mapa/Planta Oficial do SIGEF na pasta da matrícula,
+    atualiza a coluna correspondente no banco e registra no histórico anti-repetição.
+    """
+    chave = (tipo_doc or "").strip().lower()
+    cfg = _SIGEF_DOC_CONFIG.get(chave)
+    if not cfg or not caminho_arquivo or not os.path.exists(caminho_arquivo):
+        return None
+
+    try:
+        dest_dir = os.path.join(BASE_DIR, "uploads", "documentos_matriculas", str(matricula_id))
+        os.makedirs(dest_dir, exist_ok=True)
+
+        sha256_orig = calcular_sha256_arquivo(caminho_arquivo)
+        tam_orig = os.path.getsize(caminho_arquivo)
+        verificacao = verificar_arquivo_enviado(
+            caminho=caminho_arquivo,
+            sha256=sha256_orig,
+            nome_arquivo=os.path.basename(caminho_arquivo),
+            tamanho_bytes=tam_orig,
+        )
+
+        ext = os.path.splitext(caminho_arquivo)[1].lower() or ".pdf"
+        num_limpo = re.sub(r'[^0-9A-Za-z]', '_', str(num_matricula))
+        nome_dest = f"Matricula_{num_limpo}_{cfg['sufixo']}{ext}"
+        caminho_dest = os.path.join(dest_dir, nome_dest)
+
+        shutil.copy2(caminho_arquivo, caminho_dest)
+        definir_caminho_documento_sigef(matricula_id, chave, caminho_dest)
+
+        registro_hist = registrar_arquivo_enviado(
+            nome_arquivo=os.path.basename(caminho_arquivo),
+            sha256=sha256_orig,
+            tamanho_bytes=tam_orig,
+            categoria="MATRICULA",
+            tipo_documento=cfg["tipo_hist"],
+            entidade_tipo="matricula",
+            entidade_id=matricula_id,
+            entidade_nome=f"Matrícula {num_matricula} — {nome_propriedade or f'Propriedade #{propriedade_id}'}",
+            origem_envio="IA_CHAT",
+            caminho_origem=caminho_arquivo,
+            caminho_arquivado=caminho_dest,
+            resumo_extracao=cfg["resumo"],
+        )
+
+        return {
+            "caminho_salvo": caminho_dest,
+            "ja_enviado_anteriormente": bool(verificacao.get("ja_enviado")),
+            "correspondencias_anteriores": verificacao.get("correspondencias_hash") or [],
+            "historico_id": registro_hist.get("id"),
+        }
+    except Exception as e:
+        logger.error(f"Erro ao anexar {chave} SIGEF da matrícula {matricula_id}: {e}")
+        return None
+
+
 def listar_arquivos_entrada() -> Dict[str, Any]:
     """Garante a existência da pasta inbox de matrículas e lista arquivos pendentes com suas observações."""
     from services.gestores.triagem_matriculas_service import listar_triagem_entrada
@@ -171,17 +250,65 @@ def _normalizar_texto_ou_json(valor: Any) -> Optional[str]:
     return s or None
 
 
+def _remover_arquivo_entrada_se_aplicavel(caminho_origem: Optional[str], caminho_salvo: Optional[str]) -> bool:
+    if (
+        caminho_origem
+        and caminho_salvo
+        and os.path.exists(caminho_salvo)
+        and os.path.exists(caminho_origem)
+        and os.path.abspath(caminho_origem) != os.path.abspath(caminho_salvo)
+    ):
+        try:
+            os.remove(caminho_origem)
+            from services.gestores.triagem_matriculas_service import remover_metadata_arquivo
+            remover_metadata_arquivo(os.path.basename(caminho_origem))
+            return True
+        except Exception as ex_rm:
+            logger.warning(f"Não foi possível remover arquivo de entrada {caminho_origem}: {ex_rm}")
+    return False
+
+
 def processar_matricula_ia(
     dados_brutos: Dict[str, Any],
     caminho_pdf: Optional[str] = None,
     remover_origem: bool = False,
+    caminho_memorial_sigef: Optional[str] = None,
+    caminho_mapa_sigef: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
-    Processa dados extraídos de certidão de matrícula via IA, localizando ou criando a
-    propriedade correspondente, cadastrando/atualizando a matrícula e associando os proprietários.
+    Processa dados extraídos de certidão de matrícula e/ou documentos oficiais do SIGEF
+    (Memorial Descritivo e Mapa/Planta) via IA, localizando ou criando a propriedade e
+    a matrícula correspondentes, arquivando os documentos e associando os proprietários.
     """
     dados = dict(dados_brutos)
     num_matricula = limpar_numero_matricula(dados.get("numero_matricula") or dados.get("matricula"))
+    uuid_sigef = _normalizar_texto_ou_json(
+        dados.get("codigo_sigef") or dados.get("parcela_sigef") or dados.get("uuid_sigef")
+    )
+    if not num_matricula and dados.get("matricula_id"):
+        row_mid = execute_query(
+            "SELECT numero_matricula, propriedade_id FROM matriculas WHERE id = ?",
+            params=(int(dados["matricula_id"]),),
+            fetch_one=True,
+        )
+        if row_mid:
+            num_matricula = limpar_numero_matricula(row_mid["numero_matricula"])
+            if not dados.get("propriedade_id"):
+                dados["propriedade_id"] = row_mid["propriedade_id"]
+
+    if not num_matricula and (uuid_sigef or dados.get("georreferenciamento")):
+        chave_sigef = uuid_sigef or str(dados.get("georreferenciamento")).strip()
+        if len(chave_sigef) >= 8:
+            row_sig = execute_query(
+                "SELECT numero_matricula, propriedade_id FROM matriculas WHERE LOWER(TRIM(georreferenciamento)) = LOWER(?)",
+                params=(chave_sigef,),
+                fetch_one=True,
+            )
+            if row_sig:
+                num_matricula = limpar_numero_matricula(row_sig["numero_matricula"])
+                if not dados.get("propriedade_id"):
+                    dados["propriedade_id"] = row_sig["propriedade_id"]
+
     if not num_matricula:
         return {"sucesso": False, "erro": "Número da matrícula não identificado."}
 
@@ -297,7 +424,16 @@ def processar_matricula_ia(
     cri_circ = dados.get("cri_circunscricao") or dados.get("cartorio") or f"Registro de Imóveis de {cri_comarca} - {uf}"
     livro = dados.get("livro_registro") or dados.get("livro") or "2"
     folha = dados.get("folha_registro") or dados.get("folha") or dados.get("ficha")
-    memorial_georref = dados.get("georreferenciamento") or dados.get("memorial_descritivo") or dados.get("divisas_confrontacoes")
+    memorial_georref = (
+        dados.get("georreferenciamento")
+        or dados.get("codigo_sigef")
+        or dados.get("parcela_sigef")
+        or dados.get("uuid_sigef")
+        or dados.get("memorial_descritivo")
+        or dados.get("divisas_confrontacoes")
+    )
+    area_sigef_raw = dados.get("area_sigef_ha")
+    area_sigef_ha = float(area_sigef_raw) if area_sigef_raw not in (None, "") else None
     cnm = _normalizar_texto_ou_json(dados.get("cnm"))
     municipio_loc = _normalizar_texto_ou_json(dados.get("municipio_localizacao") or dados.get("municipio_imovel") or dados.get("municipio"))
     uf_loc = _normalizar_texto_ou_json(dados.get("uf_localizacao") or dados.get("uf_imovel") or uf)
@@ -328,6 +464,7 @@ def processar_matricula_ia(
                 denominacao = COALESCE(?, denominacao),
                 georreferenciamento = COALESCE(?, georreferenciamento),
                 area_ha = COALESCE(?, area_ha),
+                area_sigef_ha = COALESCE(?, area_sigef_ha),
                 cnm = COALESCE(?, cnm),
                 municipio_localizacao = COALESCE(?, municipio_localizacao),
                 uf_localizacao = COALESCE(?, uf_localizacao),
@@ -341,7 +478,7 @@ def processar_matricula_ia(
         """
         execute_query(sql_up_m, params=(
             cri_comarca, cri_circ, livro, folha, codigo_ccir, codigo_itr,
-            denominacao, memorial_georref, area_ha,
+            denominacao, memorial_georref, area_ha, area_sigef_ha,
             cnm, municipio_loc, uf_loc, data_abertura, data_emissao_certidao,
             tipo_certidao, onus_ativos, reserva_legal_ha, confrontantes_estruturados,
             matricula_id
@@ -353,13 +490,13 @@ def processar_matricula_ia(
             cursor.execute("""
                 INSERT INTO matriculas (
                     propriedade_id, numero_matricula, cri_comarca, cri_circunscricao, livro_registro,
-                    folha_registro, ccir, itr, denominacao, georreferenciamento, area_ha,
+                    folha_registro, ccir, itr, denominacao, georreferenciamento, area_ha, area_sigef_ha,
                     cnm, municipio_localizacao, uf_localizacao, data_abertura, data_emissao_certidao,
                     tipo_certidao, onus_ativos, reserva_legal_ha, confrontantes_estruturados
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 propriedade_id, num_matricula, cri_comarca, cri_circ, livro,
-                folha, codigo_ccir, codigo_itr, denominacao, memorial_georref, area_ha,
+                folha, codigo_ccir, codigo_itr, denominacao, memorial_georref, area_ha, area_sigef_ha,
                 cnm, municipio_loc, uf_loc, data_abertura, data_emissao_certidao,
                 tipo_certidao, onus_ativos, reserva_legal_ha, confrontantes_estruturados
             ))
@@ -383,20 +520,43 @@ def processar_matricula_ia(
         if pdf_info:
             pdf_salvo = pdf_info.get("caminho_original")
             pdf_limpo_salvo = pdf_info.get("caminho_limpo")
-            if (
-                remover_origem
-                and pdf_salvo
-                and os.path.exists(pdf_salvo)
-                and os.path.exists(caminho_doc)
-                and os.path.abspath(caminho_doc) != os.path.abspath(pdf_salvo)
-            ):
-                try:
-                    os.remove(caminho_doc)
-                    arquivo_origem_removido = True
-                    from services.gestores.triagem_matriculas_service import remover_metadata_arquivo
-                    remover_metadata_arquivo(os.path.basename(caminho_doc))
-                except Exception as ex_rm:
-                    logger.warning(f"Não foi possível remover arquivo de entrada {caminho_doc}: {ex_rm}")
+            if remover_origem:
+                arquivo_origem_removido = _remover_arquivo_entrada_se_aplicavel(caminho_doc, pdf_salvo)
+
+    # 3b. Anexa Memorial Descritivo Oficial (SIGEF) e Mapa/Planta Oficial (SIGEF) se fornecidos
+    caminho_mem = caminho_memorial_sigef or dados.get("caminho_arquivo_memorial_sigef") or dados.get("arquivo_memorial_sigef")
+    memorial_sigef_info = None
+    memorial_sigef_salvo = None
+    if caminho_mem:
+        memorial_sigef_info = anexar_documento_sigef_matricula(
+            matricula_id,
+            propriedade_id,
+            caminho_mem,
+            "memorial",
+            num_matricula,
+            nome_propriedade=nome_propriedade,
+        )
+        if memorial_sigef_info:
+            memorial_sigef_salvo = memorial_sigef_info.get("caminho_salvo")
+            if remover_origem:
+                _remover_arquivo_entrada_se_aplicavel(caminho_mem, memorial_sigef_salvo)
+
+    caminho_map = caminho_mapa_sigef or dados.get("caminho_arquivo_mapa_sigef") or dados.get("arquivo_mapa_sigef")
+    mapa_sigef_info = None
+    mapa_sigef_salvo = None
+    if caminho_map:
+        mapa_sigef_info = anexar_documento_sigef_matricula(
+            matricula_id,
+            propriedade_id,
+            caminho_map,
+            "mapa",
+            num_matricula,
+            nome_propriedade=nome_propriedade,
+        )
+        if mapa_sigef_info:
+            mapa_sigef_salvo = mapa_sigef_info.get("caminho_salvo")
+            if remover_origem:
+                _remover_arquivo_entrada_se_aplicavel(caminho_map, mapa_sigef_salvo)
 
     # 4. Vínculo Inteligente com Proprietários (Clientes)
     proprietarios_input = dados.get("proprietarios") or []
@@ -462,6 +622,7 @@ def processar_matricula_ia(
         "comarca": cri_comarca,
         "uf": uf,
         "area_registrada_ha": area_ha,
+        "area_sigef_ha": area_sigef_ha,
         "codigo_ccir": codigo_ccir,
         "codigo_itr": codigo_itr,
         "acao_propriedade": acao_propriedade,
@@ -469,6 +630,8 @@ def processar_matricula_ia(
         "proprietarios": proprietarios_vinculados,
         "arquivo_pdf_salvo": pdf_salvo,
         "arquivo_pdf_limpo_salvo": pdf_limpo_salvo,
+        "arquivo_memorial_sigef_salvo": memorial_sigef_salvo,
+        "arquivo_mapa_sigef_salvo": mapa_sigef_salvo,
         "arquivo_origem_removido": arquivo_origem_removido,
         "limpeza_marca_dagua": pdf_info.get("limpeza") if pdf_info else None,
         "arquivo_ja_enviado": bool(pdf_info.get("ja_enviado_anteriormente")) if pdf_info else False,
@@ -484,6 +647,8 @@ def main():
     parser.add_argument("--json", type=str, help="Payload JSON com dados da matrícula.")
     parser.add_argument("--file", type=str, help="Arquivo .json com os dados.")
     parser.add_argument("--pdf", type=str, help="Caminho do arquivo PDF da certidão de matrícula.")
+    parser.add_argument("--memorial-sigef", type=str, help="Caminho do PDF do Memorial Descritivo Oficial (SIGEF).")
+    parser.add_argument("--mapa-sigef", type=str, help="Caminho do PDF do Mapa/Planta Oficial (SIGEF).")
     parser.add_argument("--remover-origem", action="store_true", help="Remove o arquivo de origem (ex.: da pasta Matriculas_Entrada) após arquivá-lo com sucesso.")
     parser.add_argument("--listar-entrada", action="store_true", help="Lista arquivos pendentes na pasta de entrada (Matriculas_Entrada) e encerra.")
 
@@ -523,7 +688,13 @@ def main():
         }, ensure_ascii=False))
         sys.exit(1)
 
-    resultado = processar_matricula_ia(payload_dict, caminho_pdf=args.pdf, remover_origem=args.remover_origem)
+    resultado = processar_matricula_ia(
+        payload_dict,
+        caminho_pdf=args.pdf,
+        remover_origem=args.remover_origem,
+        caminho_memorial_sigef=args.memorial_sigef,
+        caminho_mapa_sigef=args.mapa_sigef,
+    )
     print(json.dumps(resultado, indent=2, ensure_ascii=False))
 
 

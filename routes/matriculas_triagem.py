@@ -24,6 +24,7 @@ router = APIRouter(tags=["Triagem de Matrículas"])
 
 class ObservacaoTriagemPayload(BaseModel):
     tipo_vinculo: Optional[str] = None
+    tipo_documento: Optional[str] = None
     observacao: Optional[str] = None
 
 
@@ -39,6 +40,7 @@ def get_matriculas_triagem_entrada():
 async def post_upload_matriculas_triagem(
     arquivos: List[UploadFile] = File(...),
     tipo_vinculo: str = Form("apenas_cadastrar"),
+    tipo_documento: str = Form("auto"),
     observacao: str = Form(""),
 ):
     if not arquivos:
@@ -53,6 +55,7 @@ async def post_upload_matriculas_triagem(
                 nome_original=arq.filename or "matricula.pdf",
                 conteudo_bytes=conteudo,
                 tipo_vinculo=tipo_vinculo,
+                tipo_documento=tipo_documento,
                 observacao=observacao,
             )
             resultados.append(res)
@@ -78,6 +81,7 @@ def put_observacao_triagem(nome_arquivo: str, payload: ObservacaoTriagemPayload)
         return atualizar_observacao_triagem(
             nome_arquivo=nome_arquivo,
             tipo_vinculo=payload.tipo_vinculo,
+            tipo_documento=payload.tipo_documento,
             observacao=payload.observacao,
         )
     except FileNotFoundError as fnf:

@@ -16,6 +16,7 @@ from services.gestores.historico_arquivos_service import verificar_arquivo_envia
 
 EXTENSOES_PERMITIDAS = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff"}
 TIPOS_VINCULO_VALIDOS = {"apenas_cadastrar", "proprietario", "confrontante"}
+TIPOS_DOCUMENTO_VALIDOS = {"auto", "matricula", "memorial_sigef", "mapa_sigef", "car_ccir"}
 METADATA_FILENAME = ".triagem_metadata.json"
 
 
@@ -34,6 +35,13 @@ def normalizar_tipo_vinculo(valor: Optional[str]) -> str:
     if v in TIPOS_VINCULO_VALIDOS:
         return v
     return "apenas_cadastrar"
+
+
+def normalizar_tipo_documento(valor: Optional[str]) -> str:
+    v = (valor or "").strip().lower()
+    if v in TIPOS_DOCUMENTO_VALIDOS:
+        return v
+    return "auto"
 
 
 def ler_metadata_triagem(pasta: Optional[str] = None) -> Dict[str, Dict[str, Any]]:
@@ -134,6 +142,7 @@ def listar_triagem_entrada(
             "tamanho_bytes": stat.st_size,
             "modificado_em": datetime.fromtimestamp(stat.st_mtime).isoformat(timespec="seconds"),
             "tipo_vinculo": normalizar_tipo_vinculo(info_meta.get("tipo_vinculo")),
+            "tipo_documento": normalizar_tipo_documento(info_meta.get("tipo_documento")),
             "observacao": str(info_meta.get("observacao") or ""),
             "enviado_em": info_meta.get("enviado_em") or datetime.fromtimestamp(stat.st_mtime).isoformat(timespec="seconds"),
             "ja_enviado": ja_enviado,
@@ -155,6 +164,7 @@ def salvar_arquivo_triagem(
     tipo_vinculo: str = "apenas_cadastrar",
     observacao: str = "",
     pasta: Optional[str] = None,
+    tipo_documento: str = "auto",
 ) -> Dict[str, Any]:
     if not conteudo_bytes:
         raise ValueError("Arquivo vazio não pode ser enviado para a triagem.")
@@ -176,11 +186,13 @@ def salvar_arquivo_triagem(
 
     agora = datetime.now().isoformat(timespec="seconds")
     tipo_norm = normalizar_tipo_vinculo(tipo_vinculo)
+    tipo_doc_norm = normalizar_tipo_documento(tipo_documento)
     obs_limpa = (observacao or "").strip()
 
     meta = ler_metadata_triagem(pasta_abs)
     meta[nome_final] = {
         "tipo_vinculo": tipo_norm,
+        "tipo_documento": tipo_doc_norm,
         "observacao": obs_limpa,
         "enviado_em": agora,
         "nome_original": os.path.basename(nome_original or nome_final),
@@ -204,6 +216,7 @@ def salvar_arquivo_triagem(
         "extensao": ext,
         "tamanho_bytes": len(conteudo_bytes),
         "tipo_vinculo": tipo_norm,
+        "tipo_documento": tipo_doc_norm,
         "observacao": obs_limpa,
         "enviado_em": agora,
         "ja_enviado": bool(verif.get("ja_enviado")),
@@ -219,6 +232,7 @@ def atualizar_observacao_triagem(
     tipo_vinculo: Optional[str] = None,
     observacao: Optional[str] = None,
     pasta: Optional[str] = None,
+    tipo_documento: Optional[str] = None,
 ) -> Dict[str, Any]:
     pasta_abs = _resolver_pasta(pasta)
     caminho = resolver_caminho_seguro_inbox(nome_arquivo, pasta_abs)
@@ -234,6 +248,11 @@ def atualizar_observacao_triagem(
     elif "tipo_vinculo" not in atual:
         atual["tipo_vinculo"] = "apenas_cadastrar"
 
+    if tipo_documento is not None:
+        atual["tipo_documento"] = normalizar_tipo_documento(tipo_documento)
+    elif "tipo_documento" not in atual:
+        atual["tipo_documento"] = "auto"
+
     if observacao is not None:
         atual["observacao"] = observacao.strip()
     elif "observacao" not in atual:
@@ -247,6 +266,7 @@ def atualizar_observacao_triagem(
         "sucesso": True,
         "nome": nome_real,
         "tipo_vinculo": atual["tipo_vinculo"],
+        "tipo_documento": atual["tipo_documento"],
         "observacao": atual["observacao"],
     }
 

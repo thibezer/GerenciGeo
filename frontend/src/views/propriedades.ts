@@ -437,7 +437,7 @@ export const propriedadesRoute: RouteDef = {
                                <th class="py-2 px-3">Número e Denominação</th>
                                <th class="py-2 px-3 text-right">Área Registrada</th>
                                <th class="py-2 px-3">CCIR / ITR / SIGEF</th>
-                               <th class="py-2 px-3 text-center">Certidão PDF</th>
+                               <th class="py-2 px-3 text-center">Documentos / SIGEF</th>
                                <th class="py-2 px-3 text-right w-24">Ações</th>
                             </tr>
                          </thead>
@@ -1733,13 +1733,61 @@ export const propriedadesRoute: RouteDef = {
              } else {
                 pdfHtml = `
                    <div class="flex items-center justify-center">
-                      <button type="button" onclick="document.getElementById('input-pdf-mat-${m.id}').click()" class="text-white/40 hover:text-mint-vibrant p-1 transition-colors cursor-pointer" title="Enviar Certidão PDF (gera automaticamente versão sem marca d'água)">
-                         <i data-lucide="upload" class="w-4 h-4"></i>
+                      <button type="button" onclick="document.getElementById('input-pdf-mat-${m.id}').click()" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-white/5 text-white/60 border border-white/10 hover:text-mint-vibrant hover:border-mint-vibrant/30 transition-colors cursor-pointer whitespace-nowrap shrink-0" title="Enviar Certidão PDF (gera automaticamente versão sem marca d'água)">
+                         <i data-lucide="upload" class="w-3 h-3 shrink-0"></i>
+                         Certidão
                       </button>
                       <input type="file" id="input-pdf-mat-${m.id}" class="hidden" accept=".pdf" onchange="window.uploadPdfMatricula(event, ${m.id})" />
                    </div>
                 `;
              }
+
+             // Documentos Oficiais SIGEF (Memorial Descritivo + Mapa/Planta)
+             const btnMemorialSigef = m.caminho_arquivo_memorial_sigef
+               ? `<div class="inline-flex items-center gap-0.5 whitespace-nowrap shrink-0">
+                    <a href="${API_BASE}/matriculas/${m.id}/sigef/memorial" target="_blank" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30 hover:bg-sky-500/25 transition-colors whitespace-nowrap shrink-0" title="Abrir Memorial Descritivo Oficial (SIGEF)">
+                       <i data-lucide="file-check-2" class="w-3 h-3 shrink-0"></i>
+                       Memorial
+                    </a>
+                    <button type="button" onclick="window.excluirDocSigefMatricula(${m.id}, 'memorial')" class="text-white/35 hover:text-red-400 p-0.5 cursor-pointer shrink-0" title="Remover Memorial SIGEF">
+                       <i data-lucide="trash-2" class="w-3 h-3"></i>
+                    </button>
+                  </div>`
+               : `<div class="inline-flex items-center shrink-0">
+                    <button type="button" onclick="document.getElementById('input-memorial-sigef-${m.id}').click()" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-white/[0.03] text-white/50 border border-white/10 hover:text-sky-300 hover:border-sky-500/30 transition-colors cursor-pointer whitespace-nowrap shrink-0" title="Anexar Memorial Descritivo Oficial (SIGEF)">
+                       <i data-lucide="upload" class="w-2.5 h-2.5 shrink-0"></i>
+                       Memorial
+                    </button>
+                    <input type="file" id="input-memorial-sigef-${m.id}" class="hidden" accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff" onchange="window.uploadDocSigefMatricula(event, ${m.id}, 'memorial')" />
+                  </div>`;
+
+             const btnMapaSigef = m.caminho_arquivo_mapa_sigef
+               ? `<div class="inline-flex items-center gap-0.5 whitespace-nowrap shrink-0">
+                    <a href="${API_BASE}/matriculas/${m.id}/sigef/mapa" target="_blank" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-purple-500/15 text-purple-300 border border-purple-500/30 hover:bg-purple-500/25 transition-colors whitespace-nowrap shrink-0" title="Abrir Mapa / Planta Oficial (SIGEF)">
+                       <i data-lucide="map" class="w-3 h-3 shrink-0"></i>
+                       Mapa
+                    </a>
+                    <button type="button" onclick="window.excluirDocSigefMatricula(${m.id}, 'mapa')" class="text-white/35 hover:text-red-400 p-0.5 cursor-pointer shrink-0" title="Remover Mapa SIGEF">
+                       <i data-lucide="trash-2" class="w-3 h-3"></i>
+                    </button>
+                  </div>`
+               : `<div class="inline-flex items-center shrink-0">
+                    <button type="button" onclick="document.getElementById('input-mapa-sigef-${m.id}').click()" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-white/[0.03] text-white/50 border border-white/10 hover:text-purple-300 hover:border-purple-500/30 transition-colors cursor-pointer whitespace-nowrap shrink-0" title="Anexar Mapa / Planta Oficial (SIGEF)">
+                       <i data-lucide="upload" class="w-2.5 h-2.5 shrink-0"></i>
+                       Mapa
+                    </button>
+                    <input type="file" id="input-mapa-sigef-${m.id}" class="hidden" accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff" onchange="window.uploadDocSigefMatricula(event, ${m.id}, 'mapa')" />
+                  </div>`;
+
+             const docsHtml = `
+                <div class="flex flex-col items-center gap-1">
+                   ${pdfHtml}
+                   <div class="flex items-center justify-center gap-1.5 whitespace-nowrap">
+                      ${btnMemorialSigef}
+                      ${btnMapaSigef}
+                   </div>
+                </div>
+             `;
 
              // Gleba unificada: indica simetricamente todas as matrículas que compartilham o mesmo desenho_id
              let desenhoHtml = '';
@@ -1770,7 +1818,7 @@ export const propriedadesRoute: RouteDef = {
                       <span class="block"><span class="text-white/35">CCIR</span> <span class="text-white/75 tabular-nums">${displayCcir}</span></span>
                       <span class="block"><span class="text-white/35">ITR</span> <span class="text-white/75 tabular-nums">${escapeHtml(m.itr) || 'N/A'}</span>${m.valor_itr ? ` <span class="text-white/40">(R$ ${m.valor_itr.toLocaleString('pt-BR', {minimumFractionDigits: 2})})</span>` : ''} <span class="mx-1 text-white/20">•</span> <span class="${m.georreferenciamento ? 'text-mint-vibrant' : 'text-white/35'}" title="${escapeHtml(m.georreferenciamento) || ''}">SIGEF: ${m.georreferenciamento ? 'Sim' : 'Não'}</span></span>
                    </td>
-                   <td class="px-3 py-1.5 text-center">${pdfHtml}</td>
+                   <td class="px-3 py-1.5 text-center">${docsHtml}</td>
                    <td class="px-3 py-1.5 text-right">
                       <div class="flex items-center justify-end gap-0.5">
                          <button class="p-1 text-white/40 hover:text-mint-vibrant rounded hover:bg-white/5 transition-colors cursor-pointer" onclick="window.abrirHistoricoMatricula(${m.id})" title="Histórico de Auditoria">
@@ -1857,6 +1905,52 @@ export const propriedadesRoute: RouteDef = {
           }
        } catch (err) {
           showToast("Erro de conexão ao remover o PDF.", "error");
+       }
+    };
+
+    // --- UPLOAD E EXCLUSÃO DE DOCUMENTOS OFICIAIS SIGEF (MEMORIAL E MAPA) ---
+    (window as any).uploadDocSigefMatricula = async (event: any, mid: number, tipo: 'memorial' | 'mapa') => {
+       const file = event.target.files?.[0];
+       if (!file) return;
+
+       const formData = new FormData();
+       formData.append('file', file);
+       const rotulo = tipo === 'memorial' ? 'Memorial Descritivo Oficial (SIGEF)' : 'Mapa / Planta Oficial (SIGEF)';
+
+       try {
+          const res = await fetch(`${API_BASE}/matriculas/${mid}/sigef/${tipo}`, {
+             method: 'POST',
+             body: formData
+          });
+          const data = await lerRespostaApi(res);
+          if (data.error) {
+             customAlert(data.error);
+          } else {
+             showToast(`${rotulo} anexado com sucesso!`, "success");
+             loadMatriculasDaPropriedade(propriedadeSelecionadaId!);
+          }
+       } catch (err) {
+          showToast(`Erro de conexão ao enviar o ${rotulo}.`, "error");
+       }
+    };
+
+    (window as any).excluirDocSigefMatricula = async (mid: number, tipo: 'memorial' | 'mapa') => {
+       const rotulo = tipo === 'memorial' ? 'Memorial Descritivo Oficial (SIGEF)' : 'Mapa / Planta Oficial (SIGEF)';
+       if (!(await customConfirm(`Deseja realmente remover o ${rotulo} desta matrícula?`))) return;
+
+       try {
+          const res = await fetch(`${API_BASE}/matriculas/${mid}/sigef/${tipo}`, {
+             method: 'DELETE'
+          });
+          const data = await lerRespostaApi(res);
+          if (data.error) {
+             customAlert(data.error);
+          } else {
+             showToast(`${rotulo} removido com sucesso.`, "success");
+             loadMatriculasDaPropriedade(propriedadeSelecionadaId!);
+          }
+       } catch (err) {
+          showToast(`Erro de conexão ao remover o ${rotulo}.`, "error");
        }
     };
 

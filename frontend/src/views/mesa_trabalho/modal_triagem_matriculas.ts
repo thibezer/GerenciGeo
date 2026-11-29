@@ -3,6 +3,7 @@ import { escapeHtml, initIcons, showToast } from '../../utils';
 import type { MesaTrabalhoContext } from './mesa_trabalho_context';
 
 type TipoVinculo = 'apenas_cadastrar' | 'proprietario' | 'confrontante';
+type TipoDocumentoTriagem = 'auto' | 'matricula' | 'memorial_sigef' | 'mapa_sigef' | 'car_ccir';
 
 interface CorrespondenciaAnterior {
   entidade_nome?: string;
@@ -16,6 +17,7 @@ interface ArquivoTriagem {
   tamanho_bytes: number;
   modificado_em: string;
   tipo_vinculo: TipoVinculo;
+  tipo_documento?: TipoDocumentoTriagem;
   observacao: string;
   enviado_em?: string;
   ja_enviado?: boolean;
@@ -29,6 +31,22 @@ const LABELS_VINCULO: Record<TipoVinculo, string> = {
   apenas_cadastrar: 'Só cadastrar no sistema',
   proprietario: 'Proprietário / Cliente',
   confrontante: 'Confrontante',
+};
+
+const LABELS_TIPO_DOCUMENTO: Record<TipoDocumentoTriagem, string> = {
+  auto: 'Auto (IA)',
+  matricula: 'Matrícula',
+  memorial_sigef: 'Memorial SIGEF',
+  mapa_sigef: 'Mapa SIGEF',
+  car_ccir: 'CAR / CCIR',
+};
+
+const CORES_BADGE_DOCUMENTO: Record<TipoDocumentoTriagem, string> = {
+  auto: 'bg-white/5 text-white/60 border-white/15',
+  matricula: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+  memorial_sigef: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
+  mapa_sigef: 'bg-purple-500/15 text-purple-300 border-purple-500/30',
+  car_ccir: 'bg-teal-500/15 text-teal-300 border-teal-500/30',
 };
 
 const CORES_BADGE_VINCULO: Record<TipoVinculo, string> = {
@@ -80,7 +98,7 @@ export async function abrirModalTriagemMatriculas(ctx?: MesaTrabalhoContext): Pr
 
   modal = document.createElement('ui-modal') as HTMLElement & { abrir?: () => void; fechar?: () => void };
   modal.id = MODAL_ID;
-  modal.setAttribute('titulo', 'Lançamento de Matrículas');
+  modal.setAttribute('titulo', 'Lançamento & Absorção IA (Matrículas / SIGEF)');
   modal.setAttribute('tamanho', 'grande');
   modal.style.cssText =
     '--ui-modal-largura: 940px; max-width: 940px; --ui-modal-padding-x: 18px; --ui-modal-header-py: 8px; --ui-modal-body-py: 12px;';
@@ -125,6 +143,18 @@ export async function abrirModalTriagemMatriculas(ctx?: MesaTrabalhoContext): Pr
 
             <!-- Arquivos selecionados antes do envio -->
             <div id="triagem-selecionados" class="hidden space-y-1.5 max-h-24 overflow-y-auto pr-1"></div>
+
+            <!-- Tipo de Documento -->
+            <div class="space-y-1.5">
+              <label for="triagem-tipo-documento" class="block text-[10px] font-bold uppercase tracking-wider text-white/55">Tipo de Documento</label>
+              <select id="triagem-tipo-documento" class="w-full rounded-lg bg-black/30 border border-white/15 focus:border-mint-vibrant/60 focus:outline-none px-2.5 py-1.5 text-xs text-white">
+                <option value="auto">Detectar automaticamente pela IA</option>
+                <option value="matricula">Certidão de Matrícula</option>
+                <option value="memorial_sigef">Memorial Descritivo Oficial (SIGEF)</option>
+                <option value="mapa_sigef">Mapa / Planta Oficial (SIGEF)</option>
+                <option value="car_ccir">CAR / CCIR</option>
+              </select>
+            </div>
 
             <!-- Vínculo -->
             <div class="space-y-1.5">
@@ -197,6 +227,7 @@ export async function abrirModalTriagemMatriculas(ctx?: MesaTrabalhoContext): Pr
   const inputArquivos = modal.querySelector('#triagem-input-arquivos') as HTMLInputElement;
   const boxSelecionados = modal.querySelector('#triagem-selecionados') as HTMLDivElement;
   const obsTextarea = modal.querySelector('#triagem-observacao') as HTMLTextAreaElement;
+  const selTipoDocUpload = modal.querySelector('#triagem-tipo-documento') as HTMLSelectElement;
   const btnLimparObs = modal.querySelector('#triagem-btn-limpar-obs') as HTMLButtonElement;
   const btnEnviar = modal.querySelector('#btn-triagem-enviar') as HTMLElement & { disabled: boolean; carregando?: boolean };
   const listaArquivosEl = modal.querySelector('#triagem-lista-arquivos') as HTMLDivElement;
@@ -219,8 +250,8 @@ export async function abrirModalTriagemMatriculas(ctx?: MesaTrabalhoContext): Pr
       btnEnviar.disabled = false;
       btnEnviar.textContent =
         arquivosSelecionados.length === 1
-          ? 'Enviar 1 Matrícula'
-          : `Enviar ${arquivosSelecionados.length} Matrículas`;
+          ? 'Enviar 1 Arquivo'
+          : `Enviar ${arquivosSelecionados.length} Arquivos`;
     } else {
       btnEnviar.setAttribute('disabled', '');
       btnEnviar.disabled = true;
@@ -366,6 +397,9 @@ export async function abrirModalTriagemMatriculas(ctx?: MesaTrabalhoContext): Pr
         .map((item) => {
           const corVinculo = CORES_BADGE_VINCULO[item.tipo_vinculo] || CORES_BADGE_VINCULO.apenas_cadastrar;
           const labelVinculo = LABELS_VINCULO[item.tipo_vinculo] || LABELS_VINCULO.apenas_cadastrar;
+          const tipoDoc = (item.tipo_documento || 'auto') as TipoDocumentoTriagem;
+          const corDoc = CORES_BADGE_DOCUMENTO[tipoDoc] || CORES_BADGE_DOCUMENTO.auto;
+          const labelDoc = LABELS_TIPO_DOCUMENTO[tipoDoc] || LABELS_TIPO_DOCUMENTO.auto;
           const corr = item.correspondencias_anteriores?.[0];
           const avisoDuplicado = item.ja_enviado
             ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[9px] font-semibold whitespace-nowrap" title="Arquivo idêntico já cadastrado anteriormente${corr?.entidade_nome ? `: ${escapeHtml(corr.entidade_nome)}` : ''}">Já cadastrada</span>`
@@ -379,7 +413,8 @@ export async function abrirModalTriagemMatriculas(ctx?: MesaTrabalhoContext): Pr
                 <div class="min-w-0 space-y-0.5">
                   <div class="flex flex-wrap items-center gap-1.5">
                     <i data-lucide="file-text" class="w-3.5 h-3.5 text-mint-vibrant shrink-0"></i>
-                    <span class="font-semibold text-xs text-white/90 truncate max-w-[260px]" title="${escapeHtml(item.nome)}">${escapeHtml(item.nome)}</span>
+                    <span class="font-semibold text-xs text-white/90 truncate max-w-[240px]" title="${escapeHtml(item.nome)}">${escapeHtml(item.nome)}</span>
+                    <span class="px-1.5 py-0.5 rounded border text-[9px] font-semibold whitespace-nowrap ${corDoc}">${labelDoc}</span>
                     <span class="px-1.5 py-0.5 rounded border text-[9px] font-semibold whitespace-nowrap ${corVinculo}">${labelVinculo}</span>
                     ${avisoDuplicado}
                   </div>
@@ -514,6 +549,7 @@ export async function abrirModalTriagemMatriculas(ctx?: MesaTrabalhoContext): Pr
         form.append('arquivos', f);
       }
       form.append('tipo_vinculo', vinculoSelecionado);
+      form.append('tipo_documento', selTipoDocUpload?.value || 'auto');
       form.append('observacao', obsTextarea.value.trim());
 
       const res = await fetch(`${API_BASE}/matriculas-triagem/upload`, {

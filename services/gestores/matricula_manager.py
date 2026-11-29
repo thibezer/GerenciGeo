@@ -449,6 +449,42 @@ def definir_caminhos_pdf(mid: int, caminho_original: str | None, caminho_limpo: 
     )
 
 
+_COLUNAS_SIGEF_DOC = {
+    "memorial": "caminho_arquivo_memorial_sigef",
+    "memorial_sigef": "caminho_arquivo_memorial_sigef",
+    "mapa": "caminho_arquivo_mapa_sigef",
+    "mapa_sigef": "caminho_arquivo_mapa_sigef",
+}
+
+
+def obter_caminhos_sigef(mid: int) -> dict:
+    """Retorna os caminhos dos documentos oficiais do SIGEF (memorial e mapa) da matrícula."""
+    row = execute_query(
+        "SELECT caminho_arquivo_memorial_sigef, caminho_arquivo_mapa_sigef FROM matriculas WHERE id = ?",
+        params=(mid,),
+        fetch_one=True,
+    )
+    if not row:
+        return {"memorial": None, "mapa": None}
+    return {
+        "memorial": row["caminho_arquivo_memorial_sigef"] or None,
+        "mapa": row["caminho_arquivo_mapa_sigef"] or None,
+    }
+
+
+def definir_caminho_documento_sigef(mid: int, tipo: str, caminho: str | None) -> None:
+    """Atualiza o caminho do memorial ou mapa oficial do SIGEF na matrícula."""
+    chave = (tipo or "").strip().lower()
+    coluna = _COLUNAS_SIGEF_DOC.get(chave)
+    if not coluna:
+        raise ValueError(f"Tipo de documento SIGEF inválido: {tipo}")
+    execute_query(
+        f"UPDATE matriculas SET {coluna} = ? WHERE id = ?",
+        params=(caminho, mid),
+        commit=True,
+    )
+
+
 def listar_historico(mid: int) -> list[dict]:
     rows = execute_query(
         "SELECT campo_alterado, valor_antigo, valor_novo, data_alteracao FROM matricula_historico_logs WHERE id_matricula = ? ORDER BY data_alteracao DESC",
