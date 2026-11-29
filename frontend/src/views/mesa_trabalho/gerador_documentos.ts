@@ -3194,12 +3194,22 @@ export function setupGeradorDocumentos(ctx: MesaTrabalhoContext) {
                 selectHtml += `<option value="${idsUnificados}" selected class="text-mint-vibrant font-bold">✨ Gleba Unificada: Matrículas ${numsUnificados}</option>`;
               }
 
-              // Se houver vínculos de desenho compartilhado pré-existentes, adicionar também como opção
-              const matsFilhas = ctx.matriculasList.filter((m: any) => m.matricula_origem_desenho_id);
-              matsFilhas.forEach((filho: any) => {
-                const pai = ctx.matriculasList.find((m: any) => m.id === filho.matricula_origem_desenho_id);
-                if (pai && (!temUnificadaDetectada || !matsEncontradas.some((x: any) => x.id === pai.id && matsEncontradas.some((y: any) => y.id === filho.id)))) {
-                  selectHtml += `<option value="${pai.id},${filho.id}" class="text-mint-vibrant">🔗 Gleba Conjunta: Matrículas ${pai.numero_matricula} e ${filho.numero_matricula}</option>`;
+              // Se houver desenhos compartilhados pré-existentes (2+ matrículas no mesmo desenho_id), oferecer como opção conjunta
+              const gruposDesenho = new Map<number, any[]>();
+              ctx.matriculasList.forEach((m: any) => {
+                if (m.desenho_id != null) {
+                  const arr = gruposDesenho.get(Number(m.desenho_id)) || [];
+                  arr.push(m);
+                  gruposDesenho.set(Number(m.desenho_id), arr);
+                }
+              });
+              gruposDesenho.forEach((grupo) => {
+                if (grupo.length < 2) return;
+                const idsGrupo = grupo.map((m: any) => m.id).join(',');
+                const numsGrupo = grupo.map((m: any) => m.numero_matricula).join(' e ');
+                const jaCoberto = temUnificadaDetectada && grupo.every((g: any) => matsEncontradas.some((x: any) => x.id === g.id));
+                if (!jaCoberto) {
+                  selectHtml += `<option value="${idsGrupo}" class="text-mint-vibrant">🔗 Gleba Conjunta: Matrículas ${numsGrupo}</option>`;
                 }
               });
 

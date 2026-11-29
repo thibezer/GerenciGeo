@@ -10,6 +10,7 @@ from routes.nuvem import router as nuvem_router
 from routes.atualizacao import router as atualizacao_router
 from routes.arquivos import router as arquivos_router
 from routes.matriculas_triagem import router as matriculas_triagem_router
+from routes.desenhos import router as desenhos_router
 
 router = APIRouter()
 router.include_router(auth_router)
@@ -23,3 +24,4 @@ router.include_router(nuvem_router)
 router.include_router(atualizacao_router)
 router.include_router(arquivos_router)
 router.include_router(matriculas_triagem_router)
+router.include_router(desenhos_router)

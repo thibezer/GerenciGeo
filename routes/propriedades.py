@@ -10,7 +10,10 @@ from pydantic import BaseModel
 from database.connection import DatabaseManager, execute_query
 from database.municipios_pr import sem_acento, validar_normalizar_cns
 from services.gestores.cliente_manager import vincular_cliente_propriedade, validar_composicao_proprietarios
-from services.gestores.matricula_manager import resolver_campos_matricula, validar_origem_desenho, COLUNAS_MATRICULA
+from services.gestores.matricula_manager import (
+    MatriculaErro,
+    criar_matricula_propriedade,
+)
 from config import EXPORT_BASE_FOLDER
 from routes.deps import verificar_propriedade_arquivada
 
@@ -54,6 +57,7 @@ class MatriculaCreate(BaseModel):
     denominacao: Optional[str] = None
     denominacao_gleba: Optional[str] = None
     georreferenciamento: Optional[str] = None
+    desenho_id: Optional[int] = None
     matricula_origem_desenho_id: Optional[int] = None
 
 # ── Rotas de Propriedades ───────────────────────────────────────────────────────
@@ -596,7 +600,17 @@ def delete_propriedade_ccir(prop_id: int):
 @router.get("/propriedades/{prop_id}/matriculas")
 def get_matriculas_da_propriedade(prop_id: int):
     try:
-        rows = execute_query("SELECT * FROM matriculas WHERE propriedade_id = ? ORDER BY numero_matricula ASC", params=(prop_id,), fetch_all=True)
+        rows = execute_query(
+            """
+            SELECT m.*, d.nome AS desenho_nome
+            FROM matriculas m
+            LEFT JOIN desenhos d ON m.desenho_id = d.id
+            WHERE m.propriedade_id = ?
+            ORDER BY m.numero_matricula ASC
+            """,
+            params=(prop_id,),
+            fetch_all=True,
+        )
         return [dict(r) for r in rows]
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -608,19 +622,11 @@ def create_matricula_na_propriedade(prop_id: int, m: MatriculaCreate):
         exists = execute_query("SELECT id FROM matriculas WHERE propriedade_id = ? AND numero_matricula = ?", params=(prop_id, m.numero_matricula), fetch_one=True)
         if exists:
             raise HTTPException(status_code=400, detail="Matrícula já cadastrada para esta propriedade.")
-            
-        campos = resolver_campos_matricula(m.model_dump(exclude_unset=True))
-        erro_vinculo = validar_origem_desenho(None, campos["matricula_origem_desenho_id"], prop_id)
-        if erro_vinculo:
-            raise HTTPException(status_code=400, detail=erro_vinculo)
-        colunas = ", ".join(COLUNAS_MATRICULA)
-        marcadores = ", ".join("?" for _ in COLUNAS_MATRICULA)
-        execute_query(
-            f"INSERT INTO matriculas (propriedade_id, {colunas}) VALUES (?, {marcadores})",
-            params=(prop_id, *(campos[c] for c in COLUNAS_MATRICULA)),
-            commit=True
-        )
-        return {"message": "Matrícula cadastrada com sucesso na propriedade."}
+
+        nova_id = criar_matricula_propriedade(prop_id, m.model_dump(exclude_unset=True))
+        return {"id": nova_id, "message": "Matrícula cadastrada com sucesso na propriedade."}
+    except MatriculaErro as e:
+        raise HTTPException(status_code=e.status, detail=e.mensagem)
     except HTTPException:
         raise
     except Exception as e:

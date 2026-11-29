@@ -179,20 +179,24 @@ class TestAtualizacaoParcialCadastros(unittest.TestCase):
         derivada = self._criar_matricula(pid, "101")
         self.client.post(f"/matriculas/{derivada['id']}/vincular-desenho", json={"matricula_origem_desenho_id": origem["id"]})
 
-        # Payload do formulário da tela de Propriedades (não envia matricula_origem_desenho_id)
+        # Payload do formulário da tela de Propriedades (não envia desenho_id)
         res = self.client.put(f"/matriculas/{derivada['id']}", json={
             "numero_matricula": "101", "ccir": "", "itr": "", "area_ha": 5.5, "valor_itr": None,
             "denominacao": "Gleba B", "georreferenciamento": ""
         })
         self.assertEqual(res.status_code, 200, res.text)
         mat = _uma("SELECT * FROM matriculas WHERE id = ?", (derivada["id"],))
-        self.assertEqual(mat["matricula_origem_desenho_id"], origem["id"])
+        origem_atual = _uma("SELECT * FROM matriculas WHERE id = ?", (origem["id"],))
+        self.assertIsNotNone(mat["desenho_id"])
+        self.assertEqual(mat["desenho_id"], origem_atual["desenho_id"])
         self.assertEqual(mat["area_ha"], 5.5)
         self.assertEqual(mat["denominacao"], "Gleba B")
 
-        # Desvincular explicitamente continua possível
-        self.client.put(f"/matriculas/{derivada['id']}", json={"numero_matricula": "101", "matricula_origem_desenho_id": None})
-        self.assertIsNone(_uma("SELECT matricula_origem_desenho_id FROM matriculas WHERE id = ?", (derivada["id"],))["matricula_origem_desenho_id"])
+        # Desvincular explicitamente continua possível (gera novo desenho próprio)
+        self.client.put(f"/matriculas/{derivada['id']}", json={"numero_matricula": "101", "desenho_id": None})
+        mat_desv = _uma("SELECT desenho_id FROM matriculas WHERE id = ?", (derivada["id"],))
+        self.assertIsNotNone(mat_desv["desenho_id"])
+        self.assertNotEqual(mat_desv["desenho_id"], origem_atual["desenho_id"])
 
     def test_editar_matricula_parcial_preserva_area_e_demais_campos(self):
         pid = self._criar_propriedade()

@@ -264,9 +264,18 @@ function ensureSchema(PDO $pdo): void {
             percentual_participacao DECIMAL(5,2) DEFAULT 100
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;",
 
+        "CREATE TABLE IF NOT EXISTS desenhos (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            propriedade_id INT NOT NULL,
+            nome VARCHAR(255) NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (propriedade_id) REFERENCES propriedades(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;",
+
         "CREATE TABLE IF NOT EXISTS matriculas (
             id INT AUTO_INCREMENT PRIMARY KEY,
             propriedade_id INT NOT NULL,
+            desenho_id INT NULL,
             numero VARCHAR(100) NULL,
             numero_matricula VARCHAR(100) NULL,
             livro VARCHAR(50),
@@ -550,6 +559,7 @@ function ensureSchema(PDO $pdo): void {
     addColumnSafe($pdo, 'propriedades', 'caminho_arquivo_car', 'VARCHAR(255) NULL');
     addColumnSafe($pdo, 'propriedades', 'caminho_arquivo_ccir', 'VARCHAR(255) NULL');
 
+    addColumnSafe($pdo, 'matriculas', 'desenho_id', 'INT NULL');
     addColumnSafe($pdo, 'matriculas', 'numero', 'VARCHAR(100) NULL');
     addColumnSafe($pdo, 'matriculas', 'numero_matricula', 'VARCHAR(100) NULL');
     addColumnSafe($pdo, 'matriculas', 'area_ha', 'DECIMAL(12,4) DEFAULT 0');
@@ -588,6 +598,7 @@ function ensureSchema(PDO $pdo): void {
     addColumnSafe($pdo, 'levantamentos', 'data_trt', 'VARCHAR(50) NULL');
 
     addColumnSafe($pdo, 'pontos', 'matricula_id', 'INT NULL');
+    addColumnSafe($pdo, 'pontos', 'desenho_id', 'INT NULL');
     addColumnSafe($pdo, 'pontos', 'ignorar_poligono', 'TINYINT DEFAULT 0');
     addColumnSafe($pdo, 'pontos', 'ordem_caminhamento', 'INT DEFAULT 0');
     addColumnSafe($pdo, 'pontos', 'alt', 'DOUBLE NULL');
@@ -709,6 +720,9 @@ function ensureSchema(PDO $pdo): void {
     addColumnSafe($pdo, 'levantamentos', 'compartilhamento_expira_em', 'VARCHAR(40) NULL');
     addColumnSafe($pdo, 'levantamentos', 'compartilhamento_pin_hash', 'VARCHAR(128) NULL');
 
+    addColumnSafe($pdo, 'segmentos', 'desenho_id', 'INT NULL');
+    addColumnSafe($pdo, 'banco_pontos', 'desenho_id', 'INT NULL');
+
     addColumnSafe($pdo, 'users', 'api_token', 'VARCHAR(255) NULL');
     addColumnSafe($pdo, 'users', 'token_created_at', 'DATETIME NULL');
 
@@ -730,20 +744,20 @@ function ensureSchema(PDO $pdo): void {
  */
 const SYNC_TABELAS_MYSQL = [
     'pessoas', 'profissionais', 'clientes', 'propriedades', 'propriedade_proprietarios',
-    'matriculas', 'levantamentos', 'pontos', 'segmentos', 'pendencias', 'confrontantes',
+    'desenhos', 'matriculas', 'levantamentos', 'pontos', 'segmentos', 'pendencias', 'confrontantes',
     'banco_pontos', 'anuencias_confrontantes', 'confrontante_coproprietarios', 'confrontante_envolvidos_usufruto',
     'cliente_documentos', 'alteracoes_sigef', 'arquivos_enviados_ia'
 ];
 
 /**
  * Prepara o MySQL para o merge por registro (updated_at) e para as tabelas extras da sincronização.
- * Idempotente e executada uma única vez (flag 'schema_sync_v6' em configuracoes).
+ * Idempotente e executada uma única vez (flag 'schema_sync_v7' em configuracoes).
  * Triggers: carimbam updated_at (UTC, ms) em edições feitas direto na nuvem; o /sync/batch define @gg_sync
  * para que os triggers não sobrescrevam o carimbo vindo do PC.
  */
 function ensureSyncSchema(PDO $pdo): string {
     try {
-        $st = $pdo->prepare("SELECT valor FROM configuracoes WHERE chave = 'schema_sync_v6' LIMIT 1");
+        $st = $pdo->prepare("SELECT valor FROM configuracoes WHERE chave = 'schema_sync_v7' LIMIT 1");
         $st->execute();
         $flag = $st->fetchColumn();
         if ($flag) return (string)$flag;
@@ -752,6 +766,13 @@ function ensureSyncSchema(PDO $pdo): string {
     }
 
     $ddl = [
+        "CREATE TABLE IF NOT EXISTS desenhos (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            propriedade_id INT NOT NULL,
+            nome VARCHAR(255) NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_desenhos_prop (propriedade_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;",
         "CREATE TABLE IF NOT EXISTS user_tokens (
             id INT AUTO_INCREMENT PRIMARY KEY,
             user_id INT NOT NULL,
@@ -816,6 +837,10 @@ function ensureSyncSchema(PDO $pdo): string {
         ['cliente_documentos', 'observacoes', 'TEXT NULL'],
         ['matriculas', 'valor_itr', 'DOUBLE NULL'],
         ['matriculas', 'matricula_origem_desenho_id', 'INT NULL'],
+        ['matriculas', 'desenho_id', 'INT NULL'],
+        ['pontos', 'desenho_id', 'INT NULL'],
+        ['segmentos', 'desenho_id', 'INT NULL'],
+        ['banco_pontos', 'desenho_id', 'INT NULL'],
     ];
     foreach ($colunasParidade as [$tabPar, $colPar, $defPar]) {
         addColumnSafe($pdo, $tabPar, $colPar, $defPar);
@@ -841,7 +866,7 @@ function ensureSyncSchema(PDO $pdo): string {
     }
 
     try {
-        $pdo->prepare("INSERT INTO configuracoes (chave, valor) VALUES ('schema_sync_v6', ?) ON DUPLICATE KEY UPDATE valor = VALUES(valor)")->execute([$resultado]);
+        $pdo->prepare("INSERT INTO configuracoes (chave, valor) VALUES ('schema_sync_v7', ?) ON DUPLICATE KEY UPDATE valor = VALUES(valor)")->execute([$resultado]);
     } catch (Exception $e) {}
     return $resultado;
 }
@@ -867,7 +892,7 @@ function registrarLapide(PDO $pdo, string $tabela, int $id, ?string $quando = nu
  */
 function excluirComLapide(PDO $pdo, string $tabela, int $id): void {
     static $filhos = [
-        'propriedades'  => [['matriculas', 'propriedade_id'], ['levantamentos', 'propriedade_id'], ['propriedade_proprietarios', 'propriedade_id']],
+        'propriedades'  => [['matriculas', 'propriedade_id'], ['desenhos', 'propriedade_id'], ['levantamentos', 'propriedade_id'], ['propriedade_proprietarios', 'propriedade_id']],
         'levantamentos' => [['pontos', 'levantamento_id'], ['segmentos', 'levantamento_id'], ['confrontantes', 'levantamento_id'], ['anuencias_confrontantes', 'levantamento_id']],
     ];
     foreach ($filhos[$tabela] ?? [] as [$tf, $col]) {
@@ -2675,9 +2700,38 @@ if (preg_match('#^/propriedades(?:/([0-9]+))?(?:/([a-zA-Z0-9_-]+)(?:/([0-9]+))?)
 
     // GET /propriedades/{id}/matriculas
     if ($method === 'GET' && $propId && $subResource === 'matriculas') {
-        $stmt = $pdo->prepare("SELECT *, COALESCE(numero, numero_matricula) as numero, COALESCE(numero_matricula, numero) as numero_matricula FROM matriculas WHERE propriedade_id = ? ORDER BY id ASC");
+        $stmt = $pdo->prepare("SELECT m.*, d.nome as desenho_nome, COALESCE(m.numero, m.numero_matricula) as numero, COALESCE(m.numero_matricula, m.numero) as numero_matricula FROM matriculas m LEFT JOIN desenhos d ON m.desenho_id = d.id WHERE m.propriedade_id = ? ORDER BY m.id ASC");
         $stmt->execute([$propId]);
         jsonResponse($stmt->fetchAll());
+    }
+
+    // GET /propriedades/{id}/desenhos
+    if ($method === 'GET' && $propId && $subResource === 'desenhos') {
+        $stDes = $pdo->prepare("SELECT id, propriedade_id, nome, created_at FROM desenhos WHERE propriedade_id = ? ORDER BY id ASC");
+        $stDes->execute([$propId]);
+        $desenhos = $stDes->fetchAll();
+        $stMat = $pdo->prepare("SELECT id, propriedade_id, desenho_id, COALESCE(numero_matricula, numero) as numero_matricula, denominacao, area_ha, area_sigef_ha FROM matriculas WHERE propriedade_id = ? ORDER BY id ASC");
+        $stMat->execute([$propId]);
+        $matsPorDes = [];
+        foreach ($stMat->fetchAll() as $m) {
+            if (!empty($m['desenho_id'])) {
+                $matsPorDes[(int)$m['desenho_id']][] = $m;
+            }
+        }
+        foreach ($desenhos as &$d) {
+            $did = (int)$d['id'];
+            $d['matriculas'] = $matsPorDes[$did] ?? [];
+            $d['qtd_matriculas'] = count($d['matriculas']);
+            $d['compartilhado'] = $d['qtd_matriculas'] > 1;
+            $stC = $pdo->prepare("SELECT (SELECT COUNT(*) FROM pontos WHERE desenho_id = ?) as pts, (SELECT COUNT(*) FROM segmentos WHERE desenho_id = ?) as segs, (SELECT COUNT(*) FROM banco_pontos WHERE desenho_id = ?) as bps");
+            $stC->execute([$did, $did, $did]);
+            $cnt = $stC->fetch();
+            $d['qtd_pontos'] = (int)($cnt['pts'] ?? 0);
+            $d['qtd_segmentos'] = (int)($cnt['segs'] ?? 0);
+            $d['qtd_banco_pontos'] = (int)($cnt['bps'] ?? 0);
+        }
+        unset($d);
+        jsonResponse($desenhos);
     }
 
     // POST /propriedades/{id}/matriculas
@@ -2687,10 +2741,39 @@ if (preg_match('#^/propriedades(?:/([0-9]+))?(?:/([a-zA-Z0-9_-]+)(?:/([0-9]+))?)
         $area = (float)($input['area_registrada_ha'] ?? ($input['area_ha'] ?? 0));
         $areaSigef = isset($input['area_sigef_ha']) && $input['area_sigef_ha'] !== '' ? (float)$input['area_sigef_ha'] : null;
         $valorItr = isset($input['valor_itr']) && $input['valor_itr'] !== '' ? (float)$input['valor_itr'] : null;
+        $desenhoId = isset($input['desenho_id']) && $input['desenho_id'] !== '' ? (int)$input['desenho_id'] : null;
         $matOrigem = isset($input['matricula_origem_desenho_id']) && $input['matricula_origem_desenho_id'] !== '' ? (int)$input['matricula_origem_desenho_id'] : null;
-        $stmt = $pdo->prepare("INSERT INTO matriculas (propriedade_id, numero, numero_matricula, livro, folha, cartorio, area_ha, area_sigef_ha, perimetro_m, ccir, itr, valor_itr, denominacao, georreferenciamento, matricula_origem_desenho_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+
+        if ($desenhoId !== null) {
+            $stChk = $pdo->prepare("SELECT propriedade_id FROM desenhos WHERE id = ?");
+            $stChk->execute([$desenhoId]);
+            $dRow = $stChk->fetch();
+            if (!$dRow || (int)$dRow['propriedade_id'] !== (int)$propId) {
+                jsonResponse(['error' => 'O desenho informado não pertence a esta propriedade.'], 400);
+            }
+        } elseif ($matOrigem !== null) {
+            $stOrig = $pdo->prepare("SELECT propriedade_id, desenho_id FROM matriculas WHERE id = ?");
+            $stOrig->execute([$matOrigem]);
+            $oRow = $stOrig->fetch();
+            if (!$oRow || (int)$oRow['propriedade_id'] !== (int)$propId) {
+                jsonResponse(['error' => 'A matrícula de origem deve pertencer à mesma propriedade.'], 400);
+            }
+            if (!empty($oRow['desenho_id'])) {
+                $desenhoId = (int)$oRow['desenho_id'];
+            } else {
+                $pdo->prepare("INSERT INTO desenhos (propriedade_id, nome) VALUES (?, NULL)")->execute([$propId]);
+                $desenhoId = (int)$pdo->lastInsertId();
+                $pdo->prepare("UPDATE matriculas SET desenho_id = ? WHERE id = ?")->execute([$desenhoId, $matOrigem]);
+            }
+        } else {
+            $pdo->prepare("INSERT INTO desenhos (propriedade_id, nome) VALUES (?, NULL)")->execute([$propId]);
+            $desenhoId = (int)$pdo->lastInsertId();
+        }
+
+        $stmt = $pdo->prepare("INSERT INTO matriculas (propriedade_id, desenho_id, numero, numero_matricula, livro, folha, cartorio, area_ha, area_sigef_ha, perimetro_m, ccir, itr, valor_itr, denominacao, georreferenciamento, matricula_origem_desenho_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)");
         $stmt->execute([
             $propId,
+            $desenhoId,
             $numero,
             $numero,
             $input['livro'] ?? null,
@@ -2704,11 +2787,10 @@ if (preg_match('#^/propriedades(?:/([0-9]+))?(?:/([a-zA-Z0-9_-]+)(?:/([0-9]+))?)
             $valorItr,
             $input['denominacao_gleba'] ?? ($input['denominacao'] ?? null),
             $input['georreferenciamento'] ?? null,
-            $matOrigem
         ]);
         $newMatId = (int)$pdo->lastInsertId();
         touchCloudSyncTimestamp($pdo);
-        jsonResponse(['id' => $newMatId, 'message' => 'Matrícula criada com sucesso!'], 201);
+        jsonResponse(['id' => $newMatId, 'desenho_id' => $desenhoId, 'message' => 'Matrícula criada com sucesso!'], 201);
     }
 
     // GET /propriedades/{id}/proprietarios (ou /clientes)
@@ -3018,7 +3100,18 @@ if (preg_match('#^/matriculas/([0-9]+)(?:/([a-zA-Z0-9_-]+))?$#', $route, $matche
         $temAreaSigef = array_key_exists('area_sigef_ha', $input);
         $areaSigefVal = $temAreaSigef && $input['area_sigef_ha'] !== null && $input['area_sigef_ha'] !== '' ? (float)$input['area_sigef_ha'] : null;
         $valorItr = isset($input['valor_itr']) && $input['valor_itr'] !== '' ? (float)$input['valor_itr'] : null;
-        $stmt = $pdo->prepare("UPDATE matriculas SET numero = COALESCE(?, numero), numero_matricula = COALESCE(?, numero_matricula), livro = COALESCE(?, livro), folha = COALESCE(?, folha), cartorio = COALESCE(?, cartorio), area_ha = COALESCE(?, area_ha), area_sigef_ha = CASE WHEN ? THEN ? ELSE area_sigef_ha END, perimetro_m = COALESCE(?, perimetro_m), ccir = COALESCE(?, ccir), itr = COALESCE(?, itr), valor_itr = COALESCE(?, valor_itr), denominacao = COALESCE(?, denominacao), georreferenciamento = COALESCE(?, georreferenciamento) WHERE id = ?");
+        $temDesenhoId = array_key_exists('desenho_id', $input);
+        $desenhoIdVal = $temDesenhoId && $input['desenho_id'] !== null && $input['desenho_id'] !== '' ? (int)$input['desenho_id'] : null;
+        if ($temDesenhoId && $desenhoIdVal === null) {
+            $stProp = $pdo->prepare("SELECT propriedade_id FROM matriculas WHERE id = ?");
+            $stProp->execute([$matId]);
+            $pRow = $stProp->fetch();
+            if ($pRow) {
+                $pdo->prepare("INSERT INTO desenhos (propriedade_id, nome) VALUES (?, NULL)")->execute([(int)$pRow['propriedade_id']]);
+                $desenhoIdVal = (int)$pdo->lastInsertId();
+            }
+        }
+        $stmt = $pdo->prepare("UPDATE matriculas SET numero = COALESCE(?, numero), numero_matricula = COALESCE(?, numero_matricula), livro = COALESCE(?, livro), folha = COALESCE(?, folha), cartorio = COALESCE(?, cartorio), area_ha = COALESCE(?, area_ha), area_sigef_ha = CASE WHEN ? THEN ? ELSE area_sigef_ha END, perimetro_m = COALESCE(?, perimetro_m), ccir = COALESCE(?, ccir), itr = COALESCE(?, itr), valor_itr = COALESCE(?, valor_itr), denominacao = COALESCE(?, denominacao), georreferenciamento = COALESCE(?, georreferenciamento), desenho_id = CASE WHEN ? THEN ? ELSE desenho_id END, matricula_origem_desenho_id = NULL WHERE id = ?");
         $stmt->execute([
             $num,
             $num,
@@ -3034,31 +3127,137 @@ if (preg_match('#^/matriculas/([0-9]+)(?:/([a-zA-Z0-9_-]+))?$#', $route, $matche
             $valorItr,
             $input['denominacao'] ?? ($input['denominacao_gleba'] ?? null),
             $input['georreferenciamento'] ?? null,
+            $temDesenhoId ? 1 : 0,
+            $desenhoIdVal,
             $matId
         ]);
         touchCloudSyncTimestamp($pdo);
         jsonResponse(['id' => $matId, 'message' => 'Matrícula atualizada!']);
     }
 
-    if ($method === 'DELETE' && !$action) {
-        $stDer = $pdo->prepare("SELECT COUNT(*) FROM matriculas WHERE matricula_origem_desenho_id = ?");
-        $stDer->execute([(int)$matId]);
-        if ((int)$stDer->fetchColumn() > 0) {
-            jsonResponse(['error' => 'Não é possível excluir: esta matrícula é origem do desenho de outra(s) matrícula(s).'], 409);
+    if ($method === 'POST' && $action === 'desvincular-desenho') {
+        $stMat = $pdo->prepare("SELECT propriedade_id, desenho_id FROM matriculas WHERE id = ?");
+        $stMat->execute([$matId]);
+        $mRow = $stMat->fetch();
+        if (!$mRow) jsonResponse(['error' => 'Matrícula não encontrada.'], 404);
+        $propIdMat = (int)$mRow['propriedade_id'];
+        $desAtual = $mRow['desenho_id'] ? (int)$mRow['desenho_id'] : null;
+        if ($desAtual) {
+            $stQtd = $pdo->prepare("SELECT COUNT(*) FROM matriculas WHERE desenho_id = ?");
+            $stQtd->execute([$desAtual]);
+            if ((int)$stQtd->fetchColumn() <= 1) {
+                jsonResponse(['sucesso' => true, 'matricula_id' => $matId, 'desenho_id' => $desAtual, 'ja_individual' => true]);
+            }
         }
-        $stPt = $pdo->prepare("SELECT COUNT(*) FROM pontos WHERE matricula_id = ?");
-        $stPt->execute([(int)$matId]);
-        $stSeg = $pdo->prepare("SELECT COUNT(*) FROM segmentos WHERE matricula_id = ?");
-        $stSeg->execute([(int)$matId]);
-        $stBp = $pdo->prepare("SELECT COUNT(*) FROM banco_pontos WHERE matricula_id = ?");
-        $stBp->execute([(int)$matId]);
+        $pdo->prepare("INSERT INTO desenhos (propriedade_id, nome) VALUES (?, NULL)")->execute([$propIdMat]);
+        $novoDes = (int)$pdo->lastInsertId();
+        $pdo->prepare("UPDATE matriculas SET desenho_id = ?, matricula_origem_desenho_id = NULL WHERE id = ?")->execute([$novoDes, $matId]);
+        touchCloudSyncTimestamp($pdo);
+        jsonResponse(['sucesso' => true, 'matricula_id' => $matId, 'desenho_id' => $novoDes, 'ja_individual' => false]);
+    }
+
+    if ($method === 'DELETE' && !$action) {
+        $stInfo = $pdo->prepare("SELECT propriedade_id, desenho_id FROM matriculas WHERE id = ?");
+        $stInfo->execute([(int)$matId]);
+        $mInfo = $stInfo->fetch();
+        if (!$mInfo) jsonResponse(['error' => 'Matrícula não encontrada.'], 404);
+        $desId = !empty($mInfo['desenho_id']) ? (int)$mInfo['desenho_id'] : null;
+
+        $outras = [];
+        if ($desId !== null) {
+            $stOut = $pdo->prepare("SELECT id FROM matriculas WHERE desenho_id = ? AND id != ? ORDER BY id ASC");
+            $stOut->execute([$desId, (int)$matId]);
+            $outras = $stOut->fetchAll(PDO::FETCH_COLUMN);
+        }
+
+        if (!empty($outras)) {
+            $substituta = (int)$outras[0];
+            $pdo->prepare("UPDATE pontos SET matricula_id = ? WHERE matricula_id = ? AND desenho_id = ?")->execute([$substituta, (int)$matId, $desId]);
+            $pdo->prepare("UPDATE segmentos SET matricula_id = ? WHERE matricula_id = ? AND desenho_id = ?")->execute([$substituta, (int)$matId, $desId]);
+            $pdo->prepare("UPDATE banco_pontos SET matricula_id = ? WHERE matricula_id = ? AND desenho_id = ?")->execute([$substituta, (int)$matId, $desId]);
+            excluirComLapide($pdo, 'matriculas', (int)$matId);
+            touchCloudSyncTimestamp($pdo);
+            jsonResponse(['message' => 'Matrícula excluída com sucesso!']);
+        }
+
+        if ($desId !== null) {
+            $stPt = $pdo->prepare("SELECT COUNT(*) FROM pontos WHERE desenho_id = ? OR matricula_id = ?");
+            $stPt->execute([$desId, (int)$matId]);
+            $stSeg = $pdo->prepare("SELECT COUNT(*) FROM segmentos WHERE desenho_id = ? OR matricula_id = ?");
+            $stSeg->execute([$desId, (int)$matId]);
+            $stBp = $pdo->prepare("SELECT COUNT(*) FROM banco_pontos WHERE desenho_id = ? OR matricula_id = ?");
+            $stBp->execute([$desId, (int)$matId]);
+        } else {
+            $stPt = $pdo->prepare("SELECT COUNT(*) FROM pontos WHERE matricula_id = ?");
+            $stPt->execute([(int)$matId]);
+            $stSeg = $pdo->prepare("SELECT COUNT(*) FROM segmentos WHERE matricula_id = ?");
+            $stSeg->execute([(int)$matId]);
+            $stBp = $pdo->prepare("SELECT COUNT(*) FROM banco_pontos WHERE matricula_id = ?");
+            $stBp->execute([(int)$matId]);
+        }
         if ((int)$stPt->fetchColumn() > 0 || (int)$stSeg->fetchColumn() > 0 || (int)$stBp->fetchColumn() > 0) {
             jsonResponse(['error' => 'Não é possível excluir a matrícula pois existem pontos, segmentos ou pontos homologados vinculados.'], 409);
         }
         excluirComLapide($pdo, 'matriculas', (int)$matId);
+        if ($desId !== null) {
+            $stRest = $pdo->prepare("SELECT COUNT(*) FROM matriculas WHERE desenho_id = ?");
+            $stRest->execute([$desId]);
+            if ((int)$stRest->fetchColumn() === 0) {
+                excluirComLapide($pdo, 'desenhos', $desId);
+            }
+        }
         touchCloudSyncTimestamp($pdo);
         jsonResponse(['message' => 'Matrícula excluída com sucesso!']);
     }
+}
+
+// 3b. ROTAS DE DESENHOS (ligação simétrica na nuvem)
+if ($route === '/desenhos/vincular' && $method === 'POST') {
+    $input = getJsonInput();
+    $rawIds = $input['matricula_ids'] ?? [];
+    $ids = array_values(array_unique(array_filter(array_map('intval', is_array($rawIds) ? $rawIds : []), fn($v) => $v > 0)));
+    if (empty($ids)) jsonResponse(['error' => 'Informe ao menos uma matrícula.'], 400);
+    $ph = implode(',', array_fill(0, count($ids), '?'));
+    $stM = $pdo->prepare("SELECT id, propriedade_id, desenho_id FROM matriculas WHERE id IN ({$ph})");
+    $stM->execute($ids);
+    $rowsM = $stM->fetchAll();
+    if (count($rowsM) !== count($ids)) jsonResponse(['error' => 'Uma ou mais matrículas não encontradas.'], 404);
+    $props = array_unique(array_map(fn($r) => (int)$r['propriedade_id'], $rowsM));
+    if (count($props) > 1) jsonResponse(['error' => 'As matrículas devem pertencer à mesma propriedade.'], 400);
+    $propAlvo = $props[0];
+
+    $desTarget = isset($input['desenho_id']) && $input['desenho_id'] !== '' ? (int)$input['desenho_id'] : null;
+    if ($desTarget === null) {
+        // Escolhe o primeiro desenho que já tenha dados ou cria um novo
+        foreach ($rowsM as $rm) {
+            if (!empty($rm['desenho_id'])) {
+                $did = (int)$rm['desenho_id'];
+                $stC = $pdo->prepare("SELECT (SELECT COUNT(*) FROM pontos WHERE desenho_id=?) + (SELECT COUNT(*) FROM segmentos WHERE desenho_id=?) + (SELECT COUNT(*) FROM banco_pontos WHERE desenho_id=?)");
+                $stC->execute([$did, $did, $did]);
+                if ((int)$stC->fetchColumn() > 0) { $desTarget = $did; break; }
+                if ($desTarget === null) $desTarget = $did;
+            }
+        }
+        if ($desTarget === null) {
+            $pdo->prepare("INSERT INTO desenhos (propriedade_id, nome) VALUES (?, NULL)")->execute([$propAlvo]);
+            $desTarget = (int)$pdo->lastInsertId();
+        }
+    }
+    $pdo->prepare("UPDATE matriculas SET desenho_id = ?, matricula_origem_desenho_id = NULL WHERE id IN ({$ph})")->execute(array_merge([$desTarget], $ids));
+    if (array_key_exists('nome', $input)) {
+        $nomeDes = trim((string)($input['nome'] ?? '')) ?: null;
+        $pdo->prepare("UPDATE desenhos SET nome = ? WHERE id = ?")->execute([$nomeDes, $desTarget]);
+    }
+    touchCloudSyncTimestamp($pdo);
+    jsonResponse(['sucesso' => true, 'desenho_id' => $desTarget, 'propriedade_id' => $propAlvo]);
+}
+if (preg_match('#^/desenhos/([0-9]+)$#', $route, $mDes) && $method === 'PUT') {
+    $did = (int)$mDes[1];
+    $input = getJsonInput();
+    $nomeDes = trim((string)($input['nome'] ?? '')) ?: null;
+    $pdo->prepare("UPDATE desenhos SET nome = ? WHERE id = ?")->execute([$nomeDes, $did]);
+    touchCloudSyncTimestamp($pdo);
+    jsonResponse(['id' => $did, 'nome' => $nomeDes]);
 }
 
 // 4. ROTAS DE LEVANTAMENTOS
@@ -3089,7 +3288,7 @@ if (preg_match('#^/levantamentos(?:/([0-9]+))?(?:/([a-zA-Z0-9_-]+))?$#', $route,
 
     // GET /levantamentos/{id}/matriculas
     if ($method === 'GET' && $levId && $action === 'matriculas') {
-        $stmt = $pdo->prepare("SELECT m.*, COALESCE(m.numero, m.numero_matricula) as numero FROM matriculas m JOIN levantamentos l ON m.propriedade_id = l.propriedade_id WHERE l.id = ? ORDER BY m.id ASC");
+        $stmt = $pdo->prepare("SELECT m.*, d.nome as desenho_nome, COALESCE(m.numero, m.numero_matricula) as numero FROM matriculas m LEFT JOIN desenhos d ON m.desenho_id = d.id JOIN levantamentos l ON m.propriedade_id = l.propriedade_id WHERE l.id = ? ORDER BY m.id ASC");
         $stmt->execute([$levId]);
         jsonResponse($stmt->fetchAll());
     }
@@ -3543,6 +3742,9 @@ if ($route === '/sync/batch' && $method === 'POST') {
             }
             unset($pc);
             syncTableRows($pdo, 'propriedade_proprietarios', $data['propriedade_clientes']);
+        }
+        if (!empty($data['desenhos'])) {
+            syncTableRows($pdo, 'desenhos', $data['desenhos']);
         }
         if (!empty($data['matriculas'])) {
             foreach ($data['matriculas'] as &$m) {

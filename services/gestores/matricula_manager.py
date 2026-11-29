@@ -7,6 +7,7 @@ from database.connection import execute_query
 # Coluna gravada -> chaves aceitas no payload, em ordem de prioridade
 _ALIASES_MATRICULA = {
     "numero_matricula": ("numero_matricula",),
+    "desenho_id": ("desenho_id",),
     "ccir": ("codigo_ccir", "ccir"),
     "itr": ("codigo_itr", "itr"),
     "denominacao": ("denominacao_gleba", "denominacao"),
@@ -86,47 +87,67 @@ def resolver_campos_matricula(enviados: dict, atual: dict | None = None) -> dict
 
 
 def listar_matriculas_derivadas(matricula_id: int) -> list[dict]:
-    """Matrículas que usam o desenho (perímetro) da matrícula informada."""
+    """Matrículas irmãs que compartilham o mesmo desenho da matrícula informada."""
+    row = execute_query("SELECT desenho_id FROM matriculas WHERE id = ?", params=(matricula_id,), fetch_one=True)
+    if not row or row["desenho_id"] is None:
+        return []
     rows = execute_query(
-        "SELECT id, numero_matricula FROM matriculas WHERE matricula_origem_desenho_id = ? AND id != ? ORDER BY numero_matricula",
-        params=(matricula_id, matricula_id),
-        fetch_all=True
+        "SELECT id, numero_matricula FROM matriculas WHERE desenho_id = ? AND id != ? ORDER BY numero_matricula",
+        params=(row["desenho_id"], matricula_id),
+        fetch_all=True,
     )
     return [dict(r) for r in rows] if rows else []
 
 
+def resolver_desenho_para_nova_matricula(propriedade_id: int, desenho_id=None, origem_legada_id=None) -> tuple[int | None, str | None]:
+    """
+    Valida `desenho_id` ou `matricula_origem_desenho_id` na criação de uma matrícula.
+    Retorna `(desenho_id_resolvido, mensagem_erro)`.
+    """
+    if desenho_id is not None and desenho_id != "":
+        try:
+            did = int(desenho_id)
+        except (TypeError, ValueError):
+            return None, "desenho_id inválido."
+        d_row = execute_query("SELECT id, propriedade_id FROM desenhos WHERE id = ?", params=(did,), fetch_one=True)
+        if not d_row:
+            return None, "Desenho informado não encontrado."
+        if d_row["propriedade_id"] != propriedade_id:
+            return None, "O desenho informado deve pertencer à mesma propriedade."
+        return did, None
+
+    if origem_legada_id is not None and origem_legada_id != "":
+        try:
+            oid = int(origem_legada_id)
+        except (TypeError, ValueError):
+            return None, "Matrícula de origem do desenho inválida."
+        o_row = execute_query(
+            "SELECT id, propriedade_id, desenho_id FROM matriculas WHERE id = ?",
+            params=(oid,),
+            fetch_one=True,
+        )
+        if not o_row:
+            return None, "Matrícula de origem do desenho não encontrada."
+        if o_row["propriedade_id"] != propriedade_id:
+            return None, "A matrícula de origem do desenho deve pertencer à mesma propriedade."
+        from services.gestores.desenho_manager import garantir_desenho_da_matricula
+        did = o_row["desenho_id"] or garantir_desenho_da_matricula(oid)
+        return int(did), None
+
+    return None, None
+
+
 def validar_origem_desenho(matricula_id: int | None, origem_id, propriedade_id: int | None = None) -> str | None:
-    """
-    Valida o vínculo de desenho compartilhado (gleba unificada). O desenho é resolvido em um
-    único nível em todo o sistema, então a origem precisa ser uma matrícula principal da mesma
-    propriedade e a matrícula vinculada não pode ser origem de outras.
-    Na criação, `matricula_id` é None e `propriedade_id` indica a propriedade da nova matrícula.
-    Retorna a mensagem de erro, ou None se o vínculo é válido.
-    """
+    """Compatibilidade legada: valida apenas se a matrícula origem pertence à mesma propriedade."""
     if origem_id is None or (matricula_id is not None and origem_id == matricula_id):
         return None
-
     if matricula_id is not None:
         atual = execute_query("SELECT id, propriedade_id FROM matriculas WHERE id = ?", params=(matricula_id,), fetch_one=True)
         if not atual:
             return "Matrícula não encontrada."
         propriedade_id = atual["propriedade_id"]
-    origem = execute_query(
-        "SELECT id, propriedade_id, numero_matricula, matricula_origem_desenho_id FROM matriculas WHERE id = ?",
-        params=(origem_id,), fetch_one=True
-    )
-    if not origem:
-        return "Matrícula de origem do desenho não encontrada."
-    if origem["propriedade_id"] != propriedade_id:
-        return "A matrícula de origem do desenho deve pertencer à mesma propriedade."
-    if origem["matricula_origem_desenho_id"] and origem["matricula_origem_desenho_id"] != origem["id"]:
-        return (f"A matrícula {origem['numero_matricula']} já usa o desenho de outra matrícula. "
-                "Vincule à matrícula principal do desenho.")
-    derivadas = listar_matriculas_derivadas(matricula_id) if matricula_id is not None else []
-    if derivadas:
-        numeros = ", ".join(str(d["numero_matricula"]) for d in derivadas)
-        return f"Esta matrícula é origem do desenho de outra(s) matrícula(s) ({numeros}). Desvincule-as antes."
-    return None
+    _, err = resolver_desenho_para_nova_matricula(propriedade_id, origem_legada_id=origem_id)
+    return err
 
 
 # ── Persistência e regras de CRUD de matrículas (extraídas de routes/levantamento/pontos.py) ──
@@ -145,7 +166,7 @@ _MSG_PROP_ARQUIVADA = "Operação Bloqueada: Existe um levantamento ARQUIVADO vi
 _CAMPOS_MONITORADOS = (
     ("numero_matricula", str), ("ccir", str), ("itr", str), ("area_ha", float),
     ("area_sigef_ha", float), ("valor_itr", float), ("denominacao", str), ("georreferenciamento", str),
-    ("matricula_origem_desenho_id", int),
+    ("desenho_id", int),
 )
 
 
@@ -169,8 +190,9 @@ def listar_levantamentos_ativos(propriedade_id: int) -> list[int]:
 def listar_matriculas_do_levantamento(levantamento_id: int) -> list[dict]:
     rows = execute_query(
         """
-        SELECT m.*
+        SELECT m.*, d.nome AS desenho_nome
         FROM matriculas m
+        LEFT JOIN desenhos d ON m.desenho_id = d.id
         JOIN propriedades p ON m.propriedade_id = p.id
         JOIN levantamentos l ON l.propriedade_id = p.id
         WHERE l.id = ?
@@ -180,27 +202,47 @@ def listar_matriculas_do_levantamento(levantamento_id: int) -> list[dict]:
     return [dict(r) for r in rows or []]
 
 
+def criar_matricula_propriedade(propriedade_id: int, dados: dict) -> int:
+    """Cria a matrícula diretamente na propriedade, garantindo seu `desenho_id`. Retorna o `id` da matrícula criada."""
+    from database.connection import DatabaseManager
+    if _tem_levantamento_arquivado(propriedade_id):
+        raise MatriculaErro(403, _MSG_PROP_ARQUIVADA)
+
+    campos = resolver_campos_matricula(dados)
+    des_id, erro_vinculo = resolver_desenho_para_nova_matricula(
+        propriedade_id,
+        desenho_id=campos.get("desenho_id"),
+        origem_legada_id=campos.get("matricula_origem_desenho_id"),
+    )
+    if erro_vinculo:
+        raise MatriculaErro(400, erro_vinculo)
+
+    with DatabaseManager() as conn:
+        cur = conn.cursor()
+        if des_id is None:
+            cur.execute("INSERT INTO desenhos (propriedade_id, nome) VALUES (?, NULL)", (propriedade_id,))
+            des_id = int(cur.lastrowid)
+        campos["desenho_id"] = des_id
+        campos["matricula_origem_desenho_id"] = None
+
+        colunas = ", ".join(COLUNAS_MATRICULA)
+        marcadores = ", ".join("?" for _ in COLUNAS_MATRICULA)
+        cur.execute(
+            f"INSERT INTO matriculas (propriedade_id, {colunas}) VALUES (?, {marcadores})",
+            (propriedade_id, *(campos[c] for c in COLUNAS_MATRICULA)),
+        )
+        nova_id = int(cur.lastrowid)
+        conn.commit()
+    return nova_id
+
+
 def criar_matricula(levantamento_id: int, dados: dict) -> int:
     """Cria a matrícula na propriedade do levantamento. Retorna o `propriedade_id`."""
     row = execute_query("SELECT propriedade_id FROM levantamentos WHERE id = ?", params=(levantamento_id,), fetch_one=True)
     if not row:
         raise MatriculaErro(404, "Levantamento não encontrado")
     propriedade_id = row["propriedade_id"]
-    # Outro levantamento arquivado da mesma propriedade também trava a criação
-    if _tem_levantamento_arquivado(propriedade_id):
-        raise MatriculaErro(403, _MSG_PROP_ARQUIVADA)
-
-    campos = resolver_campos_matricula(dados)
-    erro_vinculo = validar_origem_desenho(None, campos["matricula_origem_desenho_id"], propriedade_id)
-    if erro_vinculo:
-        raise MatriculaErro(400, erro_vinculo)
-    colunas = ", ".join(COLUNAS_MATRICULA)
-    marcadores = ", ".join("?" for _ in COLUNAS_MATRICULA)
-    execute_query(
-        f"INSERT INTO matriculas (propriedade_id, {colunas}) VALUES (?, {marcadores})",
-        params=(propriedade_id, *(campos[c] for c in COLUNAS_MATRICULA)),
-        commit=True
-    )
+    criar_matricula_propriedade(propriedade_id, dados)
     return propriedade_id
 
 
@@ -213,6 +255,13 @@ def _normalizar_para_historico(valor, tipo):
 def atualizar_matricula(mid: int, dados: dict) -> int:
     """Atualização parcial com histórico de alterações. Retorna o `propriedade_id`."""
     from database.connection import DatabaseManager
+    from services.gestores.desenho_manager import (
+        DesenhoErro,
+        desvincular_matricula_do_desenho,
+        garantir_desenho_da_matricula,
+        vincular_desenho_legado,
+        vincular_matriculas_ao_desenho,
+    )
 
     antigo = execute_query("SELECT * FROM matriculas WHERE id = ?", params=(mid,), fetch_one=True)
     if not antigo:
@@ -223,12 +272,41 @@ def atualizar_matricula(mid: int, dados: dict) -> int:
 
     # Campos ausentes do payload mantêm o valor gravado (o vínculo de desenho não se perde ao editar)
     campos = resolver_campos_matricula(dados, dict(antigo))
-    if campos["matricula_origem_desenho_id"] == mid:
-        campos["matricula_origem_desenho_id"] = None
-    if campos["matricula_origem_desenho_id"] != antigo["matricula_origem_desenho_id"]:
-        erro_vinculo = validar_origem_desenho(mid, campos["matricula_origem_desenho_id"])
-        if erro_vinculo:
-            raise MatriculaErro(400, erro_vinculo)
+    desenho_antes = antigo["desenho_id"] or garantir_desenho_da_matricula(mid)
+
+    # Trata mudança explícita de desenho_id ou matricula_origem_desenho_id (legado)
+    if "desenho_id" in dados:
+        novo_des = dados.get("desenho_id")
+        if novo_des in ("", None):
+            try:
+                res_des = desvincular_matricula_do_desenho(mid, copiar_geometria=False)
+                campos["desenho_id"] = res_des["desenho_id"]
+            except DesenhoErro as e_d:
+                raise MatriculaErro(e_d.status, e_d.mensagem)
+        else:
+            try:
+                novo_des_int = int(novo_des)
+            except (TypeError, ValueError):
+                raise MatriculaErro(400, "desenho_id inválido.")
+            if novo_des_int != desenho_antes:
+                try:
+                    res_des = vincular_matriculas_ao_desenho([mid], desenho_id=novo_des_int)
+                    campos["desenho_id"] = res_des["desenho_id"]
+                except DesenhoErro as e_d:
+                    raise MatriculaErro(e_d.status, e_d.mensagem)
+            else:
+                campos["desenho_id"] = desenho_antes
+    elif "matricula_origem_desenho_id" in dados:
+        orig_leg = dados.get("matricula_origem_desenho_id")
+        try:
+            _, novo_des_ef = vincular_desenho_legado(mid, orig_leg)
+            campos["desenho_id"] = novo_des_ef
+        except DesenhoErro as e_d:
+            raise MatriculaErro(e_d.status, e_d.mensagem)
+    else:
+        campos["desenho_id"] = desenho_antes
+
+    campos["matricula_origem_desenho_id"] = None
 
     colunas = ", ".join(f"{c} = ?" for c in COLUNAS_MATRICULA)
     execute_query(
@@ -259,49 +337,64 @@ def atualizar_matricula(mid: int, dados: dict) -> int:
 
 
 def vincular_desenho(mid: int, origem_id) -> tuple[int, int | None]:
-    """Vincula/desvincula o desenho compartilhado. Retorna (propriedade_id, origem_id efetiva)."""
-    row = execute_query("SELECT propriedade_id FROM matriculas WHERE id = ?", params=(mid,), fetch_one=True)
-    if not row:
-        raise MatriculaErro(404, "Matrícula não encontrada")
-    if _tem_levantamento_arquivado(row["propriedade_id"]):
-        raise MatriculaErro(403, _MSG_PROP_ARQUIVADA)
-
-    if origem_id is not None:
-        try:
-            origem_id = int(origem_id)
-        except (TypeError, ValueError):
-            raise MatriculaErro(400, "Matrícula de origem do desenho inválida.")
-        if origem_id == mid:
-            origem_id = None  # Apontar para si mesma equivale a desvincular
-    erro_vinculo = validar_origem_desenho(mid, origem_id)
-    if erro_vinculo:
-        raise MatriculaErro(400, erro_vinculo)
-    execute_query("UPDATE matriculas SET matricula_origem_desenho_id = ? WHERE id = ?", params=(origem_id, mid), commit=True)
-    return row["propriedade_id"], origem_id
+    """Compatibilidade legada: delega para `desenho_manager.vincular_desenho_legado`."""
+    from services.gestores.desenho_manager import DesenhoErro, vincular_desenho_legado
+    try:
+        return vincular_desenho_legado(mid, origem_id)
+    except DesenhoErro as e:
+        raise MatriculaErro(e.status, e.mensagem)
 
 
 def excluir_matricula(mid: int) -> int | None:
-    """Exclui a matrícula. Retorna o `propriedade_id`, ou None se ela não existia."""
-    row = execute_query("SELECT propriedade_id FROM matriculas WHERE id = ?", params=(mid,), fetch_one=True)
+    """
+    Exclui a matrícula de forma simétrica (Alternativa B).
+    - Se outras matrículas compartilham o mesmo `desenho_id`, exclui apenas esta matrícula
+      preservando intactos os pontos, segmentos e banco_pontos no desenho compartilhado.
+    - Se for a última matrícula do desenho, bloqueia (409) se houver dados geométricos no desenho
+      (ou vinculados à matrícula); caso esteja vazio, remove a matrícula e o desenho órfão.
+    """
+    from database.connection import DatabaseManager
+
+    row = execute_query("SELECT propriedade_id, desenho_id FROM matriculas WHERE id = ?", params=(mid,), fetch_one=True)
     if not row:
         return None
     propriedade_id = row["propriedade_id"]
+    desenho_id = row["desenho_id"]
     if _tem_levantamento_arquivado(propriedade_id):
         raise MatriculaErro(403, _MSG_ARQUIVADO)
 
-    # Matrículas que usam este desenho ficariam apontando para uma matrícula inexistente
-    derivadas = listar_matriculas_derivadas(mid)
-    if derivadas:
-        numeros = ", ".join(str(d["numero_matricula"]) for d in derivadas)
-        raise MatriculaErro(
-            409,
-            f"Não é possível excluir: esta matrícula é origem do desenho de outra(s) matrícula(s) ({numeros}). Desvincule-as antes."
-        )
+    outras_no_desenho = []
+    if desenho_id is not None:
+        outras_no_desenho = execute_query(
+            "SELECT id FROM matriculas WHERE desenho_id = ? AND id != ? ORDER BY id ASC",
+            params=(desenho_id, mid),
+            fetch_all=True,
+        ) or []
 
-    # Bloqueia exclusão silenciosa se houver pontos, segmentos ou banco_pontos homologados vinculados
-    qtd_pontos = execute_query("SELECT COUNT(*) AS c FROM pontos WHERE matricula_id = ?", params=(mid,), fetch_one=True)["c"]
-    qtd_segs = execute_query("SELECT COUNT(*) AS c FROM segmentos WHERE matricula_id = ?", params=(mid,), fetch_one=True)["c"]
-    qtd_banco = execute_query("SELECT COUNT(*) AS c FROM banco_pontos WHERE matricula_id = ?", params=(mid,), fetch_one=True)["c"]
+    if outras_no_desenho:
+        # Outras matrículas continuam donas do desenho: desassocia referências legadas de matricula_id
+        # antes de deletar a matrícula (evita ON DELETE CASCADE em segmentos/banco_pontos legados).
+        substituta_id = int(outras_no_desenho[0]["id"])
+        with DatabaseManager() as conn:
+            cur = conn.cursor()
+            cur.execute("UPDATE pontos SET matricula_id = ? WHERE matricula_id = ? AND desenho_id = ?", (substituta_id, mid, desenho_id))
+            cur.execute("UPDATE segmentos SET matricula_id = ? WHERE matricula_id = ? AND desenho_id = ?", (substituta_id, mid, desenho_id))
+            cur.execute("UPDATE banco_pontos SET matricula_id = ? WHERE matricula_id = ? AND desenho_id = ?", (substituta_id, mid, desenho_id))
+            # Se houver algum dado órfão com desenho_id NULL mas matricula_id = mid, também limpa para evitar bloqueio se compartilhado
+            cur.execute("DELETE FROM matriculas WHERE id = ?", (mid,))
+            conn.commit()
+        return propriedade_id
+
+    # Última matrícula do desenho: verifica se o desenho (ou a matrícula) possui dados geométricos
+    if desenho_id is not None:
+        qtd_pontos = execute_query("SELECT COUNT(*) AS c FROM pontos WHERE desenho_id = ? OR matricula_id = ?", params=(desenho_id, mid), fetch_one=True)["c"]
+        qtd_segs = execute_query("SELECT COUNT(*) AS c FROM segmentos WHERE desenho_id = ? OR matricula_id = ?", params=(desenho_id, mid), fetch_one=True)["c"]
+        qtd_banco = execute_query("SELECT COUNT(*) AS c FROM banco_pontos WHERE desenho_id = ? OR matricula_id = ?", params=(desenho_id, mid), fetch_one=True)["c"]
+    else:
+        qtd_pontos = execute_query("SELECT COUNT(*) AS c FROM pontos WHERE matricula_id = ?", params=(mid,), fetch_one=True)["c"]
+        qtd_segs = execute_query("SELECT COUNT(*) AS c FROM segmentos WHERE matricula_id = ?", params=(mid,), fetch_one=True)["c"]
+        qtd_banco = execute_query("SELECT COUNT(*) AS c FROM banco_pontos WHERE matricula_id = ?", params=(mid,), fetch_one=True)["c"]
+
     if qtd_pontos or qtd_segs or qtd_banco:
         raise MatriculaErro(
             409,
@@ -309,7 +402,12 @@ def excluir_matricula(mid: int) -> int | None:
             f"{qtd_segs} segmento(s), {qtd_banco} ponto(s) homologado(s)). Remova ou transfira os dados antes."
         )
 
-    execute_query("DELETE FROM matriculas WHERE id = ?", params=(mid,), commit=True)
+    with DatabaseManager() as conn:
+        cur = conn.cursor()
+        cur.execute("DELETE FROM matriculas WHERE id = ?", (mid,))
+        if desenho_id is not None:
+            cur.execute("DELETE FROM desenhos WHERE id = ? AND NOT EXISTS (SELECT 1 FROM matriculas WHERE desenho_id = ?)", (desenho_id, desenho_id))
+        conn.commit()
     return propriedade_id
 
 

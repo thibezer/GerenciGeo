@@ -90,10 +90,16 @@ def _lista_nomes(nomes: list[str]) -> str:
     return ", ".join(itens[:-1]) + " e " + itens[-1]
 
 
-def _vias_do_levantamento(lev_id: int, mat_desenho_id: int, matricula_id: int, confrontante_id: int | None) -> list[dict]:
-    """Confrontantes com divisa nesta matrícula que são vias públicas (ou apenas o `confrontante_id` pedido)."""
+def _vias_do_levantamento(lev_id: int, mat_desenho_id: int, matricula_id: int, confrontante_id: int | None, desenho_id: int | None = None) -> list[dict]:
+    """Confrontantes com divisa neste desenho que são vias públicas (ou apenas o `confrontante_id` pedido)."""
+    if desenho_id is not None:
+        filtro_sql = "s.desenho_id = ?"
+        filtro_params = (lev_id, desenho_id)
+    else:
+        filtro_sql = "s.matricula_id IN (?, ?)"
+        filtro_params = (lev_id, mat_desenho_id, matricula_id)
     rows = execute_query(
-        """
+        f"""
         SELECT c.id, COALESCE(NULLIF(TRIM(c.nome), ''), p.nome) AS nome
         FROM confrontantes c
         LEFT JOIN pessoas p ON p.id = c.pessoa_id
@@ -102,11 +108,11 @@ def _vias_do_levantamento(lev_id: int, mat_desenho_id: int, matricula_id: int, c
                       JOIN pontos pi ON pi.id = s.ponto_inicio_id
                       JOIN pontos pf ON pf.id = s.ponto_fim_id
                       WHERE s.confrontante_id = c.id AND s.levantamento_id = c.levantamento_id
-                        AND s.matricula_id IN (?, ?)
+                        AND {filtro_sql}
                         AND (s.origem_homologada = 1 OR (pi.origem_homologada = 1 AND pf.origem_homologada = 1)))
         ORDER BY c.id
         """,
-        params=(lev_id, mat_desenho_id, matricula_id), fetch_all=True,
+        params=filtro_params, fetch_all=True,
     )
     vias = [dict(r) for r in rows if valor_preenchido(r["nome"])]
     if confrontante_id is not None:
@@ -239,9 +245,10 @@ def gerar_declaracao_dispensa_via_html(
     faixa_nao_edif = _medida_m(faixa_nao_edificante_m, "A largura da área non aedificandi")
     final_trt, data_trt_f = _trt_do_levantamento(dados, numero_trt, data_trt)
     mat_desenho_id = dados.get("matricula_desenho_id") or matricula_id
+    des_id = dados.get("desenho_id")
 
-    vias = _vias_do_levantamento(lev_id, mat_desenho_id, matricula_id, confrontante_id)
-    segs_por_via = obter_segmentos_detalhados_lote(mat_desenho_id, [v["id"] for v in vias], matricula_extra_id=matricula_id)
+    vias = _vias_do_levantamento(lev_id, mat_desenho_id, matricula_id, confrontante_id, desenho_id=des_id)
+    segs_por_via = obter_segmentos_detalhados_lote(mat_desenho_id, [v["id"] for v in vias], matricula_extra_id=matricula_id, desenho_id=des_id)
     vias = [v for v in vias if segs_por_via.get(v["id"])]
     if not vias:
         raise ErroDocumento(

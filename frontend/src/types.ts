@@ -6,6 +6,30 @@ export interface RouteDef {
 
 export * from './types/verticesVirtuais';
 
+export interface Matricula {
+  id: number;
+  propriedade_id: number;
+  desenho_id?: number | null;
+  desenho_nome?: string | null;
+  numero_matricula: string;
+  denominacao?: string | null;
+  area_ha?: number | null;
+  area_sigef_ha?: number | null;
+}
+
+export interface Desenho {
+  id: number;
+  propriedade_id: number;
+  nome?: string | null;
+  created_at?: string;
+  matriculas?: Matricula[];
+  qtd_matriculas?: number;
+  compartilhado?: boolean;
+  qtd_pontos?: number;
+  qtd_segmentos?: number;
+  qtd_banco_pontos?: number;
+}
+
 export interface Ponto {
   id: number;
   lat?: number;
@@ -19,6 +43,7 @@ export interface Ponto {
   nome_confrontante?: string;
   nome_propriedade?: string;
   matricula_id?: number;
+  desenho_id?: number | null;
   arquivo_origem?: string;
   planilha_origem?: string;
 }
@@ -26,6 +51,8 @@ export interface Ponto {
 export interface Segmento {
   ponto_inicio_id: number;
   ponto_fim_id: number;
+  matricula_id?: number | null;
+  desenho_id?: number | null;
   tipo_limite_sigef?: string;
   metodo_posicionamento_sigef?: string;
 }
@@ -39,6 +66,7 @@ export interface BancoPonto extends Ponto {
   tipo_limite?: string;
   confrontante_descritivo?: string;
   matricula_id?: number;
+  desenho_id?: number | null;
   planilha_origem?: string;
   arquivo_origem?: string;
 }

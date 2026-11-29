@@ -46,8 +46,40 @@ export function aplicarFiltrosMesa<T extends Record<string, any>>(ctx: MesaTraba
   return lista;
 }
 
+export function obterDesenhoIdAtivo(ctx: MesaTrabalhoContext): number | null {
+  if (!ctx.currentMatriculaId) return null;
+  const mat = (ctx.matriculasList || []).find((m: any) => String(m.id) === String(ctx.currentMatriculaId));
+  return mat && mat.desenho_id != null ? Number(mat.desenho_id) : null;
+}
+
+export function obterMatriculasDoDesenhoAtivo(ctx: MesaTrabalhoContext): any[] {
+  if (!ctx.currentMatriculaId) return [];
+  const lista = ctx.matriculasList || [];
+  const desId = obterDesenhoIdAtivo(ctx);
+  if (desId != null) {
+    return lista.filter((m: any) => m && m.desenho_id != null && Number(m.desenho_id) === desId);
+  }
+  const atual = lista.find((m: any) => String(m.id) === String(ctx.currentMatriculaId));
+  return atual ? [atual] : [];
+}
+
+export function pertenceAoDesenhoAtivo(ctx: MesaTrabalhoContext, item: any): boolean {
+  if (!ctx.currentMatriculaId) return true;
+  if (!item) return false;
+  const desId = obterDesenhoIdAtivo(ctx);
+  if (desId != null) {
+    if (item.desenho_id != null) {
+      return Number(item.desenho_id) === desId;
+    }
+    // Fallback legado caso item antigo não tenha desenho_id carregado
+    const idsGrupo = new Set(obterMatriculasDoDesenhoAtivo(ctx).map((m: any) => String(m.id)));
+    return item.matricula_id != null && idsGrupo.has(String(item.matricula_id));
+  }
+  return String(item.matricula_id) === String(ctx.currentMatriculaId);
+}
+
 /**
- * Vértices que o usuário vê na Mesa Geodésica (matrícula ativa + mesmos filtros da tabela), usados pela
+ * Vértices que o usuário vê na Mesa Geodésica (desenho da matrícula ativa + mesmos filtros da tabela), usados pela
  * Caneta. Os pontos de banco homologado (fonte "Planilha SIGEF") não entram: não existem em ctx.pontosList.
  */
 export function pontosVisiveisParaSelecao(ctx: MesaTrabalhoContext): any[] {
@@ -56,32 +88,31 @@ export function pontosVisiveisParaSelecao(ctx: MesaTrabalhoContext): any[] {
     : [...(ctx.pontosList || [])];
 
   if (ctx.currentMatriculaId) {
-    base = base.filter(p => p && String(p.matricula_id) === String(ctx.currentMatriculaId));
+    base = base.filter(p => pertenceAoDesenhoAtivo(ctx, p));
   }
   return aplicarFiltrosMesa(ctx, base.filter(p => !!p));
 }
 
 /**
- * Pontos homologados (banco SIGEF) da matrícula ativa. `ctx.bancoPontosList` guarda TODAS as matrículas do
- * levantamento; plotar/listar tudo junto desenha um anel único cruzando as matrículas. Matrículas que
- * reutilizam o desenho de outra (matricula_origem_desenho_id) usam os pontos da matrícula de origem.
+ * Pontos homologados (banco SIGEF) do desenho da matrícula ativa. `ctx.bancoPontosList` guarda TODAS as matrículas do
+ * levantamento; plotar/listar tudo junto desenha um anel único cruzando desenhos diferentes.
  */
 export function bancoPontosDaMatricula(ctx: MesaTrabalhoContext): any[] {
-  return filtrarPorMatriculaAtiva(ctx, ctx.bancoPontosList || []);
+  return filtrarPorDesenhoAtivo(ctx, ctx.bancoPontosList || []);
 }
 
-/** Pontos homologados (tabela `pontos`) da matrícula ativa, para a poligonal de Peças de Cartório. */
+/** Pontos homologados (tabela `pontos`) do desenho da matrícula ativa, para a poligonal de Peças de Cartório. */
 export function homologadosDaMatricula(ctx: MesaTrabalhoContext): any[] {
-  return filtrarPorMatriculaAtiva(ctx, ctx.pontosHomologadosList || []);
+  return filtrarPorDesenhoAtivo(ctx, ctx.pontosHomologadosList || []);
 }
 
-/** Pontos (X) do perímetro oficial da matrícula ativa usados como referência em Peças de Cartório (sem bases, ignorados ou rascunhos). */
+/** Pontos (X) do perímetro oficial do desenho da matrícula ativa usados como referência em Peças de Cartório (sem bases, ignorados ou rascunhos). */
 export function pontosOficiaisDaMatricula(ctx: MesaTrabalhoContext): any[] {
   const base: any[] = (ctx.currentMatriculaId && ctx.obterPontosParaOrdenacao)
     ? ctx.obterPontosParaOrdenacao()
     : (ctx.pontosList || []).filter(p => p && (!ctx.arquivosDesativadosList || !ctx.arquivosDesativadosList.includes(p.arquivo_origem)));
 
-  return filtrarPorMatriculaAtiva(ctx, base).filter(p =>
+  return filtrarPorDesenhoAtivo(ctx, base).filter(p =>
     p &&
     p.ignorar_poligono !== 1 &&
     p.tipo_ponto !== 'B' &&
@@ -90,9 +121,7 @@ export function pontosOficiaisDaMatricula(ctx: MesaTrabalhoContext): any[] {
   );
 }
 
-function filtrarPorMatriculaAtiva(ctx: MesaTrabalhoContext, todos: any[]): any[] {
+export function filtrarPorDesenhoAtivo(ctx: MesaTrabalhoContext, todos: any[]): any[] {
   if (!ctx.currentMatriculaId) return todos;
-  const mat = (ctx.matriculasList || []).find((m: any) => String(m.id) === String(ctx.currentMatriculaId));
-  const alvo = (mat && mat.matricula_origem_desenho_id) ? mat.matricula_origem_desenho_id : ctx.currentMatriculaId;
-  return todos.filter((bp: any) => String(bp.matricula_id) === String(alvo));
+  return todos.filter((item: any) => pertenceAoDesenhoAtivo(ctx, item));
 }

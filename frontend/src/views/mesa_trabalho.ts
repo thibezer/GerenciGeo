@@ -3,7 +3,8 @@ import type { RouteDef } from '../types';
 import { API_BASE } from '../config';
 import { initIcons, customAlert, customConfirm, showToast } from '../utils';
 import { renderMesaTrabalho } from './mesa_trabalho_template';
-import { bancoPontosDaMatricula, homologadosDaMatricula, pontosOficiaisDaMatricula } from './mesa_trabalho/pontos_visiveis';
+import { bancoPontosDaMatricula, filtrarPorDesenhoAtivo, homologadosDaMatricula, pertenceAoDesenhoAtivo, pontosOficiaisDaMatricula } from './mesa_trabalho/pontos_visiveis';
+import { abrirModalGerenciarDesenhos } from './mesa_trabalho/modal_desenhos';
 import { limparCamadaRascunhoVirtual } from './mesa_trabalho/camada_rascunho_virtual';
 import { pontosParaMapa } from './mesa_trabalho/coordenadas_mapa';
 import { atualizarPainelPropriedades } from './mesa_trabalho/painel_propriedades';
@@ -290,13 +291,25 @@ export const mesaTrabalhoRoute: RouteDef = {
             return isNaN(num) ? '0.00' : num.toFixed(2);
           };
 
+          const contagemPorDesenho = new Map<number, number>();
+          ctx.matriculasList.forEach((m: any) => {
+            if (m.desenho_id != null) {
+              const did = Number(m.desenho_id);
+              contagemPorDesenho.set(did, (contagemPorDesenho.get(did) || 0) + 1);
+            }
+          });
+
           dropdownMat.innerHTML = ctx.matriculasList.length === 0
             ? `<option value="" class="bg-[#0c1510]">[Sem Matrícula]</option>`
-            : ctx.matriculasList.map((m: any) => `
-                <option value="${m.id}" class="bg-[#0c1510]" ${ctx.currentMatriculaId === m.id ? 'selected' : ''}>
-                  Matrícula ${m.numero_matricula || m.num_matricula || m.id} (${formatAreaHa(m.area_ha || m.area)}ha)${m.matricula_origem_desenho_id ? ' 🔗 [Gleba Unificada]' : ''}
-                </option>
-              `).join('');
+            : ctx.matriculasList.map((m: any) => {
+                const qtdDes = m.desenho_id != null ? (contagemPorDesenho.get(Number(m.desenho_id)) || 1) : 1;
+                const tagGrupo = qtdDes > 1 ? ` 🔗 [${m.desenho_nome || `Gleba (${qtdDes})`}]` : '';
+                return `
+                  <option value="${m.id}" class="bg-[#0c1510]" ${ctx.currentMatriculaId === m.id ? 'selected' : ''}>
+                    Matrícula ${m.numero_matricula || m.num_matricula || m.id} (${formatAreaHa(m.area_ha || m.area)}ha)${tagGrupo}
+                  </option>
+                `;
+              }).join('');
 
           if (ctx.currentMatriculaId) {
             dropdownMat.value = ctx.currentMatriculaId.toString();
@@ -312,6 +325,21 @@ export const mesaTrabalhoRoute: RouteDef = {
               }
             });
           }
+        }
+
+        const btnGerenciarDesenhos = document.getElementById('btn-gerenciar-desenhos-ribbon');
+        if (btnGerenciarDesenhos && !btnGerenciarDesenhos.getAttribute('data-has-listener')) {
+          btnGerenciarDesenhos.setAttribute('data-has-listener', 'true');
+          btnGerenciarDesenhos.addEventListener('click', () => {
+            if (!ctx.currentLevId) return;
+            void abrirModalGerenciarDesenhos({
+              levantamentoId: ctx.currentLevId,
+              matriculaAtivaId: ctx.currentMatriculaId,
+              onSaved: async () => {
+                await ctx.loadLevantamentoDetails();
+              },
+            });
+          });
         }
 
         const dropdownFuso = document.getElementById('select-fuso-ribbon') as HTMLSelectElement;
@@ -357,11 +385,11 @@ export const mesaTrabalhoRoute: RouteDef = {
               ctx.lastFittedLevId = ctx.currentLevId;
               let pontosParaCentralizar = [];
               
-              // Na mesa geodésica o usuário vê os pontos brutos/ordenados, se tiver matrícula ele filtra.
+              // Na mesa geodésica o usuário vê os pontos brutos/ordenados do desenho da matrícula ativa.
               if (ctx.currentMatriculaId && ctx.obterPontosParaOrdenacao) {
-                pontosParaCentralizar = ctx.obterPontosParaOrdenacao().filter((p: any) => p && String(p.matricula_id) === String(ctx.currentMatriculaId));
+                pontosParaCentralizar = ctx.obterPontosParaOrdenacao().filter((p: any) => pertenceAoDesenhoAtivo(ctx, p));
               } else if (ctx.currentMatriculaId) {
-                pontosParaCentralizar = ctx.pontosList.filter((p: any) => p && String(p.matricula_id) === String(ctx.currentMatriculaId));
+                pontosParaCentralizar = ctx.pontosList.filter((p: any) => pertenceAoDesenhoAtivo(ctx, p));
               } else {
                 pontosParaCentralizar = ctx.pontosList;
               }
@@ -443,7 +471,7 @@ export const mesaTrabalhoRoute: RouteDef = {
           let menorDist = 12;
           for (const p of ctx.obterPontosParaOrdenacao() as any[]) {
             if (!p || p.ignorar_poligono === 1 || p.tipo_ponto === 'B' || p.tipo === 'B') continue;
-            if (ctx.currentMatriculaId && String(p.matricula_id) !== String(ctx.currentMatriculaId)) continue;
+            if (ctx.currentMatriculaId && !pertenceAoDesenhoAtivo(ctx, p)) continue;
             const lat = Number(p.lat);
             const lon = Number(p.lon ?? p.lng);
             if (!lat || !lon) continue;
@@ -515,9 +543,9 @@ export const mesaTrabalhoRoute: RouteDef = {
           if (ctx.mapaController && ctx.pontosList && ctx.pontosList.length > 0) {
             let pontosParaCentralizar = [];
             if (ctx.currentMatriculaId && ctx.obterPontosParaOrdenacao) {
-              pontosParaCentralizar = ctx.obterPontosParaOrdenacao().filter((p: any) => p && String(p.matricula_id) === String(ctx.currentMatriculaId));
+              pontosParaCentralizar = ctx.obterPontosParaOrdenacao().filter((p: any) => pertenceAoDesenhoAtivo(ctx, p));
             } else if (ctx.currentMatriculaId) {
-              pontosParaCentralizar = ctx.pontosList.filter((p: any) => p && String(p.matricula_id) === String(ctx.currentMatriculaId));
+              pontosParaCentralizar = ctx.pontosList.filter((p: any) => pertenceAoDesenhoAtivo(ctx, p));
             } else {
               pontosParaCentralizar = ctx.pontosList;
             }
@@ -599,9 +627,9 @@ export const mesaTrabalhoRoute: RouteDef = {
           try {
             ctx.triagemMap.invalidateSize();
           } catch (e) {}
-          const matAtiva = ctx.matriculasList.find((m: any) => String(m.id) === String(ctx.currentMatriculaId));
-          const effectiveMatId = (matAtiva && matAtiva.matricula_origem_desenho_id) ? matAtiva.matricula_origem_desenho_id : ctx.currentMatriculaId;
-          const pontosMat = ctx.pontosList.filter(p => p && String(p.matricula_id) === String(effectiveMatId));
+          const pontosMat = ctx.currentMatriculaId
+            ? filtrarPorDesenhoAtivo(ctx, ctx.pontosList)
+            : ctx.pontosList;
           const validCoords = pontosMat.filter(p => p.lat && p.lon && p.lat !== 0 && p.lon !== 0).map(p => L.latLng(p.lat, p.lon));
           if (validCoords.length > 0 && ctx.triagemMap) {
             const bounds = L.latLngBounds(validCoords);
@@ -757,15 +785,12 @@ export const mesaTrabalhoRoute: RouteDef = {
         ? ctx.obterPontosParaOrdenacao()
         : (ctx.pontosList || []).filter(p => p && (!ctx.arquivosDesativadosList || !ctx.arquivosDesativadosList.includes(p.arquivo_origem)));
 
-      const matAtiva = ctx.matriculasList.find((m: any) => String(m.id) === String(ctx.currentMatriculaId));
-      const effectiveMatId = (matAtiva && matAtiva.matricula_origem_desenho_id) ? matAtiva.matricula_origem_desenho_id : ctx.currentMatriculaId;
-
-      if (effectiveMatId) {
-        pontosMat = pontosMat.filter((p: any) => p && String(p.matricula_id) === String(effectiveMatId));
+      if (ctx.currentMatriculaId) {
+        pontosMat = filtrarPorDesenhoAtivo(ctx, pontosMat);
       }
 
-      const segmentosMat = effectiveMatId
-        ? (ctx.segmentosList || []).filter((s: any) => String(s.matricula_id) === String(effectiveMatId))
+      const segmentosMat = ctx.currentMatriculaId
+        ? filtrarPorDesenhoAtivo(ctx, ctx.segmentosList || [])
         : (ctx.segmentosList || []);
 
       const bancoMat = bancoPontosDaMatricula(ctx);

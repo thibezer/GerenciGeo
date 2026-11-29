@@ -1,4 +1,5 @@
 import type { MesaTrabalhoContext } from '../mesa_trabalho_context';
+import { pertenceAoDesenhoAtivo } from '../pontos_visiveis';
 
 export function configurarDragDropOrdenador(ctx: MesaTrabalhoContext, elReordenar: HTMLElement): void {
   let lastCheckedIdx: number | null = null;
@@ -121,7 +122,7 @@ export function configurarDragDropOrdenador(ctx: MesaTrabalhoContext, elReordena
           p.ignorar_poligono !== 1 &&
           p.tipo_ponto !== 'B' &&
           p.tipo !== 'B' &&
-          (!ctx.currentMatriculaId || String(p.matricula_id) === String(ctx.currentMatriculaId))
+          pertenceAoDesenhoAtivo(ctx, p)
         )
         .sort((a, b) => Number(a.ordem_caminhamento ?? 999999) - Number(b.ordem_caminhamento ?? 999999));
 

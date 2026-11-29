@@ -505,16 +505,28 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
             </tr>
         """
 
-        placeholders = ",".join(["?"] * len(mats_ids))
-        query_pontos = f"""
-            SELECT bp.codigo_completo, bp.norte, bp.este, bp.altitude, bp.tipo_ponto, bp.numero, bp.matricula_id,
-                   m.numero_matricula, m.denominacao
-            FROM banco_pontos bp
-            LEFT JOIN matriculas m ON bp.matricula_id = m.id
-            WHERE bp.levantamento_id = ? AND bp.matricula_id IN ({placeholders})
-            ORDER BY bp.matricula_id, bp.tipo_ponto, bp.numero
-        """
-        rows_pontos = execute_query(query_pontos, params=[lev_id] + mats_ids, fetch_all=True)
+        des_id = dados.get("desenho_id")
+        if des_id is not None:
+            query_pontos = """
+                SELECT bp.codigo_completo, bp.norte, bp.este, bp.altitude, bp.tipo_ponto, bp.numero, bp.matricula_id,
+                       m.numero_matricula, m.denominacao
+                FROM banco_pontos bp
+                LEFT JOIN matriculas m ON bp.matricula_id = m.id
+                WHERE bp.levantamento_id = ? AND bp.desenho_id = ?
+                ORDER BY bp.tipo_ponto, bp.numero
+            """
+            rows_pontos = execute_query(query_pontos, params=(lev_id, des_id), fetch_all=True)
+        else:
+            placeholders = ",".join(["?"] * len(mats_ids))
+            query_pontos = f"""
+                SELECT bp.codigo_completo, bp.norte, bp.este, bp.altitude, bp.tipo_ponto, bp.numero, bp.matricula_id,
+                       m.numero_matricula, m.denominacao
+                FROM banco_pontos bp
+                LEFT JOIN matriculas m ON bp.matricula_id = m.id
+                WHERE bp.levantamento_id = ? AND bp.matricula_id IN ({placeholders})
+                ORDER BY bp.matricula_id, bp.tipo_ponto, bp.numero
+            """
+            rows_pontos = execute_query(query_pontos, params=[lev_id] + mats_ids, fetch_all=True)
         pontos_list = [dict(p) for p in rows_pontos]
         total_pontos = len(pontos_list)
 
@@ -564,11 +576,19 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
             </tr>
         """
 
-        rows_pontos = execute_query(
-            "SELECT codigo_completo, norte, este, altitude, tipo_ponto, numero FROM banco_pontos WHERE levantamento_id = ? AND matricula_id = ? ORDER BY tipo_ponto, numero",
-            params=(lev_id, mat_desenho_id),
-            fetch_all=True
-        )
+        des_id = dados.get("desenho_id")
+        if des_id is not None:
+            rows_pontos = execute_query(
+                "SELECT codigo_completo, norte, este, altitude, tipo_ponto, numero FROM banco_pontos WHERE levantamento_id = ? AND desenho_id = ? ORDER BY tipo_ponto, numero",
+                params=(lev_id, des_id),
+                fetch_all=True
+            )
+        else:
+            rows_pontos = execute_query(
+                "SELECT codigo_completo, norte, este, altitude, tipo_ponto, numero FROM banco_pontos WHERE levantamento_id = ? AND matricula_id = ? ORDER BY tipo_ponto, numero",
+                params=(lev_id, mat_desenho_id),
+                fetch_all=True
+            )
         pontos_list = [dict(p) for p in rows_pontos]
         total_pontos = len(pontos_list)
 

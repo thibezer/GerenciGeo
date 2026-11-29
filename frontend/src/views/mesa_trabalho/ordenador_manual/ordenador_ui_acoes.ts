@@ -1,5 +1,6 @@
 import { API_BASE } from '../../../config';
 import { initIcons, customAlert, customConfirm, customPrompt, showToast } from '../../../utils';
+import { pertenceAoDesenhoAtivo } from '../pontos_visiveis';
 import type { MesaTrabalhoContext } from '../mesa_trabalho_context';
 
 export function configurarAcoesOrdenador(ctx: MesaTrabalhoContext): void {
@@ -313,7 +314,7 @@ export function configurarAcoesOrdenador(ctx: MesaTrabalhoContext): void {
           p.ignorar_poligono !== 1 &&
           p.tipo_ponto !== 'B' &&
           p.tipo !== 'B' &&
-          (!ctx.currentMatriculaId || String(p.matricula_id) === String(ctx.currentMatriculaId))
+          pertenceAoDesenhoAtivo(ctx, p)
         );
         pontosMat.sort((a, b) => {
           const valA = a.ordem_caminhamento;

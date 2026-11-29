@@ -110,12 +110,17 @@ def reordenar_perimetro_matricula(levantamento_id: int, matricula_id: int) -> di
     
     logger = logging.getLogger(__name__)
     try:
-        # 1. Recupera todos os pontos cadastrados para a matrícula (ou avulsos)
-        if matricula_id is None or matricula_id == 0:
+        desenho_id = None
+        if matricula_id is not None and matricula_id != 0:
+            from services.gestores.desenho_manager import garantir_desenho_da_matricula
+            desenho_id = garantir_desenho_da_matricula(int(matricula_id))
+
+        # 1. Recupera todos os pontos cadastrados para o desenho da matrícula (ou avulsos)
+        if desenho_id is None:
             query_pontos = """
                 SELECT id, nome_vertice, tipo_ponto, lat, lon, alt, ordem_caminhamento, sigma_lat
                 FROM pontos
-                WHERE levantamento_id = ? AND matricula_id IS NULL AND tipo_ponto != 'B' AND (ignorar_poligono IS NULL OR ignorar_poligono = 0)
+                WHERE levantamento_id = ? AND desenho_id IS NULL AND matricula_id IS NULL AND tipo_ponto != 'B' AND (ignorar_poligono IS NULL OR ignorar_poligono = 0)
                 ORDER BY CASE WHEN ordem_caminhamento IS NULL OR ordem_caminhamento = 0 THEN 999999 ELSE ordem_caminhamento END ASC, id ASC
             """
             params_query = (levantamento_id,)
@@ -124,10 +129,10 @@ def reordenar_perimetro_matricula(levantamento_id: int, matricula_id: int) -> di
             query_pontos = """
                 SELECT id, nome_vertice, tipo_ponto, lat, lon, alt, ordem_caminhamento, sigma_lat
                 FROM pontos
-                WHERE levantamento_id = ? AND matricula_id = ? AND tipo_ponto != 'B' AND (ignorar_poligono IS NULL OR ignorar_poligono = 0)
+                WHERE levantamento_id = ? AND desenho_id = ? AND tipo_ponto != 'B' AND (ignorar_poligono IS NULL OR ignorar_poligono = 0)
                 ORDER BY CASE WHEN ordem_caminhamento IS NULL OR ordem_caminhamento = 0 THEN 999999 ELSE ordem_caminhamento END ASC, id ASC
             """
-            params_query = (levantamento_id, matricula_id)
+            params_query = (levantamento_id, desenho_id)
             msg_erro = "A matrícula precisa de pelo menos 3 pontos com coordenadas para ordenar a poligonal."
 
         rows = execute_query(query_pontos, params=params_query, fetch_all=True)
@@ -145,11 +150,11 @@ def reordenar_perimetro_matricula(levantamento_id: int, matricula_id: int) -> di
         pontos = pontos_filtrados
         n = len(pontos)
         if n < 3:
-            if matricula_id:
+            if desenho_id is not None:
                 try:
                     with DatabaseManager() as conn_clean:
                         cursor_clean = conn_clean.cursor()
-                        cursor_clean.execute("DELETE FROM segmentos WHERE levantamento_id = ? AND matricula_id = ?", (levantamento_id, matricula_id))
+                        cursor_clean.execute("DELETE FROM segmentos WHERE levantamento_id = ? AND desenho_id = ?", (levantamento_id, desenho_id))
                         conn_clean.commit()
                 except Exception as ex_clean:
                     logger.warning(f"Falha ao limpar segmentos para matrícula {matricula_id} com menos de 3 pontos: {ex_clean}")
@@ -235,16 +240,16 @@ def reordenar_perimetro_matricula(levantamento_id: int, matricula_id: int) -> di
                     for nova_ordem, pt in enumerate(pontos_ordenados, start=1):
                         cursor.execute(query_update_pt, (nova_ordem, pt["id"]))
 
-                    if matricula_id is not None and matricula_id != 0:
+                    if desenho_id is not None:
                         # B. Obtém metadados dos segmentos anteriores (confrontante, limite, anuência) para preservá-los
                         cursor.execute(
-                            f"SELECT {COLUNAS_SELECT_SEGMENTOS} FROM segmentos WHERE levantamento_id = ? AND matricula_id = ?",
-                            (levantamento_id, matricula_id)
+                            f"SELECT {COLUNAS_SELECT_SEGMENTOS} FROM segmentos WHERE levantamento_id = ? AND desenho_id = ?",
+                            (levantamento_id, desenho_id)
                         )
                         segmentos_antigos = segmentos_antigos_para_dicts(cursor.fetchall())
 
-                        # C. Remove todos os segmentos anteriores
-                        cursor.execute("DELETE FROM segmentos WHERE levantamento_id = ? AND matricula_id = ?", (levantamento_id, matricula_id))
+                        # C. Remove todos os segmentos anteriores do desenho
+                        cursor.execute("DELETE FROM segmentos WHERE levantamento_id = ? AND desenho_id = ?", (levantamento_id, desenho_id))
                     
                         # D. Reconstroi a cadeia de segmentos herdando os metadados dos antigos
                         primeiro_pt = pontos_ordenados[0]
@@ -252,15 +257,15 @@ def reordenar_perimetro_matricula(levantamento_id: int, matricula_id: int) -> di
 
                         query_insert_seg = f"""
                             INSERT INTO segmentos (
-                                levantamento_id, matricula_id, ponto_inicio_id, ponto_fim_id,
+                                levantamento_id, matricula_id, desenho_id, ponto_inicio_id, ponto_fim_id,
                                 {", ".join(CAMPOS_HERDADOS)}
-                            ) VALUES (?, ?, ?, ?, {", ".join("?" for _ in CAMPOS_HERDADOS)})
+                            ) VALUES (?, ?, ?, ?, ?, {", ".join("?" for _ in CAMPOS_HERDADOS)})
                         """
 
                         segmentos_criados = 0
                         for pt_ini_id, pt_fim_id, info in montar_info_segmentos(segmentos_antigos, [pt["id"] for pt in pontos_ordenados], metodo_padrao):
                             cursor.execute(query_insert_seg, (
-                                levantamento_id, matricula_id, pt_ini_id, pt_fim_id,
+                                levantamento_id, matricula_id, desenho_id, pt_ini_id, pt_fim_id,
                                 *(info[campo] for campo in CAMPOS_HERDADOS)
                             ))
                             segmentos_criados += 1

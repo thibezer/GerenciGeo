@@ -51,7 +51,7 @@ class ShapefileExporter:
 
         # 2. Recupera metadados da Matrícula específica
         query_mat = """
-            SELECT id, numero_matricula, ccir, itr, area_ha, cri_comarca, cri_circunscricao, livro_registro, folha_registro
+            SELECT id, desenho_id, numero_matricula, ccir, itr, area_ha, cri_comarca, cri_circunscricao, livro_registro, folha_registro
             FROM matriculas
             WHERE id = ? AND propriedade_id = ?
         """
@@ -59,6 +59,7 @@ class ShapefileExporter:
         if not row_mat:
             raise ValueError(f"Matrícula com ID {matricula_id} não encontrada para a propriedade vinculada.")
         mat_data = dict(row_mat)
+        desenho_id = mat_data.get("desenho_id")
 
         # 3. Busca os proprietários (clientes vinculados à propriedade) e concatena seus nomes
         query_proprietarios = """
@@ -78,20 +79,22 @@ class ShapefileExporter:
         if len(string_proprietarios) > 250:
             string_proprietarios = string_proprietarios[:247] + "..."
 
-        # 4. Busca os pontos (vértices) que compõem o perímetro
-        query_pontos = """
+        # 4. Busca os pontos (vértices) que compõem o perímetro do desenho
+        filtro_col = "desenho_id = ?" if desenho_id is not None else "matricula_id = ?"
+        filtro_val = desenho_id if desenho_id is not None else matricula_id
+        query_pontos = f"""
             SELECT id, nome_vertice, tipo_ponto, lat, lon, alt, 
                    lat_corrigido, lon_corrigido, alt_corrigido,
                    sigma_lat, sigma_lon, sigma_alt,
                    sigma_n, sigma_e, sigma_z,
                    status_ponto, ordem_caminhamento
             FROM pontos
-            WHERE levantamento_id = ? AND matricula_id = ? AND (ignorar_poligono IS NULL OR ignorar_poligono = 0)
+            WHERE levantamento_id = ? AND {filtro_col} AND (ignorar_poligono IS NULL OR ignorar_poligono = 0)
               AND (ponto_vizinho IS NULL OR ponto_vizinho = 0)
               AND (origem_homologada IS NULL OR origem_homologada = 0)
             ORDER BY CASE WHEN ordem_caminhamento IS NULL OR ordem_caminhamento = 0 THEN 999999 ELSE ordem_caminhamento END ASC, id ASC
         """
-        rows_pontos = execute_query(query_pontos, params=(levantamento_id, matricula_id), fetch_all=True)
+        rows_pontos = execute_query(query_pontos, params=(levantamento_id, filtro_val), fetch_all=True)
         if not rows_pontos or len(rows_pontos) < 3:
             raise ValueError("Não há pontos ou topologia perimetral suficiente para exportação (mínimo 3 vértices ativos).")
         

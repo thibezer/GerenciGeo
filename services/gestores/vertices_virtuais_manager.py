@@ -122,12 +122,27 @@ def validar_escopo_pontos_apoio(levantamento_id: int, matricula_id: int, ponto_i
         )
 
 
+def _resolver_desenho_no_levantamento(levantamento_id: int, matricula_id: Optional[int]) -> Optional[int]:
+    if not matricula_id or matricula_id <= 0:
+        return None
+    from services.gestores.desenho_manager import garantir_desenho_da_matricula
+    return garantir_desenho_da_matricula(int(matricula_id))
+
+
 def _nomes_da_matricula_ou_orfaos(levantamento_id: int, matricula_id: int) -> list:
-    rows = execute_query(
-        "SELECT nome_vertice FROM pontos WHERE levantamento_id = ? AND (matricula_id = ? OR matricula_id IS NULL)",
-        params=(levantamento_id, matricula_id),
-        fetch_all=True,
-    )
+    des_id = _resolver_desenho_no_levantamento(levantamento_id, matricula_id)
+    if des_id is not None:
+        rows = execute_query(
+            "SELECT nome_vertice FROM pontos WHERE levantamento_id = ? AND (desenho_id = ? OR (desenho_id IS NULL AND matricula_id IS NULL))",
+            params=(levantamento_id, des_id),
+            fetch_all=True,
+        )
+    else:
+        rows = execute_query(
+            "SELECT nome_vertice FROM pontos WHERE levantamento_id = ? AND desenho_id IS NULL AND matricula_id IS NULL",
+            params=(levantamento_id,),
+            fetch_all=True,
+        )
     return [r["nome_vertice"] for r in (rows or []) if r["nome_vertice"]]
 
 
@@ -159,10 +174,17 @@ def inserir_vertice_virtual(levantamento_id: int, matricula_id: int, d: dict) ->
     transformer = get_transformer(f"epsg:319{60 + fuso}", "epsg:4674", always_xy=True)
     lon_calc, lat_calc = transformer.transform(d["este"], d["norte"])
 
-    rows_db = execute_query(
-        "SELECT nome_vertice FROM pontos WHERE levantamento_id = ? AND matricula_id = ? AND tipo_ponto = 'V'",
-        params=(levantamento_id, matricula_id),
-    )
+    des_id = _resolver_desenho_no_levantamento(levantamento_id, matricula_id)
+    if des_id is not None:
+        rows_db = execute_query(
+            "SELECT nome_vertice FROM pontos WHERE levantamento_id = ? AND desenho_id = ? AND tipo_ponto = 'V'",
+            params=(levantamento_id, des_id),
+        )
+    else:
+        rows_db = execute_query(
+            "SELECT nome_vertice FROM pontos WHERE levantamento_id = ? AND desenho_id IS NULL AND matricula_id IS NULL AND tipo_ponto = 'V'",
+            params=(levantamento_id,),
+        )
     nomes_ocupados = {r["nome_vertice"].upper() for r in (rows_db or []) if r["nome_vertice"]}
     nome_final = (d.get("nome_vertice") or "V-01").strip()
     if nome_final.upper() in nomes_ocupados:
@@ -175,7 +197,7 @@ def inserir_vertice_virtual(levantamento_id: int, matricula_id: int, d: dict) ->
         cursor.execute(
             """
             INSERT INTO pontos (
-                levantamento_id, matricula_id, nome_vertice, tipo_ponto,
+                levantamento_id, matricula_id, desenho_id, nome_vertice, tipo_ponto,
                 lat, lon, alt, lat_corrigido, lon_corrigido, alt_corrigido,
                 n_corrigido, e_corrigido,
                 sigma_n, sigma_e, sigma_z, sigma_lat, sigma_lon, sigma_alt,
@@ -183,7 +205,7 @@ def inserir_vertice_virtual(levantamento_id: int, matricula_id: int, d: dict) ->
                 status_ponto, status_correcao, camada_ciclo_vida, ignorar_poligono,
                 ordem_caminhamento, confrontante_id
             ) VALUES (
-                ?, ?, ?, 'V',
+                ?, ?, ?, ?, 'V',
                 ?, ?, ?, ?, ?, ?,
                 ?, ?,
                 ?, ?, ?, ?, ?, ?,
@@ -193,7 +215,7 @@ def inserir_vertice_virtual(levantamento_id: int, matricula_id: int, d: dict) ->
             )
             """,
             (
-                levantamento_id, matricula_id, nome_final,
+                levantamento_id, matricula_id, des_id, nome_final,
                 lat_calc, lon_calc, d["altitude"], lat_calc, lon_calc, d["altitude"],
                 d["norte"], d["este"],
                 d["sigma_norte"], d["sigma_este"], d["sigma_altitude"],
@@ -251,6 +273,7 @@ def inserir_lote_vertices_virtuais(
         raise VerticeVirtualErro(400, f"Fuso UTM inválido ({fuso}). Deve situar-se entre {FUSO_UTM_MIN} e {FUSO_UTM_MAX}.")
 
     transformer = get_transformer(f"epsg:319{60 + fuso}", "epsg:4674", always_xy=True)
+    des_id = _resolver_desenho_no_levantamento(levantamento_id, matricula_id)
     nomes_ocupados = {str(n).strip().upper() for n in _nomes_da_matricula_ou_orfaos(levantamento_id, matricula_id)}
 
     inseridos_ids = []
@@ -272,7 +295,7 @@ def inserir_lote_vertices_virtuais(
             cursor.execute(
                 """
                 INSERT INTO pontos (
-                    levantamento_id, matricula_id, nome_vertice, tipo_ponto,
+                    levantamento_id, matricula_id, desenho_id, nome_vertice, tipo_ponto,
                     lat, lon, alt, lat_corrigido, lon_corrigido, alt_corrigido,
                     n_corrigido, e_corrigido, n_original, e_original, alt_original,
                     sigma_n, sigma_e, sigma_z, sigma_lat, sigma_lon, sigma_alt,
@@ -280,7 +303,7 @@ def inserir_lote_vertices_virtuais(
                     status_ponto, status_correcao, camada_ciclo_vida, ignorar_poligono,
                     ordem_caminhamento, confrontante_id
                 ) VALUES (
-                    ?, ?, ?, 'V',
+                    ?, ?, ?, ?, 'V',
                     ?, ?, ?, ?, ?, ?,
                     ?, ?, ?, ?, ?,
                     ?, ?, ?, ?, ?, ?,
@@ -290,7 +313,7 @@ def inserir_lote_vertices_virtuais(
                 )
                 """,
                 (
-                    levantamento_id, matricula_id, nome_final,
+                    levantamento_id, matricula_id, des_id, nome_final,
                     lat_calc, lon_calc, v["altitude"], lat_calc, lon_calc, v["altitude"],
                     v["norte"], v["este"], v["norte"], v["este"], v["altitude"],
                     v["sigma_norte"], v["sigma_este"], v["sigma_altitude"],
@@ -324,15 +347,16 @@ def promover_vertices_virtuais(
     ids_promover = list(dict.fromkeys(ponto_ids))
 
     _exigir_matricula_no_levantamento(levantamento_id, matricula_id)
+    des_id = _resolver_desenho_no_levantamento(levantamento_id, matricula_id)
 
     rows = execute_query(
         """
-        SELECT id, nome_vertice, tipo_ponto, matricula_id, ignorar_poligono
+        SELECT id, nome_vertice, tipo_ponto, matricula_id, desenho_id, ignorar_poligono
         FROM pontos
-        WHERE levantamento_id = ? AND matricula_id = ? AND tipo_ponto != 'B'
+        WHERE levantamento_id = ? AND desenho_id = ? AND tipo_ponto != 'B'
         ORDER BY CASE WHEN ordem_caminhamento IS NULL OR ordem_caminhamento = 0 THEN 999999 ELSE ordem_caminhamento END ASC, id ASC
         """,
-        params=(levantamento_id, matricula_id),
+        params=(levantamento_id, des_id),
         fetch_all=True,
     )
     todos = [dict(r) for r in (rows or [])]

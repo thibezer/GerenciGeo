@@ -1,5 +1,5 @@
 import type { MesaTrabalhoContext } from './mesa_trabalho_context';
-import { bancoPontosDaMatricula } from './pontos_visiveis';
+import { bancoPontosDaMatricula, filtrarPorDesenhoAtivo, pertenceAoDesenhoAtivo } from './pontos_visiveis';
 
 export const renderTabelaOrganizadorPerimetro = (ctx: MesaTrabalhoContext) => {
   // Removido o early return para permitir que pontos avulsos ([Sem Matrícula]) sejam carregados
@@ -7,7 +7,7 @@ export const renderTabelaOrganizadorPerimetro = (ctx: MesaTrabalhoContext) => {
 
   let pontosMat = ctx.obterPontosParaOrdenacao();
   if (ctx.currentMatriculaId) {
-    pontosMat = pontosMat.filter((p: any) => p && String(p.matricula_id) === String(ctx.currentMatriculaId));
+    pontosMat = pontosMat.filter((p: any) => p && pertenceAoDesenhoAtivo(ctx, p));
   }
 
   const bancoMat = bancoPontosDaMatricula(ctx);
@@ -101,10 +101,8 @@ export const renderTabelaOrganizadorPerimetro = (ctx: MesaTrabalhoContext) => {
     );
   }
 
-  const matAtiva = ctx.matriculasList.find((m: any) => String(m.id) === String(ctx.currentMatriculaId));
-  const effectiveMatId = (matAtiva && matAtiva.matricula_origem_desenho_id) ? matAtiva.matricula_origem_desenho_id : ctx.currentMatriculaId;
-  let segmentosMat = effectiveMatId
-    ? ctx.segmentosList.filter((s: any) => String(s.matricula_id) === String(effectiveMatId))
+  let segmentosMat = ctx.currentMatriculaId
+    ? filtrarPorDesenhoAtivo(ctx, ctx.segmentosList || [])
     : ctx.segmentosList;
 
   if (ctx.triagemMap) {

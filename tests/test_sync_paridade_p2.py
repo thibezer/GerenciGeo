@@ -112,8 +112,8 @@ class TestSyncParidadeP2(unittest.TestCase):
             )
 
     def test_api_php_regras_paridade_p2(self):
-        # 1. Flag atualizada para schema_sync_v6
-        self.assertIn("schema_sync_v6", self.api_php)
+        # 1. Flag atualizada para schema_sync_v7
+        self.assertIn("schema_sync_v7", self.api_php)
         # 2. /sync/pull usa SYNC_TABELAS_MYSQL
         self.assertIn("$tables = SYNC_TABELAS_MYSQL;", self.api_php)
         # 3. /sync/batch não sobrescreve lat/lon brutos

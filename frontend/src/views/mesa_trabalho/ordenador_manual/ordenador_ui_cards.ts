@@ -1,4 +1,5 @@
 import { initIcons, escapeHtml } from '../../../utils';
+import { pertenceAoDesenhoAtivo } from '../pontos_visiveis';
 import type { MesaTrabalhoContext } from '../mesa_trabalho_context';
 
 export function renderizarCardsOrdenador(ctx: MesaTrabalhoContext): void {
@@ -12,7 +13,7 @@ export function renderizarCardsOrdenador(ctx: MesaTrabalhoContext): void {
       p.ignorar_poligono !== 1 &&
       p.tipo_ponto !== 'B' &&
       p.tipo !== 'B' &&
-      (!ctx.currentMatriculaId || String(p.matricula_id) === String(ctx.currentMatriculaId))
+      pertenceAoDesenhoAtivo(ctx, p)
     );
 
     pontosMatCompleto.sort((a, b) => {

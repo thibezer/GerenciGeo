@@ -93,6 +93,7 @@ class MatriculaCreate(BaseModel):
     denominacao: Optional[str] = None
     denominacao_gleba: Optional[str] = None
     georreferenciamento: Optional[str] = None
+    desenho_id: Optional[int] = None
     matricula_origem_desenho_id: Optional[int] = None
 
 class ItemOrdemPonto(BaseModel):
@@ -147,8 +148,29 @@ def update_matricula(mid: int, m: MatriculaCreate):
 @router.post("/matriculas/{mid}/vincular-desenho")
 def vincular_desenho_matricula(mid: int, payload: dict):
     try:
-        _, origem_id = vincular_desenho(mid, payload.get("matricula_origem_desenho_id"))
-        return {"message": "Vínculo de desenho territorial atualizado com sucesso", "matricula_id": mid, "matricula_origem_desenho_id": origem_id}
+        origem_ou_desenho = payload.get("desenho_id") if "desenho_id" in payload else payload.get("matricula_origem_desenho_id")
+        if "desenho_id" in payload and payload.get("desenho_id") is not None:
+            from services.gestores.desenho_manager import DesenhoErro, vincular_matriculas_ao_desenho
+            try:
+                res = vincular_matriculas_ao_desenho([mid], desenho_id=int(payload["desenho_id"]))
+                _regerar_documentos_ativos(res["propriedade_id"])
+                return {
+                    "message": "Vínculo de desenho territorial atualizado com sucesso",
+                    "matricula_id": mid,
+                    "desenho_id": res["desenho_id"],
+                }
+            except DesenhoErro as e_d:
+                raise HTTPException(status_code=e_d.status, detail=e_d.mensagem)
+        prop_id, desenho_id = vincular_desenho(mid, origem_ou_desenho)
+        _regerar_documentos_ativos(prop_id)
+        return {
+            "message": "Vínculo de desenho territorial atualizado com sucesso",
+            "matricula_id": mid,
+            "desenho_id": desenho_id,
+            "matricula_origem_desenho_id": None,
+        }
+    except HTTPException:
+        raise
     except Exception as e:
         raise _http_erro(e)
 
@@ -856,20 +878,24 @@ def integrar_ponto_vizinho(id: int, pid: int, matricula_id: Optional[int] = None
             )
         max_ord = row_max["max_ord"] if row_max and row_max["max_ord"] is not None else 0
         nova_ordem = max_ord + 1
-        
+        desenho_id_alvo = None
+        if matricula_id:
+            from services.gestores.desenho_manager import garantir_desenho_da_matricula
+            desenho_id_alvo = garantir_desenho_da_matricula(int(matricula_id))
+
         with DatabaseManager() as conn:
             cursor = conn.cursor()
             cursor.execute(
                 """
                 INSERT INTO pontos (
-                    levantamento_id, matricula_id, nome_vertice, tipo_ponto, lat, lon, alt,
+                    levantamento_id, matricula_id, desenho_id, nome_vertice, tipo_ponto, lat, lon, alt,
                     n_original, e_original, alt_original, sigma_n, sigma_e, sigma_z,
                     sigma_lat, sigma_lon, sigma_alt, status_ponto, status_correcao, metodo_posicionamento,
                     arquivo_origem, origem_homologada, confrontante_id, ponto_vizinho, ordem_caminhamento
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    id, matricula_id, p_viz["nome_vertice"], p_viz["tipo_ponto"], p_viz["lat"], p_viz["lon"], p_viz["alt"],
+                    id, matricula_id, desenho_id_alvo, p_viz["nome_vertice"], p_viz["tipo_ponto"], p_viz["lat"], p_viz["lon"], p_viz["alt"],
                     p_viz["n_original"], p_viz["e_original"], p_viz["alt_original"], p_viz["sigma_n"], p_viz["sigma_e"], p_viz["sigma_z"],
                     p_viz["sigma_lat"], p_viz["sigma_lon"], p_viz["sigma_alt"], "CORRIGIDO", "CORRIGIDO", p_viz["metodo_posicionamento"],
                     p_viz["arquivo_origem"], 0, p_viz["confrontante_id"], 0, nova_ordem
@@ -917,6 +943,7 @@ def sincronizar_cad_clipboard(id: int, payload: PayloadSincronizarCAD):
         confrontantes_criados = 0
         pontos_processados = []
         target_mat_id = payload.matricula_id
+        target_des_id = None
 
         with DatabaseManager() as conn:
             cursor = conn.cursor()
@@ -927,6 +954,10 @@ def sincronizar_cad_clipboard(id: int, payload: PayloadSincronizarCAD):
                 mat_row = cursor.fetchone()
                 if mat_row:
                     target_mat_id = mat_row["id"]
+
+            if target_mat_id:
+                from services.gestores.desenho_manager import garantir_desenho_da_matricula
+                target_des_id = garantir_desenho_da_matricula(int(target_mat_id), conn=conn)
 
             for line in lines:
                 parts = line.split(";")
@@ -1062,12 +1093,13 @@ def sincronizar_cad_clipboard(id: int, payload: PayloadSincronizarCAD):
                             confrontante_id = CASE WHEN ? IS NOT NULL THEN ? ELSE confrontante_id END,
                             ignorar_poligono = ?,
                             ordem_caminhamento = CASE WHEN ? > 0 THEN ? ELSE ordem_caminhamento END,
-                            matricula_id = CASE WHEN ? IS NOT NULL THEN ? ELSE matricula_id END
+                            matricula_id = CASE WHEN ? IS NOT NULL THEN ? ELSE matricula_id END,
+                            desenho_id = CASE WHEN ? IS NOT NULL THEN ? ELSE desenho_id END
                         WHERE id = ?
                         """,
                         (lat, lon, z, lat, lon, z, tipo_final, sig_val, sig_val, sig_val, sig_val, sig_val, sig_val,
                          metpos, metpos, confrontante_id, confrontante_id, ignorar_poligono_val,
-                         ord_num, ord_num, target_mat_id, target_mat_id, pid)
+                         ord_num, ord_num, target_mat_id, target_mat_id, target_des_id, target_des_id, pid)
                     )
                     count_atualizados += 1
                     pontos_processados.append({
@@ -1076,14 +1108,15 @@ def sincronizar_cad_clipboard(id: int, payload: PayloadSincronizarCAD):
                         "ordem": ord_num,
                         "ignorar_poligono": ignorar_poligono_val,
                         "matricula_id": target_mat_id or existente["matricula_id"],
+                        "desenho_id": target_des_id,
                         "confrontante_id": confrontante_id,
                         "tipo_limite": tiplim,
                         "metodo": metpos
                     })
                 else:
                     cursor.execute(
-                        "SELECT MAX(ordem_caminhamento) as max_ord FROM pontos WHERE levantamento_id = ? AND (matricula_id = ? OR (? IS NULL AND matricula_id IS NULL)) AND tipo_ponto != 'B'",
-                        (id, target_mat_id, target_mat_id)
+                        "SELECT MAX(ordem_caminhamento) as max_ord FROM pontos WHERE levantamento_id = ? AND (desenho_id = ? OR (? IS NULL AND desenho_id IS NULL AND matricula_id IS NULL)) AND tipo_ponto != 'B'",
+                        (id, target_des_id, target_des_id)
                     )
                     max_row = cursor.fetchone()
                     nova_ordem = ord_num if ord_num > 0 else ((max_row["max_ord"] + 1) if max_row and max_row["max_ord"] is not None else 1)
@@ -1091,13 +1124,13 @@ def sincronizar_cad_clipboard(id: int, payload: PayloadSincronizarCAD):
                     cursor.execute(
                         """
                         INSERT INTO pontos (
-                            levantamento_id, matricula_id, nome_vertice, tipo_ponto, lat, lon, alt,
+                            levantamento_id, matricula_id, desenho_id, nome_vertice, tipo_ponto, lat, lon, alt,
                             lat_corrigido, lon_corrigido, alt_corrigido,
                             sigma_lat, sigma_lon, sigma_alt, ordem_caminhamento, status_ponto, status_correcao,
                             metodo_posicionamento, confrontante_id, ignorar_poligono
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CORRIGIDO', 'CORRIGIDO', ?, ?, ?)
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CORRIGIDO', 'CORRIGIDO', ?, ?, ?)
                         """,
-                        (id, target_mat_id, id_vertice, tipo_final, lat, lon, z, lat, lon, z,
+                        (id, target_mat_id, target_des_id, id_vertice, tipo_final, lat, lon, z, lat, lon, z,
                          sig_val, sig_val, sig_val, nova_ordem, metpos, confrontante_id, ignorar_poligono_val)
                     )
                     pid = cursor.lastrowid
@@ -1108,6 +1141,7 @@ def sincronizar_cad_clipboard(id: int, payload: PayloadSincronizarCAD):
                         "ordem": nova_ordem,
                         "ignorar_poligono": ignorar_poligono_val,
                         "matricula_id": target_mat_id,
+                        "desenho_id": target_des_id,
                         "confrontante_id": confrontante_id,
                         "tipo_limite": tiplim,
                         "metodo": metpos
@@ -1118,7 +1152,7 @@ def sincronizar_cad_clipboard(id: int, payload: PayloadSincronizarCAD):
         # Reconstrução da poligonal perimetral caso solicitado
         segmentos_gerados = 0
         if payload.reconstruir_poligonal and target_mat_id:
-            pontos_na_poligonal = [p for p in pontos_processados if p["ignorar_poligono"] == 0 and p.get("ordem", 0) > 0 and p.get("matricula_id") == target_mat_id]
+            pontos_na_poligonal = [p for p in pontos_processados if p["ignorar_poligono"] == 0 and p.get("ordem", 0) > 0 and p.get("desenho_id") == target_des_id]
             if len(pontos_na_poligonal) >= 3:
                 pontos_na_poligonal.sort(key=lambda x: x["ordem"])
                 pontos_ordem_payload = [{"id": p["id"], "ordem": idx + 1} for idx, p in enumerate(pontos_na_poligonal)]
@@ -1136,12 +1170,12 @@ def sincronizar_cad_clipboard(id: int, payload: PayloadSincronizarCAD):
                                 SET tipo_limite_sigef = CASE WHEN ? != '' THEN ? ELSE tipo_limite_sigef END,
                                     confrontante_id = CASE WHEN ? IS NOT NULL THEN ? ELSE confrontante_id END,
                                     metodo_posicionamento_sigef = CASE WHEN ? != '' THEN ? ELSE metodo_posicionamento_sigef END
-                                WHERE levantamento_id = ? AND matricula_id = ? AND ponto_inicio_id = ?
+                                WHERE levantamento_id = ? AND desenho_id = ? AND ponto_inicio_id = ?
                                 """,
                                 (p_info.get("tipo_limite", ""), p_info.get("tipo_limite", ""),
                                  p_info.get("confrontante_id"), p_info.get("confrontante_id"),
                                  p_info.get("metodo", ""), p_info.get("metodo", ""),
-                                 id, target_mat_id, p_info["id"])
+                                 id, target_des_id, p_info["id"])
                             )
                     conn_seg.commit()
 

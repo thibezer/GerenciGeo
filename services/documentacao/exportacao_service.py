@@ -194,7 +194,7 @@ class ExportacaoService:
                    COALESCE(p.lon_corrigido, p.lon) AS lon,
                    COALESCE(p.alt_corrigido, p.alt) AS alt,
                    p.sigma_lat, p.sigma_lon, p.sigma_alt, p.sigma_e, p.sigma_n, p.sigma_z,
-                   p.ordem_caminhamento, p.matricula_id, p.confrontante_id,
+                   p.ordem_caminhamento, p.matricula_id, p.desenho_id, p.confrontante_id,
                    p.metodo_posicionamento,
                    COALESCE(c.nome, pe.nome, '') as pt_nome_confrontante,
                    COALESCE(c.matricula_imovel, '') as pt_matricula_imovel,
@@ -206,7 +206,7 @@ class ExportacaoService:
               AND (p.ponto_vizinho IS NULL OR p.ponto_vizinho = 0)
               AND (p.origem_homologada IS NULL OR p.origem_homologada = 0)
               AND (p.ignorar_poligono IS NULL OR p.ignorar_poligono = 0)
-            ORDER BY CASE WHEN p.matricula_id IS NULL THEN 1 ELSE 0 END ASC, p.matricula_id ASC, CASE WHEN p.ordem_caminhamento IS NULL OR p.ordem_caminhamento = 0 THEN 999999 ELSE p.ordem_caminhamento END ASC, p.id ASC
+            ORDER BY CASE WHEN p.desenho_id IS NULL THEN 1 ELSE 0 END ASC, p.desenho_id ASC, CASE WHEN p.matricula_id IS NULL THEN 1 ELSE 0 END ASC, p.matricula_id ASC, CASE WHEN p.ordem_caminhamento IS NULL OR p.ordem_caminhamento = 0 THEN 999999 ELSE p.ordem_caminhamento END ASC, p.id ASC
         """
         pontos = [dict(r) for r in execute_query(query_pontos, params=(levantamento_id,), fetch_all=True)]
         if not incluir_apoio:
@@ -259,7 +259,7 @@ class ExportacaoService:
                 return v or 0.0
 
             linhas.append({
-                "vertice": (p.get("codigo_sigef") or "").strip() or p["nome_vertice"], "matricula_id": p["matricula_id"], "tipo_ponto": p["tipo_ponto"],
+                "vertice": (p.get("codigo_sigef") or "").strip() or p["nome_vertice"], "matricula_id": p["matricula_id"], "desenho_id": p.get("desenho_id"), "tipo_ponto": p["tipo_ponto"],
                 "e": e_utm, "n": n_utm, "z": p["alt"] or 0.0, "norte": hemisferio_norte,
                 "zona": int((p["lon"] + 180) / 6) + 1,
                 "sigma_e": _sig("sigma_e", "sigma_lon"), "sigma_n": _sig("sigma_n", "sigma_lat"),
@@ -325,10 +325,11 @@ class ExportacaoService:
             params=(lev["propriedade_id"],), fetch_one=True)
         detentor = dict(detentor) if detentor else {}
 
-        # Agrupa por matrícula preservando a ordem (sem matrícula -> grupo único)
+        # Agrupa por desenho preservando a ordem (sem desenho -> grupo por matrícula ou único)
         grupos: dict = {}
         for l in linhas:
-            grupos.setdefault(l["matricula_id"], []).append(l)
+            chave_g = l.get("desenho_id") if l.get("desenho_id") is not None else l.get("matricula_id")
+            grupos.setdefault(chave_g, []).append(l)
 
         def dec(v, casas=2) -> str:
             return f"{v:.{casas}f}".replace(".", ",")
@@ -337,7 +338,7 @@ class ExportacaoService:
         juridica = (detentor.get("tipo_pessoa") or "").upper() in ("PJ", "JURIDICA", "JURÍDICA")
         if not detentor:
             avisos.append("Nenhum cliente vinculado à propriedade: preencha o detentor na planilha.")
-        mat_ref = next((mats[k] for k in grupos if k in mats), next(iter(mats.values()), {}))
+        mat_ref = next((mats[l["matricula_id"]] for grp in grupos.values() for l in grp if l.get("matricula_id") in mats), next(iter(mats.values()), {}))
         cns_imovel = (mat_ref.get("cri_circunscricao") or "").strip() or (lev.get("cns_ri") or "").strip()
         if not lev.get("codigo_ccir"):
             avisos.append("Propriedade sem código do imóvel (SNCR/CCIR).")

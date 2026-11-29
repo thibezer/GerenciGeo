@@ -162,9 +162,19 @@ def create_tables(conn):
         );
         """,
         """
+        CREATE TABLE IF NOT EXISTS desenhos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            propriedade_id INTEGER NOT NULL,
+            nome TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (propriedade_id) REFERENCES propriedades(id) ON DELETE CASCADE
+        );
+        """,
+        """
         CREATE TABLE IF NOT EXISTS matriculas (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             propriedade_id INTEGER NOT NULL,
+            desenho_id INTEGER,
             numero_matricula TEXT NOT NULL,
             ccir TEXT,
             itr TEXT,
@@ -190,7 +200,8 @@ def create_tables(conn):
             reserva_legal_ha REAL,
             confrontantes_estruturados TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY (propriedade_id) REFERENCES propriedades(id) ON DELETE CASCADE
+            FOREIGN KEY (propriedade_id) REFERENCES propriedades(id) ON DELETE CASCADE,
+            FOREIGN KEY (desenho_id) REFERENCES desenhos(id) ON DELETE SET NULL
         );
         """,
         """
@@ -225,6 +236,7 @@ def create_tables(conn):
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             levantamento_id INTEGER NOT NULL,
             matricula_id INTEGER,
+            desenho_id INTEGER,
             nome_vertice TEXT NOT NULL,       
             nome_original TEXT,
             tipo_ponto TEXT NOT NULL CHECK(tipo_ponto IN ('M','P','V','B')),
@@ -278,6 +290,7 @@ def create_tables(conn):
             
             FOREIGN KEY (levantamento_id) REFERENCES levantamentos(id) ON DELETE CASCADE,
             FOREIGN KEY (matricula_id) REFERENCES matriculas(id) ON DELETE SET NULL,
+            FOREIGN KEY (desenho_id) REFERENCES desenhos(id) ON DELETE SET NULL,
             FOREIGN KEY (ponto_base_id) REFERENCES pontos(id) ON DELETE SET NULL,
             FOREIGN KEY (confrontante_id) REFERENCES confrontantes(id) ON DELETE SET NULL,
             FOREIGN KEY (ponto_origem_id) REFERENCES pontos(id) ON DELETE SET NULL,
@@ -377,7 +390,8 @@ def create_tables(conn):
         CREATE TABLE IF NOT EXISTS segmentos (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             levantamento_id INTEGER NOT NULL,
-            matricula_id INTEGER NOT NULL,
+            matricula_id INTEGER,
+            desenho_id INTEGER,
             ponto_inicio_id INTEGER NOT NULL,
             ponto_fim_id INTEGER NOT NULL,
             confrontante_id INTEGER,
@@ -387,7 +401,8 @@ def create_tables(conn):
             anuencia_assinada INTEGER DEFAULT 0,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (levantamento_id) REFERENCES levantamentos(id) ON DELETE CASCADE,
-            FOREIGN KEY (matricula_id) REFERENCES matriculas(id) ON DELETE CASCADE,
+            FOREIGN KEY (matricula_id) REFERENCES matriculas(id) ON DELETE SET NULL,
+            FOREIGN KEY (desenho_id) REFERENCES desenhos(id) ON DELETE SET NULL,
             FOREIGN KEY (ponto_inicio_id) REFERENCES pontos(id) ON DELETE CASCADE,
             FOREIGN KEY (ponto_fim_id) REFERENCES pontos(id) ON DELETE CASCADE,
             FOREIGN KEY (confrontante_id) REFERENCES confrontantes(id) ON DELETE SET NULL
@@ -467,6 +482,7 @@ def create_tables(conn):
             profissional_id INTEGER NOT NULL,
             levantamento_id INTEGER,
             matricula_id INTEGER,
+            desenho_id INTEGER,
             tipo_ponto TEXT NOT NULL CHECK(tipo_ponto IN ('M', 'P', 'V', 'B')),
             numero INTEGER NOT NULL,
             codigo_completo TEXT NOT NULL,
@@ -488,6 +504,7 @@ def create_tables(conn):
             FOREIGN KEY (profissional_id) REFERENCES profissionais(id) ON DELETE CASCADE,
             FOREIGN KEY (levantamento_id) REFERENCES levantamentos(id) ON DELETE SET NULL,
             FOREIGN KEY (matricula_id) REFERENCES matriculas(id) ON DELETE CASCADE,
+            FOREIGN KEY (desenho_id) REFERENCES desenhos(id) ON DELETE SET NULL,
             UNIQUE(levantamento_id, planilha_origem, codigo_completo)
         );
         """,
@@ -926,6 +943,7 @@ def create_tables(conn):
 
         # Migração dinâmica para a tabela matriculas
         colunas_matriculas = [
+            ("desenho_id", "INTEGER"),
             ("ccir", "TEXT"),
             ("cri_comarca", "TEXT"),
             ("cri_circunscricao", "TEXT"),
@@ -1167,6 +1185,8 @@ def create_tables(conn):
         # Índices de integridade/performance, origem dos confrontantes e backfill de nome (idempotente).
         # Depois das reconstruções de tabela (que apagam índices) e antes dos triggers de sincronização.
         migrar_integridade_confrontantes_e_indices(conn)
+        # Migração da entidade de primeira classe `desenhos` e `desenho_id` (simétrica, substituindo matricula_origem_desenho_id)
+        migrar_entidade_desenhos(conn)
         # Deve ser a última: recria colunas/triggers de sincronização que as reconstruções de tabela acima possam ter removido
         migrar_sincronizacao_updated_at_e_lapides(conn)
     except Exception as e:
@@ -1723,6 +1743,7 @@ _COLUNAS_SEGMENTOS = [
     ("id", "INTEGER PRIMARY KEY AUTOINCREMENT"),
     ("levantamento_id", "INTEGER NOT NULL"),
     ("matricula_id", "INTEGER"),
+    ("desenho_id", "INTEGER"),
     ("ponto_inicio_id", "INTEGER NOT NULL"),
     ("ponto_fim_id", "INTEGER NOT NULL"),
     ("confrontante_id", "INTEGER"),
@@ -1884,10 +1905,180 @@ def migrar_integridade_confrontantes_e_indices(conn):
         logger.warning(f"Aviso na migração de origem/nome dos confrontantes: {e_orig}")
 
 
+def migrar_entidade_desenhos(conn):
+    """
+    Migra o modelo legado (matricula_origem_desenho_id em `matriculas`) para a entidade simétrica
+    de primeira classe `desenhos` + coluna `desenho_id` em `matriculas`, `pontos`, `segmentos` e `banco_pontos`.
+    Idempotente e segura contra mistura de resíduos ocultos em matrículas que já apontavam para outra.
+    """
+    cursor = conn.cursor()
+    try:
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS desenhos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                propriedade_id INTEGER NOT NULL,
+                nome TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (propriedade_id) REFERENCES propriedades(id) ON DELETE CASCADE
+            );
+        """)
+
+        for tabela in ("matriculas", "pontos", "segmentos", "banco_pontos"):
+            cursor.execute(f"PRAGMA table_info({tabela})")
+            cols = {r[1] for r in cursor.fetchall()}
+            if cols and "desenho_id" not in cols:
+                cursor.execute(f"ALTER TABLE {tabela} ADD COLUMN desenho_id INTEGER")
+
+        # Índices para performance em consultas por desenho_id
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_desenhos_propriedade ON desenhos (propriedade_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_matriculas_desenho ON matriculas (desenho_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_pontos_desenho_ordem ON pontos (desenho_id, ordem_caminhamento) WHERE desenho_id IS NOT NULL")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_segmentos_desenho ON segmentos (desenho_id) WHERE desenho_id IS NOT NULL")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_banco_pontos_desenho ON banco_pontos (desenho_id) WHERE desenho_id IS NOT NULL")
+
+        # Carrega todas as matrículas para resolver grupos legados e garantir desenho_id
+        cursor.execute("PRAGMA table_info(matriculas)")
+        cols_mat = {r[1] for r in cursor.fetchall()}
+        tem_col_origem = "matricula_origem_desenho_id" in cols_mat
+        if tem_col_origem:
+            cursor.execute("SELECT id, propriedade_id, desenho_id, matricula_origem_desenho_id FROM matriculas ORDER BY id")
+        else:
+            cursor.execute("SELECT id, propriedade_id, desenho_id, NULL AS matricula_origem_desenho_id FROM matriculas ORDER BY id")
+        mats_rows = cursor.fetchall()
+
+        mats_info = {
+            r[0]: {
+                "id": r[0],
+                "propriedade_id": r[1],
+                "desenho_id": r[2],
+                "origem_legada": r[3],
+            }
+            for r in mats_rows
+        }
+
+        # Union-Find por propriedade para unir grupos definidos por matricula_origem_desenho_id
+        parent = {mid: mid for mid in mats_info}
+
+        def find(x):
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+
+        def union(a, b):
+            ra, rb = find(a), find(b)
+            if ra != rb:
+                parent[rb] = ra
+
+        derivadas_legadas = {}  # mid -> raiz_grupo
+        for mid, info in mats_info.items():
+            orig = info["origem_legada"]
+            if orig and orig != mid and orig in mats_info and mats_info[orig]["propriedade_id"] == info["propriedade_id"]:
+                union(orig, mid)
+                derivadas_legadas[mid] = orig
+
+        grupos = {}  # root -> list[mid]
+        for mid in mats_info:
+            grupos.setdefault(find(mid), []).append(mid)
+
+        # Atribui/cria desenho_id para grupos onde alguma matrícula ainda está sem desenho_id
+        for root, mids in grupos.items():
+            if not any(mats_info[m]["desenho_id"] is None for m in mids):
+                continue
+            desenho_existente = next((mats_info[m]["desenho_id"] for m in mids if mats_info[m]["desenho_id"] is not None), None)
+            if desenho_existente is None:
+                prop_id = mats_info[mids[0]]["propriedade_id"]
+                cursor.execute("INSERT INTO desenhos (propriedade_id, nome) VALUES (?, NULL)", (prop_id,))
+                desenho_existente = cursor.lastrowid
+            ph = ",".join("?" * len(mids))
+            cursor.execute(f"UPDATE matriculas SET desenho_id = ? WHERE id IN ({ph}) AND desenho_id IS NULL", (desenho_existente, *mids))
+            for m in mids:
+                if mats_info[m]["desenho_id"] is None:
+                    mats_info[m]["desenho_id"] = desenho_existente
+
+        # Migra pontos, segmentos e banco_pontos que têm matricula_id e desenho_id IS NULL
+        # Evita misturar resíduos ocultos de matrículas que já apontavam para outra (ex: Mat. 17 -> Mat. 16)
+        # quando a matrícula de origem (ou membros principais do desenho) já tem dados naquela tabela.
+        for tabela in ("segmentos", "banco_pontos", "pontos"):
+            cursor.execute(f"SELECT COUNT(*) FROM {tabela} WHERE desenho_id IS NULL AND matricula_id IS NOT NULL")
+            if cursor.fetchone()[0] == 0:
+                continue
+
+            # Descobre quais desenhos já têm dados vindos de matrículas não-derivadas
+            desenhos_com_principal = set()
+            if derivadas_legadas:
+                cursor.execute(f"SELECT DISTINCT matricula_id FROM {tabela} WHERE matricula_id IS NOT NULL")
+                mats_com_dados = {r[0] for r in cursor.fetchall()}
+                for mid_d in mats_com_dados:
+                    if mid_d not in derivadas_legadas and mid_d in mats_info and mats_info[mid_d]["desenho_id"]:
+                        desenhos_com_principal.add(mats_info[mid_d]["desenho_id"])
+
+            ids_residuos = [
+                mid_der
+                for mid_der in derivadas_legadas
+                if mats_info[mid_der]["desenho_id"] in desenhos_com_principal
+            ]
+            if ids_residuos:
+                ph_res = ",".join("?" * len(ids_residuos))
+                cursor.execute(f"""
+                    UPDATE {tabela}
+                    SET desenho_id = (SELECT m.desenho_id FROM matriculas m WHERE m.id = {tabela}.matricula_id)
+                    WHERE desenho_id IS NULL
+                      AND matricula_id IS NOT NULL
+                      AND matricula_id NOT IN ({ph_res})
+                """, tuple(ids_residuos))
+            else:
+                cursor.execute(f"""
+                    UPDATE {tabela}
+                    SET desenho_id = (SELECT m.desenho_id FROM matriculas m WHERE m.id = {tabela}.matricula_id)
+                    WHERE desenho_id IS NULL AND matricula_id IS NOT NULL
+                """)
+
+        # Pontos legados com matricula_id IS NULL mas referenciados por segmentos de um único desenho
+        cursor.execute("""
+            UPDATE pontos
+            SET desenho_id = (
+                SELECT MIN(s.desenho_id)
+                FROM segmentos s
+                WHERE s.desenho_id IS NOT NULL
+                  AND (s.ponto_inicio_id = pontos.id OR s.ponto_fim_id = pontos.id)
+                HAVING COUNT(DISTINCT s.desenho_id) = 1
+            )
+            WHERE desenho_id IS NULL
+              AND matricula_id IS NULL
+              AND EXISTS (
+                  SELECT 1 FROM segmentos s
+                  WHERE s.desenho_id IS NOT NULL
+                    AND (s.ponto_inicio_id = pontos.id OR s.ponto_fim_id = pontos.id)
+              )
+        """)
+
+        # Zera a coluna legada para não manter fonte divergente após migração
+        if tem_col_origem and derivadas_legadas:
+            cursor.execute("UPDATE matriculas SET matricula_origem_desenho_id = NULL WHERE matricula_origem_desenho_id IS NOT NULL AND desenho_id IS NOT NULL")
+
+        # Triggers de retrocompatibilidade para inserts legados que informam apenas matricula_id
+        for tbl in ("pontos", "segmentos", "banco_pontos"):
+            cursor.execute(f"""
+                CREATE TRIGGER IF NOT EXISTS trg_{tbl}_auto_desenho
+                AFTER INSERT ON {tbl}
+                WHEN NEW.desenho_id IS NULL AND NEW.matricula_id IS NOT NULL
+                BEGIN
+                    UPDATE {tbl}
+                    SET desenho_id = (SELECT desenho_id FROM matriculas WHERE id = NEW.matricula_id)
+                    WHERE id = NEW.id;
+                END;
+            """)
+
+        conn.commit()
+    except Exception as e_des:
+        logger.warning(f"Aviso na migração da entidade desenhos: {e_des}")
+
+
 # Tabelas sincronizadas com a Nuvem (mantida em sincronia com SYNC_TABLES de nuvem_sync.py)
 TABELAS_SINCRONIZAVEIS = [
     "pessoas", "profissionais", "clientes", "cliente_documentos", "propriedades", "propriedade_clientes",
-    "matriculas", "levantamentos", "pontos", "segmentos", "pendencias", "confrontantes",
+    "desenhos", "matriculas", "levantamentos", "pontos", "segmentos", "pendencias", "confrontantes",
     "banco_pontos", "anuencias_confrontantes", "confrontante_coproprietarios", "confrontante_envolvidos_usufruto",
     "alteracoes_sigef", "arquivos_enviados_ia"
 ]

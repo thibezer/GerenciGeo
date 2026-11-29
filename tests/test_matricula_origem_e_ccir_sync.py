@@ -44,20 +44,22 @@ class TestMatriculaOrigemDesenho(unittest.TestCase):
     def _vincular(self, mid, origem_id):
         return self.client.post(f"/matriculas/{mid}/vincular-desenho", json={"matricula_origem_desenho_id": origem_id})
 
-    def test_excluir_matricula_origem_e_bloqueado(self):
+    def test_excluir_qualquer_matricula_do_desenho_compartilhado_e_permitido(self):
         pid = self._prop()
         _, a = self._mat(pid, "A")
         _, b = self._mat(pid, "B")
         self.assertEqual(self._vincular(b["id"], a["id"]).status_code, 200)
+        # Ambas compartilham o mesmo desenho_id simetricamente
+        des_a = _uma("SELECT desenho_id FROM matriculas WHERE id = ?", (a["id"],))["desenho_id"]
+        des_b = _uma("SELECT desenho_id FROM matriculas WHERE id = ?", (b["id"],))["desenho_id"]
+        self.assertIsNotNone(des_a)
+        self.assertEqual(des_a, des_b)
 
+        # Na Alternativa B, excluir a primeira matrícula ('A') é permitido sem bloquear (B continua dona do desenho)
         res = self.client.delete(f"/matriculas/{a['id']}")
-        self.assertEqual(res.status_code, 409)
-        self.assertIn("B", res.json()["detail"])
-        self.assertIsNotNone(_uma("SELECT id FROM matriculas WHERE id = ?", (a["id"],)))
-
-        # Após desvincular, a exclusão é permitida
-        self.assertEqual(self._vincular(b["id"], None).status_code, 200)
-        self.assertEqual(self.client.delete(f"/matriculas/{a['id']}").status_code, 200)
+        self.assertEqual(res.status_code, 200)
+        self.assertIsNone(_uma("SELECT id FROM matriculas WHERE id = ?", (a["id"],)))
+        self.assertEqual(_uma("SELECT desenho_id FROM matriculas WHERE id = ?", (b["id"],))["desenho_id"], des_a)
 
     def test_excluir_matricula_derivada_e_permitido(self):
         pid = self._prop()
@@ -75,20 +77,19 @@ class TestMatriculaOrigemDesenho(unittest.TestCase):
         self.assertEqual(res.status_code, 400)
         self.assertIsNone(_uma("SELECT id FROM matriculas WHERE propriedade_id = ? AND numero_matricula = 'C'", (pid2,)))
 
-    def test_vinculo_encadeado_e_rejeitado(self):
+    def test_vinculo_simetrico_em_grupo_multiplas_matriculas(self):
         pid = self._prop()
         _, a = self._mat(pid, "A")
         _, b = self._mat(pid, "B")
         _, c = self._mat(pid, "C")
-        self._vincular(b["id"], a["id"])
-        # C -> B, sendo B derivada de A
+        self.assertEqual(self._vincular(b["id"], a["id"]).status_code, 200)
+        # Na Alternativa B, vincular C a B (ou A a C) une todas simetricamente no mesmo desenho_id
         res = self._vincular(c["id"], b["id"])
-        self.assertEqual(res.status_code, 400)
-        self.assertIn("principal", res.json()["detail"])
-        # A (origem de B) não pode passar a derivar de C; o mesmo vale pelo PUT
-        self.assertEqual(self._vincular(a["id"], c["id"]).status_code, 400)
-        self.assertEqual(self.client.put(f"/matriculas/{a['id']}", json={"numero_matricula": "A", "matricula_origem_desenho_id": c["id"]}).status_code, 400)
-        self.assertIsNone(_uma("SELECT matricula_origem_desenho_id FROM matriculas WHERE id = ?", (a["id"],))["matricula_origem_desenho_id"])
+        self.assertEqual(res.status_code, 200)
+        des_a = _uma("SELECT desenho_id FROM matriculas WHERE id = ?", (a["id"],))["desenho_id"]
+        des_b = _uma("SELECT desenho_id FROM matriculas WHERE id = ?", (b["id"],))["desenho_id"]
+        des_c = _uma("SELECT desenho_id FROM matriculas WHERE id = ?", (c["id"],))["desenho_id"]
+        self.assertEqual({des_a, des_b, des_c}, {des_a})
 
     def test_vinculo_com_matricula_inexistente(self):
         pid = self._prop()
@@ -107,6 +108,8 @@ class TestMatriculaOrigemDesenho(unittest.TestCase):
             create_tables(conn)
         self.assertIsNone(_uma("SELECT matricula_origem_desenho_id FROM matriculas WHERE id = ?", (a["id"],))["matricula_origem_desenho_id"])
         self.assertIsNone(_uma("SELECT matricula_origem_desenho_id FROM matriculas WHERE id = ?", (b["id"],))["matricula_origem_desenho_id"])
+        self.assertIsNotNone(_uma("SELECT desenho_id FROM matriculas WHERE id = ?", (a["id"],))["desenho_id"])
+        self.assertIsNotNone(_uma("SELECT desenho_id FROM matriculas WHERE id = ?", (b["id"],))["desenho_id"])
 
 
 class TestSincronizacaoCcir(unittest.TestCase):

@@ -2,6 +2,7 @@ import type { RouteDef } from '../types';
 import { API_BASE } from '../config';
 import { initIcons, formatarCAR, formatarCCIR, formatarCNS, showToast, customAlert, customConfirm, escapeHtml, formatarDataHoraUtc } from '../utils';
 import { abrirModalHistoricoArquivosIA } from '../utils/historico_arquivos_ia';
+import { abrirModalGerenciarDesenhos } from './mesa_trabalho/modal_desenhos';
 
 const ehAmbienteLocal = (): boolean =>
   typeof window !== 'undefined' && (
@@ -376,7 +377,12 @@ export const propriedadesRoute: RouteDef = {
                 <div id="conteudo-tab-matriculas" class="space-y-2">
                    <!-- Cadastro de Matrícula Compacto -->
                    <div class="space-y-2">
-                      <h5 class="text-[10px] font-bold text-mint-vibrant uppercase tracking-wider leading-none" id="form-matricula-titulo">Cadastrar Gleba / Matrícula</h5>
+                      <div class="flex items-center justify-between gap-2">
+                         <h5 class="text-[10px] font-bold text-mint-vibrant uppercase tracking-wider leading-none" id="form-matricula-titulo">Cadastrar Gleba / Matrícula</h5>
+                         <button type="button" id="btn-gerenciar-desenhos-prop" class="px-2.5 py-1 rounded border border-mint-vibrant/30 bg-mint-vibrant/10 hover:bg-mint-vibrant/20 text-[10px] font-bold text-mint-vibrant flex items-center gap-1 cursor-pointer">
+                            <i data-lucide="link-2" class="w-3 h-3"></i> Ligar / Gerenciar Desenhos
+                         </button>
+                      </div>
                       <form id="form-cadastrar-matricula-prop" class="grid grid-cols-2 md:grid-cols-4 gap-x-[10px] gap-y-2 items-end">
                          <div>
                             <label class="block text-[9px] text-white/40 uppercase font-bold mb-1">Nº Matrícula *</label>
@@ -1735,15 +1741,13 @@ export const propriedadesRoute: RouteDef = {
                 `;
              }
 
-             // Gleba unificada: indica a matrícula que fornece o desenho ou as que o utilizam
+             // Gleba unificada: indica simetricamente todas as matrículas que compartilham o mesmo desenho_id
              let desenhoHtml = '';
-             if (m.matricula_origem_desenho_id) {
-                const origem = matriculasCache.find(x => String(x.id) === String(m.matricula_origem_desenho_id));
-                desenhoHtml = `<span class="block text-[9px] text-blue-400">🔗 Usa o desenho da matrícula nº ${escapeHtml(String(origem ? origem.numero_matricula : m.matricula_origem_desenho_id))}</span>`;
-             } else {
-                const derivadas = matriculasCache.filter(x => String(x.matricula_origem_desenho_id) === String(m.id));
-                if (derivadas.length > 0) {
-                   desenhoHtml = `<span class="block text-[9px] text-blue-400">🔗 Desenho compartilhado com nº ${derivadas.map(d => escapeHtml(String(d.numero_matricula))).join(', ')}</span>`;
+             if (m.desenho_id != null) {
+                const irmas = matriculasCache.filter(x => x.desenho_id != null && String(x.desenho_id) === String(m.desenho_id) && String(x.id) !== String(m.id));
+                if (irmas.length > 0) {
+                   const nomeDes = m.desenho_nome ? ` (${escapeHtml(String(m.desenho_nome))})` : '';
+                   desenhoHtml = `<span class="block text-[9px] text-blue-400">🔗 Mesmo desenho${nomeDes}: Mat. ${irmas.map(d => escapeHtml(String(d.numero_matricula))).join(', ')}</span>`;
                 }
              }
 
@@ -1895,16 +1899,35 @@ export const propriedadesRoute: RouteDef = {
        }
     };
 
-    const atualizarSelectOrigemDesenho = (matriculaAtualId?: number | null, valorPreSelecionado?: string | number | null) => {
+    const atualizarSelectOrigemDesenho = (matriculaAtualId?: number | null, desenhoAtualId?: string | number | null) => {
        const select = document.getElementById('select-new-mat-origem-desenho') as HTMLSelectElement;
        if (!select) return;
-       let html = `<option value="">Desenho próprio independente (Não unificada)</option>`;
+
+       // Agrupa matrículas por desenho_id para oferecer somente desenhos existentes válidos
+       const grupos = new Map<string, any[]>();
        matriculasCache.forEach(m => {
-          if (matriculaAtualId && String(m.id) === String(matriculaAtualId)) return;
-          html += `<option value="${m.id}">🔗 Usa o desenho da Matrícula nº ${escapeHtml(String(m.numero_matricula))} (${escapeHtml(String(m.denominacao || 'Lote sem nome'))})</option>`;
+          if (m.desenho_id == null) return;
+          const key = String(m.desenho_id);
+          const arr = grupos.get(key) || [];
+          arr.push(m);
+          grupos.set(key, arr);
        });
+
+       const irmasDaAtual = (matriculaAtualId && desenhoAtualId != null)
+          ? (grupos.get(String(desenhoAtualId)) || []).filter(x => String(x.id) !== String(matriculaAtualId))
+          : [];
+
+       let html = `<option value="">Desenho próprio independente (Não compartilhado)</option>`;
+       grupos.forEach((matsGrupo, desKey) => {
+          const outras = matriculaAtualId ? matsGrupo.filter(x => String(x.id) !== String(matriculaAtualId)) : matsGrupo;
+          if (outras.length === 0) return;
+          const nums = outras.map(x => `nº ${escapeHtml(String(x.numero_matricula))}`).join(', ');
+          const nomeDes = outras[0]?.desenho_nome ? ` — ${escapeHtml(String(outras[0].desenho_nome))}` : '';
+          html += `<option value="${desKey}">🔗 Compartilhar desenho: Matrícula ${nums}${nomeDes}</option>`;
+       });
+
        select.innerHTML = html;
-       select.value = (valorPreSelecionado !== undefined && valorPreSelecionado !== null) ? String(valorPreSelecionado) : '';
+       select.value = (irmasDaAtual.length > 0 && desenhoAtualId != null) ? String(desenhoAtualId) : '';
     };
 
     // --- CADASTRO E EDIÇÃO DE MATRÍCULA ---
@@ -1953,7 +1976,7 @@ export const propriedadesRoute: RouteDef = {
        (document.getElementById('input-new-mat-itr') as HTMLInputElement).value = m.itr ? aplicarMascaraITRMat(m.itr) : '';
        (document.getElementById('input-new-mat-valor-itr') as HTMLInputElement).value = m.valor_itr || '';
        (document.getElementById('input-new-mat-georreferenciamento') as HTMLInputElement).value = m.georreferenciamento ? aplicarMascaraUUIDMat(m.georreferenciamento) : '';
-       atualizarSelectOrigemDesenho(mid, m.matricula_origem_desenho_id);
+       atualizarSelectOrigemDesenho(mid, m.desenho_id);
 
        const formTitulo = document.getElementById('form-matricula-titulo');
        if (formTitulo) formTitulo.innerText = "Editar Gleba / Matrícula";
@@ -2009,7 +2032,7 @@ export const propriedadesRoute: RouteDef = {
        const valor_itr = raw_valor.trim() ? paraNumero(raw_valor) : null;
        const georreferenciamento = (document.getElementById('input-new-mat-georreferenciamento') as HTMLInputElement).value.trim();
        const origem_raw = (document.getElementById('select-new-mat-origem-desenho') as HTMLSelectElement)?.value;
-       const matricula_origem_desenho_id = origem_raw ? parseInt(origem_raw) : null;
+       const desenhoSelecionadoId = origem_raw ? parseInt(origem_raw) : null;
 
        const faltando: string[] = [];
        if (!numero_matricula) faltando.push('número da matrícula');
@@ -2032,10 +2055,26 @@ export const propriedadesRoute: RouteDef = {
           const url = matriculaSendoEditadaId ? `${API_BASE}/matriculas/${matriculaSendoEditadaId}` : `${API_BASE}/propriedades/${propriedadeSelecionadaId}/matriculas`;
           const method = matriculaSendoEditadaId ? 'PUT' : 'POST';
 
+          const payloadMat: Record<string, any> = {
+             numero_matricula, ccir, itr, area_ha, area_sigef_ha, valor_itr, denominacao, georreferenciamento
+          };
+          if (!matriculaSendoEditadaId) {
+             if (desenhoSelecionadoId !== null) payloadMat.desenho_id = desenhoSelecionadoId;
+          } else {
+             const matAtual = matriculasCache.find(x => String(x.id) === String(matriculaSendoEditadaId));
+             const estavaCompartilhada = matAtual && matAtual.desenho_id != null &&
+                matriculasCache.some(x => String(x.id) !== String(matriculaSendoEditadaId) && String(x.desenho_id) === String(matAtual.desenho_id));
+             if (desenhoSelecionadoId !== null) {
+                payloadMat.desenho_id = desenhoSelecionadoId;
+             } else if (estavaCompartilhada) {
+                payloadMat.desenho_id = null;
+             }
+          }
+
           const res = await fetch(url, {
              method: method,
              headers: { 'Content-Type': 'application/json' },
-             body: JSON.stringify({ numero_matricula, ccir, itr, area_ha, area_sigef_ha, valor_itr, denominacao, georreferenciamento, matricula_origem_desenho_id })
+             body: JSON.stringify(payloadMat)
           });
           const data = await lerRespostaApi(res);
           if (data.error) {
@@ -2059,6 +2098,17 @@ export const propriedadesRoute: RouteDef = {
     });
 
     // --- FORM VINCULAR PROPRIETÁRIO ---
+    document.getElementById('btn-gerenciar-desenhos-prop')?.addEventListener('click', () => {
+       if (!propriedadeSelecionadaId) return;
+       void abrirModalGerenciarDesenhos({
+          propriedadeId: propriedadeSelecionadaId,
+          matriculaAtivaId: matriculaSendoEditadaId,
+          onSaved: () => {
+             loadMatriculasDaPropriedade(propriedadeSelecionadaId!);
+          },
+       });
+    });
+
     document.getElementById('form-vincular-proprietario')?.addEventListener('submit', async (e) => {
        e.preventDefault();
        const cliId = parseInt((document.getElementById('vinc-cliente-id') as HTMLInputElement).value);

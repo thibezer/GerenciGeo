@@ -64,23 +64,23 @@ def sanitizar_ordens_duplicadas(levantamento_id: int):
         with DatabaseManager() as conn:
             cursor = conn.cursor()
 
-            # 1. Sanitizar pontos de cada matrícula do levantamento
+            # 1. Sanitizar pontos de cada desenho do levantamento
             cursor.execute(
-                "SELECT DISTINCT matricula_id FROM pontos WHERE levantamento_id = ? AND matricula_id IS NOT NULL",
+                "SELECT DISTINCT desenho_id FROM pontos WHERE levantamento_id = ? AND desenho_id IS NOT NULL",
                 (levantamento_id,)
             )
-            matriculas = [r["matricula_id"] for r in cursor.fetchall()]
+            desenhos = [r["desenho_id"] for r in cursor.fetchall()]
 
-            for mid in matriculas:
-                # Seleciona todos os pontos dessa matrícula, ignorando o tipo 'B'
+            for did in desenhos:
+                # Seleciona todos os pontos desse desenho, ignorando o tipo 'B'
                 cursor.execute(
                     """
                     SELECT id, ordem_caminhamento, tipo_ponto, origem_homologada
                     FROM pontos
-                    WHERE levantamento_id = ? AND matricula_id = ? AND tipo_ponto != 'B'
+                    WHERE levantamento_id = ? AND desenho_id = ? AND tipo_ponto != 'B'
                     ORDER BY CASE WHEN ordem_caminhamento IS NULL OR ordem_caminhamento = 0 THEN 999999 ELSE ordem_caminhamento END ASC, id ASC
                     """,
-                    (levantamento_id, mid)
+                    (levantamento_id, did)
                 )
                 rows = cursor.fetchall()
                 
@@ -89,19 +89,19 @@ def sanitizar_ordens_duplicadas(levantamento_id: int):
                 tem_nulo = any(r["ordem_caminhamento"] is None for r in rows)
 
                 if tem_duplicidade or tem_nulo:
-                    logger.info(f"[SANITIZACAO_ORDEM] Corrigindo ordens para levantamento={levantamento_id}, matricula={mid}")
+                    logger.info(f"[SANITIZACAO_ORDEM] Corrigindo ordens para levantamento={levantamento_id}, desenho={did}")
                     update_data = [(nova_ordem, pid) for nova_ordem, pid in enumerate(ordenar_sem_intercalar(rows), start=1)]
                     cursor.executemany(
                         "UPDATE pontos SET ordem_caminhamento = ? WHERE id = ?",
                         update_data
                     )
 
-            # 2. Sanitizar pontos órfãos (matricula_id IS NULL), ignorando tipo 'B'
+            # 2. Sanitizar pontos órfãos (desenho_id IS NULL AND matricula_id IS NULL), ignorando tipo 'B'
             cursor.execute(
                 """
                 SELECT id, ordem_caminhamento, tipo_ponto, origem_homologada
                 FROM pontos
-                WHERE levantamento_id = ? AND matricula_id IS NULL AND tipo_ponto != 'B'
+                WHERE levantamento_id = ? AND desenho_id IS NULL AND matricula_id IS NULL AND tipo_ponto != 'B'
                 ORDER BY CASE WHEN ordem_caminhamento IS NULL OR ordem_caminhamento = 0 THEN 999999 ELSE ordem_caminhamento END ASC, id ASC
                 """,
                 (levantamento_id,)
@@ -198,13 +198,20 @@ def listar_pontos(levantamento_id: int, camada: str | None = None) -> list[dict]
 
 def criar_ponto(levantamento_id: int, dados: dict) -> None:
     """Insere o ponto (ordem automática no fim do perímetro, exceto bases) e saneia as ordens."""
+    from services.gestores.desenho_manager import garantir_desenho_da_matricula
+
     ordem = dados.get("ordem_caminhamento")
     tipo = dados["tipo_ponto"]
+    mat_id = dados.get("matricula_id")
+    desenho_id = dados.get("desenho_id")
+    if desenho_id is None and mat_id:
+        desenho_id = garantir_desenho_da_matricula(int(mat_id))
+
     if not ordem and tipo != 'B':
-        if dados.get("matricula_id"):
+        if desenho_id:
             row_max = execute_query(
-                "SELECT MAX(ordem_caminhamento) as max_ord FROM pontos WHERE levantamento_id = ? AND matricula_id = ?",
-                params=(levantamento_id, dados["matricula_id"]), fetch_one=True)
+                "SELECT MAX(ordem_caminhamento) as max_ord FROM pontos WHERE levantamento_id = ? AND desenho_id = ?",
+                params=(levantamento_id, desenho_id), fetch_one=True)
         else:
             row_max = execute_query(
                 "SELECT MAX(ordem_caminhamento) as max_ord FROM pontos WHERE levantamento_id = ?",
@@ -215,11 +222,11 @@ def criar_ponto(levantamento_id: int, dados: dict) -> None:
     status_final = "CORRIGIDO" if tipo == 'V' else dados["status_ponto"]
     execute_query(
         """
-        INSERT INTO pontos (levantamento_id, matricula_id, nome_vertice, tipo_ponto, lat, lon, alt, sigma_lat, sigma_lon, sigma_alt, ordem_caminhamento, status_ponto, status_correcao, ponto_base_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO pontos (levantamento_id, matricula_id, desenho_id, nome_vertice, tipo_ponto, lat, lon, alt, sigma_lat, sigma_lon, sigma_alt, ordem_caminhamento, status_ponto, status_correcao, ponto_base_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         params=(
-            levantamento_id, dados["matricula_id"], dados["nome_vertice"], tipo, dados["lat"], dados["lon"], dados["alt"],
+            levantamento_id, mat_id, desenho_id, dados["nome_vertice"], tipo, dados["lat"], dados["lon"], dados["alt"],
             dados["sigma_lat"], dados["sigma_lon"], dados["sigma_alt"], ordem, status_final, status_final, dados.get("ponto_base_id")
         ),
         commit=True

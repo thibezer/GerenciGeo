@@ -160,25 +160,35 @@ def parse_csv_sigef(content: bytes, fuso_utm: int):
 
 def persistir_pontos_homologados(cursor, id_levantamento: int, matricula_id: Optional[int], profissional_id: int, pontos_ordenados: list, nome_planilha: str, skip_banco: bool = False):
     from services.gestores.confrontante_manager import resolver_confrontantes_planilha
+    from services.gestores.desenho_manager import garantir_desenho_da_matricula
     mapa_vertices_confrontante_id = resolver_confrontantes_planilha(id_levantamento, pontos_ordenados, cursor)
-    
+
+    desenho_id = None
+    if matricula_id:
+        cursor.execute("SELECT desenho_id FROM matriculas WHERE id = ?", (matricula_id,))
+        row_d = cursor.fetchone()
+        if row_d and row_d[0] is not None:
+            desenho_id = int(row_d[0])
+        else:
+            desenho_id = garantir_desenho_da_matricula(int(matricula_id), conn=cursor.connection)
+
     banco_pontos_data = []
     pontos_data = []
-    
+
     for idx, p in enumerate(pontos_ordenados):
         idx_ordem = idx + 1
         banco_pontos_data.append((
-            profissional_id, id_levantamento, matricula_id, p.get("tipo_ponto"), p.get("numero"), p.get("codigo_completo"),
+            profissional_id, id_levantamento, matricula_id, desenho_id, p.get("tipo_ponto"), p.get("numero"), p.get("codigo_completo"),
             p.get("norte"), p.get("este"), p.get("altitude"), p.get("lat"), p.get("lon"),
             p.get("sigma_n"), p.get("sigma_e"), p.get("sigma_z"),
             p.get("metodo_posicionamento"), p.get("tipo_limite"),
             p.get("cns_confrontante"), p.get("matricula_confrontante"), p.get("confrontante_descritivo"),
             nome_planilha
         ))
-        
+
         if matricula_id:
             pontos_data.append((
-                id_levantamento, matricula_id, p.get("codigo_completo"), p.get("tipo_ponto"), p.get("lat"), p.get("lon"), p.get("altitude"),
+                id_levantamento, matricula_id, desenho_id, p.get("codigo_completo"), p.get("tipo_ponto"), p.get("lat"), p.get("lon"), p.get("altitude"),
                 p.get("sigma_e"), p.get("sigma_n"), p.get("sigma_z"), idx_ordem, 'CORRIGIDO', 'CORRIGIDO', p.get("metodo_posicionamento"), nome_planilha, 1
             ))
 
@@ -186,80 +196,106 @@ def persistir_pontos_homologados(cursor, id_levantamento: int, matricula_id: Opt
         cursor.executemany(
             """
             INSERT OR IGNORE INTO banco_pontos 
-            (profissional_id, levantamento_id, matricula_id, tipo_ponto, numero, codigo_completo,
+            (profissional_id, levantamento_id, matricula_id, desenho_id, tipo_ponto, numero, codigo_completo,
              norte, este, altitude, lat, lon, sigma_n, sigma_e, sigma_z,
              metodo_posicionamento, tipo_limite, cns_confrontante, matricula_confrontante, confrontante_descritivo,
              planilha_origem) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, banco_pontos_data
         )
-    
+
     if matricula_id and pontos_data:
-        cursor.executemany(
-            """
-            INSERT INTO pontos 
-            (levantamento_id, matricula_id, nome_vertice, tipo_ponto, lat, lon, alt, 
-             sigma_lat, sigma_lon, sigma_alt, ordem_caminhamento, status_ponto, status_correcao, metodo_posicionamento, arquivo_origem, origem_homologada)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(levantamento_id, matricula_id, nome_vertice, tipo_ponto) DO UPDATE SET
-                lat = excluded.lat,
-                lon = excluded.lon,
-                alt = excluded.alt,
-                sigma_lat = excluded.sigma_lat,
-                sigma_lon = excluded.sigma_lon,
-                sigma_alt = excluded.sigma_alt,
-                ordem_caminhamento = excluded.ordem_caminhamento,
-                status_ponto = excluded.status_ponto,
-                status_correcao = excluded.status_correcao,
-                metodo_posicionamento = excluded.metodo_posicionamento,
-                arquivo_origem = excluded.arquivo_origem,
-                origem_homologada = excluded.origem_homologada
-            """, pontos_data
-        )
-        
         cursor.execute(
-            "SELECT id, nome_vertice FROM pontos WHERE levantamento_id = ? AND matricula_id = ? AND origem_homologada = 1", 
-            (id_levantamento, matricula_id)
+            "SELECT id, nome_vertice, tipo_ponto FROM pontos WHERE levantamento_id = ? AND desenho_id = ?",
+            (id_levantamento, desenho_id),
+        )
+        existentes_desenho = {(r[1], r[2]): r[0] for r in cursor.fetchall()}
+
+        for row_pt in pontos_data:
+            # row_pt: (lev, mat, des, nome, tipo, lat, lon, alt, sig_e, sig_n, sig_z, ordem, st, stc, met, arq, orig_hom)
+            chave = (row_pt[3], row_pt[4])
+            pid_existente = existentes_desenho.get(chave)
+            if pid_existente:
+                cursor.execute(
+                    """
+                    UPDATE pontos SET
+                        desenho_id = ?,
+                        lat = ?, lon = ?, alt = ?,
+                        sigma_lat = ?, sigma_lon = ?, sigma_alt = ?,
+                        ordem_caminhamento = ?, status_ponto = ?, status_correcao = ?,
+                        metodo_posicionamento = ?, arquivo_origem = ?, origem_homologada = ?
+                    WHERE id = ?
+                    """,
+                    (desenho_id, row_pt[5], row_pt[6], row_pt[7], row_pt[8], row_pt[9], row_pt[10],
+                     row_pt[11], row_pt[12], row_pt[13], row_pt[14], row_pt[15], row_pt[16], pid_existente),
+                )
+            else:
+                cursor.execute(
+                    """
+                    INSERT INTO pontos 
+                    (levantamento_id, matricula_id, desenho_id, nome_vertice, tipo_ponto, lat, lon, alt, 
+                     sigma_lat, sigma_lon, sigma_alt, ordem_caminhamento, status_ponto, status_correcao, metodo_posicionamento, arquivo_origem, origem_homologada)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(levantamento_id, matricula_id, nome_vertice, tipo_ponto) DO UPDATE SET
+                        desenho_id = excluded.desenho_id,
+                        lat = excluded.lat,
+                        lon = excluded.lon,
+                        alt = excluded.alt,
+                        sigma_lat = excluded.sigma_lat,
+                        sigma_lon = excluded.sigma_lon,
+                        sigma_alt = excluded.sigma_alt,
+                        ordem_caminhamento = excluded.ordem_caminhamento,
+                        status_ponto = excluded.status_ponto,
+                        status_correcao = excluded.status_correcao,
+                        metodo_posicionamento = excluded.metodo_posicionamento,
+                        arquivo_origem = excluded.arquivo_origem,
+                        origem_homologada = excluded.origem_homologada
+                    """, row_pt
+                )
+
+        cursor.execute(
+            "SELECT id, nome_vertice FROM pontos WHERE levantamento_id = ? AND desenho_id = ? AND origem_homologada = 1", 
+            (id_levantamento, desenho_id)
         )
         mapa_db_ids = {row["nome_vertice"]: row["id"] for row in cursor.fetchall()}
-        
+
         ids_desta_planilha = [mapa_db_ids[p["codigo_completo"]] for p in pontos_ordenados if p.get("codigo_completo") in mapa_db_ids]
-        
+
         if len(pontos_ordenados) >= 2 and ids_desta_planilha:
             placeholders = ",".join("?" for _ in ids_desta_planilha)
             cursor.execute(
                 f"""DELETE FROM segmentos 
-                   WHERE levantamento_id = ? AND matricula_id = ? AND origem_homologada = 1 
+                   WHERE levantamento_id = ? AND desenho_id = ? AND origem_homologada = 1 
                      AND (ponto_inicio_id IN ({placeholders}) OR ponto_fim_id IN ({placeholders}))""",
-                [id_levantamento, matricula_id] + ids_desta_planilha + ids_desta_planilha
+                [id_levantamento, desenho_id] + ids_desta_planilha + ids_desta_planilha
             )
-            
+
             segmentos_data = []
             N_pts = len(pontos_ordenados)
             for i in range(N_pts):
                 p_ini = pontos_ordenados[i]
                 p_fim = pontos_ordenados[(i + 1) % N_pts]
                 conf_id = mapa_vertices_confrontante_id.get(p_ini.get("codigo_completo"))
-                
+
                 id_ini = mapa_db_ids.get(p_ini.get("codigo_completo"))
                 id_fim = mapa_db_ids.get(p_fim.get("codigo_completo"))
-                
+
                 if id_ini and id_fim:
                     segmentos_data.append((
-                        id_levantamento, matricula_id, id_ini, id_fim, conf_id,
+                        id_levantamento, matricula_id, desenho_id, id_ini, id_fim, conf_id,
                         p_ini.get("tipo_limite") or "Limite Não Definido", p_ini.get("metodo_posicionamento") or "PG1", 1
                     ))
-                    
+
             if segmentos_data:
                 cursor.executemany(
                     """
                     INSERT INTO segmentos
-                    (levantamento_id, matricula_id, ponto_inicio_id, ponto_fim_id, confrontante_id,
+                    (levantamento_id, matricula_id, desenho_id, ponto_inicio_id, ponto_fim_id, confrontante_id,
                      tipo_limite_sigef, metodo_posicionamento_sigef, origem_homologada)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, segmentos_data
                 )
-                
+
     return len(pontos_ordenados)
 
 # ── Rotas ──────────────────────────────────────────────────────────────────────
@@ -362,12 +398,10 @@ async def importar_pontos_aprovados_lote(id: int, files: list[UploadFile] = File
                                         continue
 
                                     mat_id = mats_ids_aba[0]
-                                    for sec_id in mats_ids_aba[1:]:
-                                        execute_query(
-                                            "UPDATE matriculas SET matricula_origem_desenho_id = ? WHERE id = ?",
-                                            params=(mat_id, sec_id),
-                                            commit=True
-                                        )
+                                    if len(mats_ids_aba) > 1:
+                                        from services.gestores.desenho_manager import vincular_matriculas_ao_desenho
+                                        res_vinc = vincular_matriculas_ao_desenho(mats_ids_aba)
+                                        mat_id = res_vinc["matriculas"][0]["id"] if res_vinc.get("matriculas") else mat_id
 
                                     nome_planilha = table_name if filename.lower().replace('.ods', '') in table_name.lower() else f"{filename} - {table_name}"
                                     
@@ -439,12 +473,10 @@ async def importar_pontos_aprovados_lote(id: int, files: list[UploadFile] = File
                         continue
 
                     mat_id = mats_ids_aba[0]
-                    for sec_id in mats_ids_aba[1:]:
-                        execute_query(
-                            "UPDATE matriculas SET matricula_origem_desenho_id = ? WHERE id = ?",
-                            params=(mat_id, sec_id),
-                            commit=True
-                        )
+                    if len(mats_ids_aba) > 1:
+                        from services.gestores.desenho_manager import vincular_matriculas_ao_desenho
+                        res_vinc = vincular_matriculas_ao_desenho(mats_ids_aba)
+                        mat_id = res_vinc["matriculas"][0]["id"] if res_vinc.get("matriculas") else mat_id
                     nome_planilha = filename
                     
                     p_dict, l_dict, o_list = parse_csv_sigef(content, fuso_utm)
@@ -671,7 +703,11 @@ def associar_planilha_matricula(id: int, payload: AssociarPlanilhaPayload):
                 cursor.execute(f"DELETE FROM segmentos WHERE ponto_inicio_id IN ({placeholders}) OR ponto_fim_id IN ({placeholders})", ponto_ids + ponto_ids)
                 cursor.execute("DELETE FROM pontos WHERE levantamento_id = ? AND arquivo_origem = ? AND origem_homologada = 1", (id, payload.planilha_origem))
 
-            cursor.execute("UPDATE banco_pontos SET matricula_id = ? WHERE levantamento_id = ? AND planilha_origem = ?", (payload.matricula_id, id, payload.planilha_origem))
+            des_assoc = None
+            if payload.matricula_id:
+                from services.gestores.desenho_manager import garantir_desenho_da_matricula
+                des_assoc = garantir_desenho_da_matricula(int(payload.matricula_id), conn=conn)
+            cursor.execute("UPDATE banco_pontos SET matricula_id = ?, desenho_id = ? WHERE levantamento_id = ? AND planilha_origem = ?", (payload.matricula_id, des_assoc, id, payload.planilha_origem))
 
             if payload.matricula_id:
                 cursor.execute(
@@ -820,47 +856,77 @@ def get_auditoria_banco_pontos(id: int):
 @router.get("/levantamentos/{id}/matriculas/{matricula_id}/pontos-homologados")
 def get_pontos_homologados_matricula(id: int, matricula_id: int):
     try:
-        row_orig = execute_query("SELECT matricula_origem_desenho_id FROM matriculas WHERE id = ?", params=(matricula_id,), fetch_one=True)
-        target_id = (row_orig["matricula_origem_desenho_id"] if row_orig and row_orig["matricula_origem_desenho_id"] else matricula_id)
+        from services.gestores.desenho_manager import obter_desenho_da_matricula
+        des_id = obter_desenho_da_matricula(matricula_id)
+        if des_id is not None:
+            query = """
+                SELECT p.id, p.levantamento_id, p.matricula_id, p.desenho_id, p.nome_vertice as codigo_completo,
+                       p.tipo_ponto, p.lat, p.lon, p.alt as altitude, p.sigma_lat, p.sigma_lon, p.sigma_alt,
+                       p.ordem_caminhamento, p.status_ponto, p.metodo_posicionamento, p.arquivo_origem
+                FROM pontos p WHERE p.levantamento_id = ? AND p.desenho_id = ? AND p.origem_homologada = 1
+                ORDER BY CASE WHEN p.ordem_caminhamento IS NULL OR p.ordem_caminhamento = 0 THEN 999999 ELSE p.ordem_caminhamento END ASC, p.id ASC
+            """
+            return [dict(r) for r in execute_query(query, params=(id, des_id), fetch_all=True)]
 
         query = """
-            SELECT p.id, p.levantamento_id, p.matricula_id, p.nome_vertice as codigo_completo,
+            SELECT p.id, p.levantamento_id, p.matricula_id, p.desenho_id, p.nome_vertice as codigo_completo,
                    p.tipo_ponto, p.lat, p.lon, p.alt as altitude, p.sigma_lat, p.sigma_lon, p.sigma_alt,
                    p.ordem_caminhamento, p.status_ponto, p.metodo_posicionamento, p.arquivo_origem
             FROM pontos p WHERE p.levantamento_id = ? AND p.matricula_id = ? AND p.origem_homologada = 1
             ORDER BY CASE WHEN p.ordem_caminhamento IS NULL OR p.ordem_caminhamento = 0 THEN 999999 ELSE p.ordem_caminhamento END ASC, p.id ASC
         """
-        return [dict(r) for r in execute_query(query, params=(id, target_id), fetch_all=True)]
+        return [dict(r) for r in execute_query(query, params=(id, matricula_id), fetch_all=True)]
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.get("/levantamentos/{id}/matriculas/{matricula_id}/vertices-confrontantes")
 def get_vertices_confrontantes_matricula(id: int, matricula_id: int):
-    """Planilha homologada da matrícula (ordem de importação) com o confrontante resolvido de cada divisa."""
+    """Planilha homologada do desenho da matrícula (ordem de importação) com o confrontante resolvido de cada divisa."""
     try:
-        row_orig = execute_query("SELECT matricula_origem_desenho_id FROM matriculas WHERE id = ?", params=(matricula_id,), fetch_one=True)
-        target_id = (row_orig["matricula_origem_desenho_id"] if row_orig and row_orig["matricula_origem_desenho_id"] else matricula_id)
-
-        query = """
-            SELECT bp.id, bp.codigo_completo, bp.tipo_ponto, bp.norte, bp.este, bp.altitude,
-                   bp.metodo_posicionamento, bp.tipo_limite, bp.cns_confrontante,
-                   bp.matricula_confrontante, bp.confrontante_descritivo, bp.planilha_origem,
-                   (SELECT s.confrontante_id FROM segmentos s
-                      JOIN pontos p ON p.id = s.ponto_inicio_id
-                     WHERE p.levantamento_id = bp.levantamento_id AND p.matricula_id = bp.matricula_id
-                       AND p.nome_vertice = bp.codigo_completo AND p.origem_homologada = 1
-                     LIMIT 1) AS confrontante_id,
-                   (SELECT COALESCE(c.nome, '') FROM segmentos s
-                      JOIN pontos p ON p.id = s.ponto_inicio_id
-                      JOIN confrontantes c ON c.id = s.confrontante_id
-                     WHERE p.levantamento_id = bp.levantamento_id AND p.matricula_id = bp.matricula_id
-                       AND p.nome_vertice = bp.codigo_completo AND p.origem_homologada = 1
-                     LIMIT 1) AS confrontante_nome
-            FROM banco_pontos bp
-            WHERE bp.levantamento_id = ? AND bp.matricula_id = ?
-            ORDER BY bp.id ASC
-        """
-        linhas = [dict(r) for r in execute_query(query, params=(id, target_id), fetch_all=True)]
+        from services.gestores.desenho_manager import obter_desenho_da_matricula
+        des_id = obter_desenho_da_matricula(matricula_id)
+        if des_id is not None:
+            query = """
+                SELECT bp.id, bp.codigo_completo, bp.tipo_ponto, bp.norte, bp.este, bp.altitude,
+                       bp.metodo_posicionamento, bp.tipo_limite, bp.cns_confrontante,
+                       bp.matricula_confrontante, bp.confrontante_descritivo, bp.planilha_origem,
+                       (SELECT s.confrontante_id FROM segmentos s
+                          JOIN pontos p ON p.id = s.ponto_inicio_id
+                         WHERE p.levantamento_id = bp.levantamento_id AND p.desenho_id = bp.desenho_id
+                           AND p.nome_vertice = bp.codigo_completo AND p.origem_homologada = 1
+                         LIMIT 1) AS confrontante_id,
+                       (SELECT COALESCE(c.nome, '') FROM segmentos s
+                          JOIN pontos p ON p.id = s.ponto_inicio_id
+                          JOIN confrontantes c ON c.id = s.confrontante_id
+                         WHERE p.levantamento_id = bp.levantamento_id AND p.desenho_id = bp.desenho_id
+                           AND p.nome_vertice = bp.codigo_completo AND p.origem_homologada = 1
+                         LIMIT 1) AS confrontante_nome
+                FROM banco_pontos bp
+                WHERE bp.levantamento_id = ? AND bp.desenho_id = ?
+                ORDER BY bp.id ASC
+            """
+            linhas = [dict(r) for r in execute_query(query, params=(id, des_id), fetch_all=True)]
+        else:
+            query = """
+                SELECT bp.id, bp.codigo_completo, bp.tipo_ponto, bp.norte, bp.este, bp.altitude,
+                       bp.metodo_posicionamento, bp.tipo_limite, bp.cns_confrontante,
+                       bp.matricula_confrontante, bp.confrontante_descritivo, bp.planilha_origem,
+                       (SELECT s.confrontante_id FROM segmentos s
+                          JOIN pontos p ON p.id = s.ponto_inicio_id
+                         WHERE p.levantamento_id = bp.levantamento_id AND p.matricula_id = bp.matricula_id
+                           AND p.nome_vertice = bp.codigo_completo AND p.origem_homologada = 1
+                         LIMIT 1) AS confrontante_id,
+                       (SELECT COALESCE(c.nome, '') FROM segmentos s
+                          JOIN pontos p ON p.id = s.ponto_inicio_id
+                          JOIN confrontantes c ON c.id = s.confrontante_id
+                         WHERE p.levantamento_id = bp.levantamento_id AND p.matricula_id = bp.matricula_id
+                           AND p.nome_vertice = bp.codigo_completo AND p.origem_homologada = 1
+                         LIMIT 1) AS confrontante_nome
+                FROM banco_pontos bp
+                WHERE bp.levantamento_id = ? AND bp.matricula_id = ?
+                ORDER BY bp.id ASC
+            """
+            linhas = [dict(r) for r in execute_query(query, params=(id, matricula_id), fetch_all=True)]
 
         # Campos alterados em relação ao que está no SIGEF: {campo: valor_original}
         pendentes = {}

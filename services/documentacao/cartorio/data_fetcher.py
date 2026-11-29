@@ -53,10 +53,10 @@ def obter_dados_comuns(lev_id: int, matricula_id: int) -> dict:
         raise NaoEncontrado(f"Propriedade com ID {prop_id} não encontrada.")
     prop_data = dict(row_prop)
 
-    # 3. Matrícula e Resolução de Gleba Unificada / Desenho Compartilhado
+    # 3. Matrícula e Resolução de Gleba Unificada / Desenho Compartilhado (Alternativa B: entidade `desenhos`)
     row_mat = execute_query(
         """
-        SELECT m.id, m.numero_matricula, pr.codigo_ccir as ccir, m.itr, m.area_ha, m.cri_comarca, m.cri_circunscricao, m.livro_registro, m.folha_registro,
+        SELECT m.id, m.desenho_id, m.numero_matricula, pr.codigo_ccir as ccir, m.itr, m.area_ha, m.cri_comarca, m.cri_circunscricao, m.livro_registro, m.folha_registro,
                m.valor_itr, m.denominacao, m.georreferenciamento, m.matricula_origem_desenho_id
         FROM matriculas m
         JOIN propriedades pr ON m.propriedade_id = pr.id
@@ -69,22 +69,34 @@ def obter_dados_comuns(lev_id: int, matricula_id: int) -> dict:
         raise NaoEncontrado(f"Matrícula ID {matricula_id} não encontrada para esta propriedade.")
     mat_data = dict(row_mat)
 
-    # Identificar a matrícula de origem do desenho perimétrico
-    mat_desenho_id = mat_data.get("matricula_origem_desenho_id") or matricula_id
-
-    # Buscar todas as matrículas que compõem esta mesma gleba/desenho unificado
-    rows_grupo = execute_query(
-        """
-        SELECT m.id, m.numero_matricula, m.area_ha, m.denominacao, m.georreferenciamento, m.matricula_origem_desenho_id,
-               m.cri_comarca, m.cri_circunscricao, m.livro_registro, m.folha_registro, m.itr, m.valor_itr
-        FROM matriculas m
-        WHERE m.propriedade_id = ?
-          AND (m.id = ? OR m.matricula_origem_desenho_id = ?)
-        ORDER BY m.id ASC
-        """,
-        params=(prop_id, mat_desenho_id, mat_desenho_id),
-        fetch_all=True
-    )
+    desenho_id = mat_data.get("desenho_id")
+    if desenho_id is not None:
+        rows_grupo = execute_query(
+            """
+            SELECT m.id, m.desenho_id, m.numero_matricula, m.area_ha, m.denominacao, m.georreferenciamento,
+                   m.cri_comarca, m.cri_circunscricao, m.livro_registro, m.folha_registro, m.itr, m.valor_itr
+            FROM matriculas m
+            WHERE m.propriedade_id = ? AND m.desenho_id = ?
+            ORDER BY m.id ASC
+            """,
+            params=(prop_id, desenho_id),
+            fetch_all=True
+        )
+        mat_desenho_id = int(desenho_id)
+    else:
+        mat_desenho_id = mat_data.get("matricula_origem_desenho_id") or matricula_id
+        rows_grupo = execute_query(
+            """
+            SELECT m.id, m.desenho_id, m.numero_matricula, m.area_ha, m.denominacao, m.georreferenciamento,
+                   m.cri_comarca, m.cri_circunscricao, m.livro_registro, m.folha_registro, m.itr, m.valor_itr
+            FROM matriculas m
+            WHERE m.propriedade_id = ?
+              AND (m.id = ? OR m.matricula_origem_desenho_id = ?)
+            ORDER BY m.id ASC
+            """,
+            params=(prop_id, mat_desenho_id, mat_desenho_id),
+            fetch_all=True
+        )
     matriculas_grupo = [dict(r) for r in rows_grupo] if rows_grupo else [mat_data]
     if not any(m["id"] == mat_data["id"] for m in matriculas_grupo):
         matriculas_grupo.insert(0, mat_data)
@@ -147,6 +159,7 @@ def obter_dados_comuns(lev_id: int, matricula_id: int) -> dict:
         "mat": mat_data,
         "owners": owners,
         "grupo_matriculas": matriculas_grupo,
+        "desenho_id": desenho_id,
         "matricula_desenho_id": mat_desenho_id,
         "is_unificada": is_unificada,
         "numeros_matricula_str": numeros_matricula_str,
@@ -174,10 +187,18 @@ def obter_dados_matricula_sem_levantamento(matricula_id: int) -> dict:
     return {"prop": dict(row_prop), "mat": mat_data, "owners": obter_proprietarios(prop_id)}
 
 
+def resolver_desenho_da_matricula(matricula_id: int) -> int | None:
+    """Retorna o `desenho_id` da matrícula (entidade `desenhos`)."""
+    row = execute_query("SELECT desenho_id FROM matriculas WHERE id = ?", params=(matricula_id,), fetch_one=True)
+    return int(row["desenho_id"]) if row and row["desenho_id"] is not None else None
+
+
 def resolver_matricula_desenho(matricula_id: int) -> int:
-    """Matrícula que guarda o desenho (pontos/segmentos): a de origem do desenho compartilhado, ou ela mesma."""
-    row_orig = execute_query("SELECT matricula_origem_desenho_id FROM matriculas WHERE id = ?", params=(matricula_id,), fetch_one=True)
-    return row_orig["matricula_origem_desenho_id"] if row_orig and row_orig["matricula_origem_desenho_id"] else matricula_id
+    """Compatibilidade: retorna `desenho_id` se existir ou resolve pela origem legada."""
+    row = execute_query("SELECT desenho_id, matricula_origem_desenho_id FROM matriculas WHERE id = ?", params=(matricula_id,), fetch_one=True)
+    if row and row["desenho_id"] is not None:
+        return int(row["desenho_id"])
+    return row["matricula_origem_desenho_id"] if row and row["matricula_origem_desenho_id"] else matricula_id
 
 
 # Regra do cartório: documentos usam SOMENTE os pontos/divisas do arquivo homologado (planilha SIGEF
@@ -192,7 +213,7 @@ _SQL_SEGMENTOS_DETALHADOS = """
     FROM segmentos s
     JOIN pontos pi ON s.ponto_inicio_id = pi.id
     JOIN pontos pf ON s.ponto_fim_id = pf.id
-    WHERE s.matricula_id IN ({marcas_mats}) AND s.confrontante_id IN ({marcas_confs})
+    WHERE {filtro_segs} AND s.confrontante_id IN ({marcas_confs})
       AND (s.origem_homologada = 1 OR (pi.origem_homologada = 1 AND pf.origem_homologada = 1))
     ORDER BY s.id ASC
 """
@@ -207,20 +228,34 @@ def obter_segmentos_detalhados_lote(
     matricula_desenho_id: int,
     confrontantes_ids: list[int],
     matricula_extra_id: int | None = None,
+    desenho_id: int | None = None,
 ) -> dict[int, list[dict]]:
     """Segmentos de vários confrontantes em UMA consulta (coordenadas corrigidas quando existem).
-    Permite buscar na matrícula do desenho e opcionalmente na matrícula específica (se diferir)."""
+    Usa `desenho_id` (resolvido da matrícula quando não passado diretamente)."""
     ids = list(confrontantes_ids)
     resultado: dict[int, list[dict]] = {cid: [] for cid in ids}
     if not ids:
         return resultado
-    mats = [matricula_desenho_id]
-    if matricula_extra_id and matricula_extra_id not in mats:
-        mats.append(matricula_extra_id)
-    marcas_mats = ",".join("?" * len(mats))
+    des_id = desenho_id
+    if des_id is None:
+        ref_mat = matricula_extra_id or matricula_desenho_id
+        if ref_mat:
+            des_id = resolver_desenho_da_matricula(int(ref_mat))
+            if des_id is None and matricula_desenho_id:
+                row_d = execute_query("SELECT id FROM desenhos WHERE id = ?", params=(matricula_desenho_id,), fetch_one=True)
+                if row_d:
+                    des_id = int(row_d["id"])
     marcas_confs = ",".join("?" * len(ids))
-    sql = _SQL_SEGMENTOS_DETALHADOS.format(marcas_mats=marcas_mats, marcas_confs=marcas_confs)
-    rows = execute_query(sql, params=tuple(mats + ids), fetch_all=True)
+    if des_id is not None:
+        sql = _SQL_SEGMENTOS_DETALHADOS.format(filtro_segs="s.desenho_id = ?", marcas_confs=marcas_confs)
+        rows = execute_query(sql, params=tuple([des_id] + ids), fetch_all=True)
+    else:
+        mats = [matricula_desenho_id]
+        if matricula_extra_id and matricula_extra_id not in mats:
+            mats.append(matricula_extra_id)
+        marcas_mats = ",".join("?" * len(mats))
+        sql = _SQL_SEGMENTOS_DETALHADOS.format(filtro_segs=f"s.matricula_id IN ({marcas_mats})", marcas_confs=marcas_confs)
+        rows = execute_query(sql, params=tuple(mats + ids), fetch_all=True)
     for r in rows:
         resultado[r["confrontante_id"]].append(dict(r))
     for cid in ids:
@@ -230,8 +265,9 @@ def obter_segmentos_detalhados_lote(
 
 def obter_segmentos_detalhados_confrontante(matricula_id: int, confrontante_id: int) -> list[dict]:
     """Busca e retorna os segmentos de confrontação ordenados com dados topográficos e geométricos completos"""
+    des_id = resolver_desenho_da_matricula(matricula_id)
     target_mat_id = resolver_matricula_desenho(matricula_id)
-    return obter_segmentos_detalhados_lote(target_mat_id, [confrontante_id], matricula_extra_id=matricula_id)[confrontante_id]
+    return obter_segmentos_detalhados_lote(target_mat_id, [confrontante_id], matricula_extra_id=matricula_id, desenho_id=des_id)[confrontante_id]
 
 
 def _fmt_coord(valor) -> str:

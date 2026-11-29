@@ -1,4 +1,5 @@
 import type { MesaTrabalhoContext } from '../mesa_trabalho_context';
+import { pertenceAoDesenhoAtivo } from '../pontos_visiveis';
 
 export interface PontoSobrepostoInfo {
   ponto: any;
@@ -89,7 +90,7 @@ export function detectarGruposSobrepostos(ctx: MesaTrabalhoContext, toleranciaMe
   const pontosCandidatos = todosPontos.filter(p =>
     p &&
     p.ignorar_poligono !== 1 &&
-    (!ctx.currentMatriculaId || String(p.matricula_id) === String(ctx.currentMatriculaId))
+    pertenceAoDesenhoAtivo(ctx, p)
   );
 
   const n = pontosCandidatos.length;

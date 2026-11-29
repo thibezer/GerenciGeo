@@ -590,7 +590,7 @@ async def pull_dados_nuvem() -> dict:
             # Ordem hierárquica para respeitar integridade (e garante que toda tabela de SYNC_TABLES participe do pull)
             ordem_tabelas = [
                 "pessoas", "profissionais", "clientes", "cliente_documentos", "propriedades", "propriedade_clientes",
-                "matriculas", "levantamentos", "pontos", "segmentos", "confrontantes", "confrontante_coproprietarios",
+                "desenhos", "matriculas", "levantamentos", "pontos", "segmentos", "confrontantes", "confrontante_coproprietarios",
                 "confrontante_envolvidos_usufruto", "pendencias", "banco_pontos", "anuencias_confrontantes",
                 "alteracoes_sigef", "arquivos_enviados_ia"
             ]

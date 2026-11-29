@@ -28,45 +28,55 @@ def salvar_ordem_caminhamento(levantamento_id: int, matricula_id: int, pontos_or
     """
     Salva a ordem personalizada de caminhamento perimetral e reconstrói as divisas/segmentos
     sequencialmente, aplicando a regra de fechamento obrigatório P_last -> P_1.
+    Opera pelo `desenho_id` da matrícula (simétrico para matrículas que compartilham desenho).
     """
     try:
+        from services.gestores.desenho_manager import garantir_desenho_da_matricula
+
         with DatabaseManager() as conn:
             cursor = conn.cursor()
-            
+
             try:
-
-                # A. Atualiza a ordem_caminhamento de cada ponto de forma atômica
                 if matricula_id is None or matricula_id == 0:
-                    query_update = "UPDATE pontos SET ordem_caminhamento = ? WHERE id = ? AND levantamento_id = ? AND matricula_id IS NULL"
-                    params_base = lambda o, pid: (o, pid, levantamento_id)
-                else:
-                    query_update = "UPDATE pontos SET ordem_caminhamento = ?, matricula_id = ? WHERE id = ? AND levantamento_id = ? AND (matricula_id = ? OR matricula_id IS NULL)"
-                    params_base = lambda o, pid: (o, matricula_id, pid, levantamento_id, matricula_id)
-
-                params_list = [params_base(item.get("ordem"), item.get("id")) for item in pontos_ordem]
-                cursor.executemany(query_update, params_list)
-
-                if matricula_id is None or matricula_id == 0:
+                    query_update = "UPDATE pontos SET ordem_caminhamento = ? WHERE id = ? AND levantamento_id = ? AND desenho_id IS NULL AND matricula_id IS NULL"
+                    params_list = [(item.get("ordem"), item.get("id"), levantamento_id) for item in pontos_ordem]
+                    cursor.executemany(query_update, params_list)
                     conn.commit()
                     return {"sucesso": True, "segmentos_gerados": 0, "mensagem": "Ordem dos pontos avulsos salva com sucesso."}
 
+                desenho_id = garantir_desenho_da_matricula(int(matricula_id), conn=conn)
+
+                # A. Atualiza a ordem_caminhamento de cada ponto de forma atômica no desenho
+                query_update = """
+                    UPDATE pontos
+                    SET ordem_caminhamento = ?,
+                        desenho_id = ?,
+                        matricula_id = COALESCE(matricula_id, ?)
+                    WHERE id = ? AND levantamento_id = ? AND (desenho_id = ? OR desenho_id IS NULL)
+                """
+                params_list = [
+                    (item.get("ordem"), desenho_id, matricula_id, item.get("id"), levantamento_id, desenho_id)
+                    for item in pontos_ordem
+                ]
+                cursor.executemany(query_update, params_list)
+
                 # B. Obter metadados dos segmentos anteriores (confrontante, limite, anuência) para preservá-los
                 cursor.execute(
-                    f"SELECT {COLUNAS_SELECT_SEGMENTOS} FROM segmentos WHERE levantamento_id = ? AND matricula_id = ?",
-                    (levantamento_id, matricula_id)
+                    f"SELECT {COLUNAS_SELECT_SEGMENTOS} FROM segmentos WHERE levantamento_id = ? AND desenho_id = ?",
+                    (levantamento_id, desenho_id)
                 )
                 segmentos_antigos = segmentos_antigos_para_dicts(cursor.fetchall())
 
-                # C. Remove toda a topologia/segmentos de divisa existentes daquela matrícula
+                # C. Remove toda a topologia/segmentos de divisa existentes daquele desenho
                 cursor.execute(
-                    "DELETE FROM segmentos WHERE levantamento_id = ? AND matricula_id = ?",
-                    (levantamento_id, matricula_id)
+                    "DELETE FROM segmentos WHERE levantamento_id = ? AND desenho_id = ?",
+                    (levantamento_id, desenho_id)
                 )
 
                 # D. Resgata a nova lista de pontos na ordem atualizada (filtrando pontos extras marcados para ignorar no polígono e bases geodésicas)
                 cursor.execute(
-                    "SELECT id, nome_vertice, lat, lon, lat_corrigido, lon_corrigido, sigma_lat FROM pontos WHERE levantamento_id = ? AND matricula_id = ? AND tipo_ponto != 'B' AND (ignorar_poligono IS NULL OR ignorar_poligono = 0) ORDER BY CASE WHEN ordem_caminhamento IS NULL OR ordem_caminhamento = 0 THEN 999999 ELSE ordem_caminhamento END ASC, id ASC",
-                    (levantamento_id, matricula_id)
+                    "SELECT id, nome_vertice, lat, lon, lat_corrigido, lon_corrigido, sigma_lat FROM pontos WHERE levantamento_id = ? AND desenho_id = ? AND tipo_ponto != 'B' AND (ignorar_poligono IS NULL OR ignorar_poligono = 0) ORDER BY CASE WHEN ordem_caminhamento IS NULL OR ordem_caminhamento = 0 THEN 999999 ELSE ordem_caminhamento END ASC, id ASC",
+                    (levantamento_id, desenho_id)
                 )
                 rows = cursor.fetchall()
                 if len(rows) < 2:
@@ -84,13 +94,13 @@ def salvar_ordem_caminhamento(levantamento_id: int, matricula_id: int, pontos_or
                 # herdando os metadados dos segmentos antigos (inclusive divisas divididas por vértice novo)
                 query_seg = f"""
                     INSERT INTO segmentos (
-                        levantamento_id, matricula_id, ponto_inicio_id, ponto_fim_id,
+                        levantamento_id, matricula_id, desenho_id, ponto_inicio_id, ponto_fim_id,
                         {", ".join(CAMPOS_HERDADOS)}
-                    ) VALUES (?, ?, ?, ?, {", ".join("?" for _ in CAMPOS_HERDADOS)})
+                    ) VALUES (?, ?, ?, ?, ?, {", ".join("?" for _ in CAMPOS_HERDADOS)})
                 """
                 for pt_ini_id, pt_fim_id, info in montar_info_segmentos(segmentos_antigos, pts_ordenados_ids, metodo_padrao):
                     cursor.execute(query_seg, (
-                        levantamento_id, matricula_id, pt_ini_id, pt_fim_id,
+                        levantamento_id, matricula_id, desenho_id, pt_ini_id, pt_fim_id,
                         *(info[campo] for campo in CAMPOS_HERDADOS)
                     ))
 
@@ -295,7 +305,7 @@ def atualizar_pontos_geodesicos_batch(levantamento_id: int, data: dict) -> dict:
         placeholders = ', '.join(['?'] * len(pontos_ids))
 
         rows = execute_query(
-            f"SELECT id, ponto_vizinho, matricula_id, nome_vertice, tipo_ponto, ignorar_poligono, origem_homologada, camada_ciclo_vida "
+            f"SELECT id, ponto_vizinho, matricula_id, desenho_id, nome_vertice, tipo_ponto, ignorar_poligono, origem_homologada, camada_ciclo_vida "
             f"FROM pontos WHERE levantamento_id = ? AND id IN ({placeholders})",
             params=(levantamento_id, *pontos_ids), fetch_all=True
         )
@@ -344,12 +354,19 @@ def atualizar_pontos_geodesicos_batch(levantamento_id: int, data: dict) -> dict:
                     pt_current = valid_ids[pid]
                     if pt_current:
                         pt_nome = pt_current['nome_vertice']
+                        pt_des = pt_current.get('desenho_id')
                         pt_mat = pt_current['matricula_id']
 
-                        cursor.execute(
-                            "SELECT id FROM pontos WHERE levantamento_id = ? AND matricula_id IS ? AND nome_vertice = ? AND tipo_ponto = ? AND id != ?",
-                            (levantamento_id, pt_mat, pt_nome, tipo_ponto, pid)
-                        )
+                        if pt_des is not None:
+                            cursor.execute(
+                                "SELECT id FROM pontos WHERE levantamento_id = ? AND desenho_id = ? AND nome_vertice = ? AND tipo_ponto = ? AND id != ?",
+                                (levantamento_id, pt_des, pt_nome, tipo_ponto, pid)
+                            )
+                        else:
+                            cursor.execute(
+                                "SELECT id FROM pontos WHERE levantamento_id = ? AND matricula_id IS ? AND desenho_id IS NULL AND nome_vertice = ? AND tipo_ponto = ? AND id != ?",
+                                (levantamento_id, pt_mat, pt_nome, tipo_ponto, pid)
+                            )
                         exists = cursor.fetchone()
                         if exists:
                              return {"error": f"Conflito de unicidade: já existe um vértice com nome '{pt_nome}' do tipo '{tipo_ponto}' nesta matrícula.", "status_code": 400}
@@ -371,32 +388,50 @@ def atualizar_pontos_geodesicos_batch(levantamento_id: int, data: dict) -> dict:
                     update_values.append(p_update['metodo_posicionamento'])
 
                 if 'matricula_id' in p_update:
+                    from services.gestores.desenho_manager import garantir_desenho_da_matricula
                     raw_mat = p_update['matricula_id']
                     novo_mat_id = int(raw_mat) if raw_mat is not None and int(raw_mat) > 0 else None
                     mat_antiga = valid_ids[pid]['matricula_id']
+                    des_antigo = valid_ids[pid].get('desenho_id')
+                    novo_des_id = garantir_desenho_da_matricula(novo_mat_id, conn=conn) if novo_mat_id else None
 
-                    if novo_mat_id != mat_antiga:
+                    if novo_mat_id != mat_antiga or novo_des_id != des_antigo:
                         pt_nome = valid_ids[pid]['nome_vertice']
                         pt_tipo = p_update.get('tipo_ponto') or valid_ids[pid].get('tipo_ponto') or 'P'
 
-                        cursor.execute(
-                            "SELECT id FROM pontos WHERE levantamento_id = ? AND matricula_id IS ? AND nome_vertice = ? AND tipo_ponto = ? AND id != ?",
-                            (levantamento_id, novo_mat_id, pt_nome, pt_tipo, pid)
-                        )
+                        if novo_des_id is not None:
+                            cursor.execute(
+                                "SELECT id FROM pontos WHERE levantamento_id = ? AND desenho_id = ? AND nome_vertice = ? AND tipo_ponto = ? AND id != ?",
+                                (levantamento_id, novo_des_id, pt_nome, pt_tipo, pid)
+                            )
+                        else:
+                            cursor.execute(
+                                "SELECT id FROM pontos WHERE levantamento_id = ? AND matricula_id IS ? AND desenho_id IS NULL AND nome_vertice = ? AND tipo_ponto = ? AND id != ?",
+                                (levantamento_id, novo_mat_id, pt_nome, pt_tipo, pid)
+                            )
                         exists = cursor.fetchone()
                         if exists:
                             return {"error": f"Conflito de unicidade: já existe um vértice com nome '{pt_nome}' do tipo '{pt_tipo}' na matrícula de destino.", "status_code": 400}
 
                         update_fields.append("matricula_id = ?")
                         update_values.append(novo_mat_id)
+                        update_fields.append("desenho_id = ?")
+                        update_values.append(novo_des_id)
 
-                        if mat_antiga:
+                        if des_antigo and des_antigo != novo_des_id:
+                            if mat_antiga:
+                                matriculas_afetadas.add(mat_antiga)
+                            cursor.execute(
+                                "DELETE FROM segmentos WHERE levantamento_id = ? AND desenho_id = ? AND (ponto_inicio_id = ? OR ponto_fim_id = ?)",
+                                (levantamento_id, des_antigo, pid, pid)
+                            )
+                        elif mat_antiga and not des_antigo:
                             matriculas_afetadas.add(mat_antiga)
                             cursor.execute(
                                 "DELETE FROM segmentos WHERE levantamento_id = ? AND matricula_id = ? AND (ponto_inicio_id = ? OR ponto_fim_id = ?)",
                                 (levantamento_id, mat_antiga, pid, pid)
                             )
-                        if novo_mat_id:
+                        if novo_mat_id and novo_des_id != des_antigo:
                             matriculas_afetadas.add(novo_mat_id)
 
                 if 'ignorar_poligono' in p_update and p_update['ignorar_poligono'] is not None:
@@ -580,11 +615,20 @@ def atualizar_ponto_geodesico(pid: int, data: dict) -> dict:
             if not nome_novo:
                 return {"error": "O nome do vértice não pode ser vazio.", "status_code": 400}
             
-            exists = execute_query(
-                "SELECT id FROM pontos WHERE levantamento_id = ? AND matricula_id = ? AND nome_vertice = ? AND tipo_ponto = ? AND id != ?",
-                params=(levantamento_id, pt_antigo["matricula_id"], nome_novo, data.get("tipo_ponto") or pt_antigo["tipo_ponto"], pid),
-                fetch_one=True
-            )
+            pt_des = pt_antigo.get("desenho_id")
+            pt_tipo_check = data.get("tipo_ponto") or pt_antigo["tipo_ponto"]
+            if pt_des is not None:
+                exists = execute_query(
+                    "SELECT id FROM pontos WHERE levantamento_id = ? AND desenho_id = ? AND nome_vertice = ? AND tipo_ponto = ? AND id != ?",
+                    params=(levantamento_id, pt_des, nome_novo, pt_tipo_check, pid),
+                    fetch_one=True
+                )
+            else:
+                exists = execute_query(
+                    "SELECT id FROM pontos WHERE levantamento_id = ? AND matricula_id IS ? AND desenho_id IS NULL AND nome_vertice = ? AND tipo_ponto = ? AND id != ?",
+                    params=(levantamento_id, pt_antigo["matricula_id"], nome_novo, pt_tipo_check, pid),
+                    fetch_one=True
+                )
             if exists:
                 return {"error": "Conflito de unicidade de nome para o mesmo tipo/matrícula.", "status_code": 400}
                 
@@ -680,35 +724,54 @@ def atualizar_ponto_geodesico(pid: int, data: dict) -> dict:
             )
             pt_antigo["metodo_posicionamento"] = metodo_posicionamento
             
-        # B. Valida e Prepara Matrícula
+        # B. Valida e Prepara Matrícula e Desenho
         matriculas_para_reordenar = set()
+        deletar_segs_antigos_des = None
         deletar_segs_antigos_mat = None
         if "matricula_id" in data:
+            from services.gestores.desenho_manager import garantir_desenho_da_matricula
             raw_mid = data.get("matricula_id")
             m_id = raw_mid if (raw_mid is not None and raw_mid > 0) else None
-            if m_id != pt_antigo["matricula_id"]:
-                # Validação de unicidade na matrícula de destino
+            des_antigo = pt_antigo.get("desenho_id")
+            novo_des_id = garantir_desenho_da_matricula(m_id) if m_id else None
+            if m_id != pt_antigo["matricula_id"] or novo_des_id != des_antigo:
+                # Validação de unicidade no desenho/matrícula de destino
                 pt_nome_val = data.get("nome_vertice") or pt_antigo["nome_vertice"]
                 pt_tipo_val = data.get("tipo_ponto") or pt_antigo["tipo_ponto"]
-                exists_dest = execute_query(
-                    "SELECT id FROM pontos WHERE levantamento_id = ? AND matricula_id IS ? AND nome_vertice = ? AND tipo_ponto = ? AND id != ?",
-                    params=(levantamento_id, m_id, pt_nome_val, pt_tipo_val, pid),
-                    fetch_one=True
-                )
+                if novo_des_id is not None:
+                    exists_dest = execute_query(
+                        "SELECT id FROM pontos WHERE levantamento_id = ? AND desenho_id = ? AND nome_vertice = ? AND tipo_ponto = ? AND id != ?",
+                        params=(levantamento_id, novo_des_id, pt_nome_val, pt_tipo_val, pid),
+                        fetch_one=True
+                    )
+                else:
+                    exists_dest = execute_query(
+                        "SELECT id FROM pontos WHERE levantamento_id = ? AND matricula_id IS ? AND desenho_id IS NULL AND nome_vertice = ? AND tipo_ponto = ? AND id != ?",
+                        params=(levantamento_id, m_id, pt_nome_val, pt_tipo_val, pid),
+                        fetch_one=True
+                    )
                 if exists_dest:
                     return {"error": f"Conflito de unicidade: já existe um vértice com nome '{pt_nome_val}' do tipo '{pt_tipo_val}' na matrícula de destino.", "status_code": 400}
 
                 campos_update.append("matricula_id = ?")
                 valores_update.append(m_id)
-            
-                # Limpa segmentos órfãos na matrícula antiga dentro da transação atômica
-                if pt_antigo["matricula_id"]:
+                campos_update.append("desenho_id = ?")
+                valores_update.append(novo_des_id)
+
+                # Só limpa/reordena segmentos antigos se mudou de desenho efetivo
+                if des_antigo and des_antigo != novo_des_id:
+                    deletar_segs_antigos_des = des_antigo
+                    if pt_antigo["matricula_id"]:
+                        matriculas_para_reordenar.add(pt_antigo["matricula_id"])
+                elif pt_antigo["matricula_id"] and not des_antigo:
                     deletar_segs_antigos_mat = pt_antigo["matricula_id"]
                     matriculas_para_reordenar.add(pt_antigo["matricula_id"])
-                
-                if m_id:
+
+                if m_id and novo_des_id != des_antigo:
                     matriculas_para_reordenar.add(m_id)
-                
+
+                pt_antigo["desenho_id"] = novo_des_id
+
             desc_mat = f"Vértice {pt_antigo['nome_vertice']} atrelado à matrícula ID {m_id} (anteriormente ID {pt_antigo['matricula_id']})."
             HistoricoCampoLogger.registrar_evento(
                 levantamento_id=levantamento_id,
@@ -836,8 +899,13 @@ def atualizar_ponto_geodesico(pid: int, data: dict) -> dict:
         with DatabaseManager() as conn:
             cursor = conn.cursor()
 
-            # 1. Limpa segmentos órfãos da matrícula anterior se a matrícula mudou
-            if deletar_segs_antigos_mat:
+            # 1. Limpa segmentos órfãos do desenho/matrícula anterior se mudou de desenho
+            if deletar_segs_antigos_des:
+                cursor.execute(
+                    "DELETE FROM segmentos WHERE levantamento_id = ? AND desenho_id = ? AND (ponto_inicio_id = ? OR ponto_fim_id = ?)",
+                    (levantamento_id, deletar_segs_antigos_des, pid, pid)
+                )
+            elif deletar_segs_antigos_mat:
                 cursor.execute(
                     "DELETE FROM segmentos WHERE levantamento_id = ? AND matricula_id = ? AND (ponto_inicio_id = ? OR ponto_fim_id = ?)",
                     (levantamento_id, deletar_segs_antigos_mat, pid, pid)
@@ -1108,11 +1176,13 @@ def vincular_ponto_matricula(levantamento_id: int, ponto_id: int, matricula_id: 
             return res
             
         elif modo == "compartilhar":
+            from services.gestores.desenho_manager import garantir_desenho_da_matricula
+            des_dest_id = garantir_desenho_da_matricula(int(matricula_id))
             nome_derivado = pt["nome_vertice"]
             
             exists = execute_query(
-                "SELECT id FROM pontos WHERE levantamento_id = ? AND matricula_id = ? AND nome_vertice = ? AND tipo_ponto = ?",
-                params=(levantamento_id, matricula_id, nome_derivado, pt["tipo_ponto"]),
+                "SELECT id FROM pontos WHERE levantamento_id = ? AND desenho_id = ? AND nome_vertice = ? AND tipo_ponto = ?",
+                params=(levantamento_id, des_dest_id, nome_derivado, pt["tipo_ponto"]),
                 fetch_one=True
             )
             if exists:
@@ -1120,7 +1190,7 @@ def vincular_ponto_matricula(levantamento_id: int, ponto_id: int, matricula_id: 
                 
             query_insert = """
                 INSERT INTO pontos (
-                    levantamento_id, matricula_id, nome_vertice, nome_original, tipo_ponto,
+                    levantamento_id, matricula_id, desenho_id, nome_vertice, nome_original, tipo_ponto,
                     lat, lon, alt, sigma_lat, sigma_lon, sigma_alt,
                     n_original, e_original, alt_original, lat_corrigido, lon_corrigido, alt_corrigido,
                     n_corrigido, e_corrigido, fuso_utm, hemisferio,
@@ -1128,7 +1198,7 @@ def vincular_ponto_matricula(levantamento_id: int, ponto_id: int, matricula_id: 
                     status_ponto, status_correcao, ponto_base_id, metodo_posicionamento,
                     arquivo_origem, camada_ciclo_vida, ponto_origem_id, ignorar_poligono
                 ) VALUES (
-                    ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?, ?,
                     ?, ?, ?, ?, ?, ?,
                     ?, ?, ?, ?, ?, ?,
                     ?, ?, ?, ?,
@@ -1138,7 +1208,7 @@ def vincular_ponto_matricula(levantamento_id: int, ponto_id: int, matricula_id: 
                 )
             """
             params_insert = (
-                levantamento_id, matricula_id, nome_derivado, pt.get("nome_original") or pt["nome_vertice"], pt["tipo_ponto"],
+                levantamento_id, matricula_id, des_dest_id, nome_derivado, pt.get("nome_original") or pt["nome_vertice"], pt["tipo_ponto"],
                 pt.get("lat"), pt.get("lon"), pt.get("alt"), pt.get("sigma_lat"), pt.get("sigma_lon"), pt.get("sigma_alt"),
                 pt.get("n_original"), pt.get("e_original"), pt.get("alt_original"), pt.get("lat_corrigido"), pt.get("lon_corrigido"), pt.get("alt_corrigido"),
                 pt.get("n_corrigido"), pt.get("e_corrigido"), pt.get("fuso_utm") or 22, pt.get("hemisferio") or "S",
@@ -1175,7 +1245,7 @@ def ordenar_vizinho_mais_proximo(levantamento_id: int, matricula_id: int) -> dic
             cursor.execute(
                 """
                 SELECT id, nome_vertice, tipo_ponto, lat, lon, lat_corrigido, lon_corrigido,
-                       n_original, e_original, status_ponto, matricula_id, sequencia_travada_id, ordem_caminhamento
+                       n_original, e_original, status_ponto, matricula_id, desenho_id, sequencia_travada_id, ordem_caminhamento
                 FROM pontos
                 WHERE levantamento_id = ? AND (ignorar_poligono IS NULL OR ignorar_poligono = 0)
                 """,
@@ -1184,12 +1254,14 @@ def ordenar_vizinho_mais_proximo(levantamento_id: int, matricula_id: int) -> dic
             todos_rows = [dict(r) for r in cursor.fetchall()]
 
             if matricula_id is None or matricula_id == 0:
-                pontos_filtrados = [p for p in todos_rows if p["matricula_id"] is None]
+                pontos_filtrados = [p for p in todos_rows if p["desenho_id"] is None and p["matricula_id"] is None]
             else:
-                pontos_filtrados = [p for p in todos_rows if p["matricula_id"] == matricula_id]
+                from services.gestores.desenho_manager import garantir_desenho_da_matricula
+                des_id = garantir_desenho_da_matricula(int(matricula_id), conn=conn)
+                pontos_filtrados = [p for p in todos_rows if p["desenho_id"] == des_id]
                 if not pontos_filtrados:
                     # Fallback para avulsos
-                    pontos_filtrados = [p for p in todos_rows if p["matricula_id"] is None]
+                    pontos_filtrados = [p for p in todos_rows if p["desenho_id"] is None and p["matricula_id"] is None]
 
             # Deduplica por (nome_vertice, tipo_ponto)
             # Prioriza: status_ponto == 'CORRIGIDO', depois maior id

@@ -31,20 +31,23 @@ logger = logging.getLogger(__name__)
 SNAP_TOLERANCIA_METROS = 0.02  # 2 cm: tolerância de snap para vértices preexistentes
 
 
-def _obter_pontos_perimetro_matricula(levantamento_id: int, matricula_id: int) -> List[Dict[str, Any]]:
-    """Recupera os pontos ativos do perímetro da matrícula ordenados por ordem_caminhamento."""
+def _obter_pontos_perimetro_matricula(levantamento_id: int, matricula_id: int, desenho_id: Optional[int] = None) -> List[Dict[str, Any]]:
+    """Recupera os pontos ativos do perímetro do desenho da matrícula ordenados por ordem_caminhamento."""
+    if desenho_id is None:
+        from services.gestores.desenho_manager import garantir_desenho_da_matricula
+        desenho_id = garantir_desenho_da_matricula(int(matricula_id))
     query = """
-        SELECT id, levantamento_id, matricula_id, nome_vertice, tipo_ponto,
+        SELECT id, levantamento_id, matricula_id, desenho_id, nome_vertice, tipo_ponto,
                lat, lon, alt, lat_corrigido, lon_corrigido, alt_corrigido,
                e_original, n_original, alt_original, e_corrigido, n_corrigido,
                fuso_utm, ordem_caminhamento, sigma_lat, sigma_lon, sigma_alt,
                sigma_e, sigma_n, sigma_z
         FROM pontos
-        WHERE levantamento_id = ? AND matricula_id = ? AND tipo_ponto != 'B'
+        WHERE levantamento_id = ? AND desenho_id = ? AND tipo_ponto != 'B'
           AND (ignorar_poligono IS NULL OR ignorar_poligono = 0)
         ORDER BY CASE WHEN ordem_caminhamento IS NULL OR ordem_caminhamento = 0 THEN 999999 ELSE ordem_caminhamento END ASC, id ASC
     """
-    rows = execute_query(query, params=(levantamento_id, matricula_id), fetch_all=True)
+    rows = execute_query(query, params=(levantamento_id, desenho_id), fetch_all=True)
     if not rows:
         raise ValueError("A matrícula não possui pontos cadastrados no perímetro.")
     if len(rows) < 3:
@@ -363,15 +366,24 @@ def _resolver_contexto(
       é cortado de volta em dois polígonos, um por matrícula, com área igual à área registrada.
     """
     row = execute_query(
-        "SELECT id, propriedade_id, numero_matricula, matricula_origem_desenho_id FROM matriculas WHERE id = ?",
+        "SELECT id, propriedade_id, numero_matricula, desenho_id FROM matriculas WHERE id = ?",
         params=(matricula_id,), fetch_one=True
     )
     if not row:
         raise ValueError(f"Matrícula ID {matricula_id} não encontrada.")
-    desenho_id = row["matricula_origem_desenho_id"] or row["id"]
+    from services.gestores.desenho_manager import garantir_desenho_da_matricula
+    desenho_id = int(row["desenho_id"]) if row["desenho_id"] is not None else garantir_desenho_da_matricula(int(matricula_id))
+    # Sincroniza eventuais matrículas inseridas via SQL legado apontando para o mesmo grupo
+    pendentes = execute_query(
+        "SELECT id FROM matriculas WHERE propriedade_id = ? AND desenho_id IS NULL AND matricula_origem_desenho_id IS NOT NULL",
+        params=(row["propriedade_id"],), fetch_all=True,
+    )
+    for pr in pendentes or []:
+        garantir_desenho_da_matricula(int(pr["id"]))
+    desenho_id = int(execute_query("SELECT desenho_id FROM matriculas WHERE id = ?", params=(matricula_id,), fetch_one=True)["desenho_id"])
     grupo_rows = execute_query(
-        "SELECT id, numero_matricula, area_ha FROM matriculas WHERE id = ? OR matricula_origem_desenho_id = ? ORDER BY id",
-        params=(desenho_id, desenho_id), fetch_all=True
+        "SELECT id, numero_matricula, area_ha, desenho_id FROM matriculas WHERE desenho_id = ? ORDER BY id",
+        params=(desenho_id,), fetch_all=True
     )
     grupo = [dict(g) for g in (grupo_rows or [])]
 
@@ -402,7 +414,7 @@ def _resolver_contexto(
             "para dividir o polígono entre as matrículas."
         )
     return {
-        "tipo": "SIMPLES", "desenho_id": matricula_id, "propriedade_id": row["propriedade_id"],
+        "tipo": "SIMPLES", "desenho_id": desenho_id, "propriedade_id": row["propriedade_id"],
         "modo_calc": modo, "alvo_calc": alvo, "area_alvo_m2": area_alvo_m2,
     }
 
@@ -431,7 +443,7 @@ def simular_divisao_offset(
 ) -> Dict[str, Any]:
     """Endpoint service: executa a simulação analítica do corte sem persistir dados no banco."""
     ctx = _resolver_contexto(levantamento_id, matricula_id, modo, alvo, area_alvo_m2, matricula_base_id)
-    pontos = _obter_pontos_perimetro_matricula(levantamento_id, ctx["desenho_id"])
+    pontos = _obter_pontos_perimetro_matricula(levantamento_id, matricula_id, desenho_id=ctx["desenho_id"])
     resultado = calcular_geometria_divisao(
         pontos=pontos,
         ponto_base_1_id=ponto_base_1_id,
@@ -502,20 +514,34 @@ def _capturar_estado(cursor, levantamento_id: int, mat_ids: List[int]) -> Dict[s
     """Estado das matrículas, ordem dos pontos e segmentos que a divisão vai alterar."""
     ph = _placeholders(mat_ids)
     cursor.execute(
-        f"SELECT id, numero_matricula, area_ha, matricula_origem_desenho_id FROM matriculas WHERE id IN ({ph})",
+        f"SELECT id, numero_matricula, area_ha, desenho_id, matricula_origem_desenho_id FROM matriculas WHERE id IN ({ph})",
         tuple(mat_ids),
     )
     matriculas = [dict(r) for r in cursor.fetchall()]
-    cursor.execute(
-        f"SELECT id, matricula_id, ordem_caminhamento FROM pontos WHERE levantamento_id = ? AND matricula_id IN ({ph})",
-        (levantamento_id, *mat_ids),
-    )
-    pontos = [dict(r) for r in cursor.fetchall()]
-    cursor.execute(
-        f"SELECT * FROM segmentos WHERE levantamento_id = ? AND matricula_id IN ({ph})",
-        (levantamento_id, *mat_ids),
-    )
-    segmentos = [dict(r) for r in cursor.fetchall()]
+    des_ids = list({m["desenho_id"] for m in matriculas if m.get("desenho_id") is not None})
+    if des_ids:
+        ph_d = _placeholders(des_ids)
+        cursor.execute(
+            f"SELECT id, matricula_id, desenho_id, ordem_caminhamento FROM pontos WHERE levantamento_id = ? AND (desenho_id IN ({ph_d}) OR matricula_id IN ({ph}))",
+            (levantamento_id, *des_ids, *mat_ids),
+        )
+        pontos = [dict(r) for r in cursor.fetchall()]
+        cursor.execute(
+            f"SELECT * FROM segmentos WHERE levantamento_id = ? AND (desenho_id IN ({ph_d}) OR matricula_id IN ({ph}))",
+            (levantamento_id, *des_ids, *mat_ids),
+        )
+        segmentos = [dict(r) for r in cursor.fetchall()]
+    else:
+        cursor.execute(
+            f"SELECT id, matricula_id, desenho_id, ordem_caminhamento FROM pontos WHERE levantamento_id = ? AND matricula_id IN ({ph})",
+            (levantamento_id, *mat_ids),
+        )
+        pontos = [dict(r) for r in cursor.fetchall()]
+        cursor.execute(
+            f"SELECT * FROM segmentos WHERE levantamento_id = ? AND matricula_id IN ({ph})",
+            (levantamento_id, *mat_ids),
+        )
+        segmentos = [dict(r) for r in cursor.fetchall()]
     return {"matriculas": matriculas, "pontos": pontos, "segmentos": segmentos}
 
 
@@ -523,22 +549,39 @@ def _impressao_estado(cursor, levantamento_id: int, mat_ids: List[int]) -> str:
     """Hash do estado atual das matrículas envolvidas: se mudar, o desfazer não é mais seguro."""
     ph = _placeholders(mat_ids)
     cursor.execute(
-        f"SELECT id, numero_matricula, area_ha, matricula_origem_desenho_id FROM matriculas WHERE id IN ({ph}) ORDER BY id",
+        f"SELECT id, numero_matricula, area_ha, desenho_id, matricula_origem_desenho_id FROM matriculas WHERE id IN ({ph}) ORDER BY id",
         tuple(mat_ids),
     )
-    mats = [tuple(r) for r in cursor.fetchall()]
-    cursor.execute(
-        "SELECT id, matricula_id, ordem_caminhamento, nome_vertice, e_original, n_original, e_corrigido, n_corrigido, lat, lon "
-        f"FROM pontos WHERE levantamento_id = ? AND matricula_id IN ({ph}) ORDER BY id",
-        (levantamento_id, *mat_ids),
-    )
-    pts = [tuple(r) for r in cursor.fetchall()]
-    cursor.execute(
-        "SELECT matricula_id, ponto_inicio_id, ponto_fim_id, confrontante_id, tipo_limite_sigef, anuencia_assinada "
-        f"FROM segmentos WHERE levantamento_id = ? AND matricula_id IN ({ph}) ORDER BY matricula_id, ponto_inicio_id, ponto_fim_id",
-        (levantamento_id, *mat_ids),
-    )
-    segs = [tuple(r) for r in cursor.fetchall()]
+    mats_rows = cursor.fetchall()
+    mats = [tuple(r) for r in mats_rows]
+    des_ids = sorted({r[3] for r in mats_rows if r[3] is not None})
+    if des_ids:
+        ph_d = _placeholders(des_ids)
+        cursor.execute(
+            "SELECT id, matricula_id, desenho_id, ordem_caminhamento, nome_vertice, e_original, n_original, e_corrigido, n_corrigido, lat, lon "
+            f"FROM pontos WHERE levantamento_id = ? AND (desenho_id IN ({ph_d}) OR matricula_id IN ({ph})) ORDER BY id",
+            (levantamento_id, *des_ids, *mat_ids),
+        )
+        pts = [tuple(r) for r in cursor.fetchall()]
+        cursor.execute(
+            "SELECT matricula_id, desenho_id, ponto_inicio_id, ponto_fim_id, confrontante_id, tipo_limite_sigef, anuencia_assinada "
+            f"FROM segmentos WHERE levantamento_id = ? AND (desenho_id IN ({ph_d}) OR matricula_id IN ({ph})) ORDER BY desenho_id, ponto_inicio_id, ponto_fim_id",
+            (levantamento_id, *des_ids, *mat_ids),
+        )
+        segs = [tuple(r) for r in cursor.fetchall()]
+    else:
+        cursor.execute(
+            "SELECT id, matricula_id, desenho_id, ordem_caminhamento, nome_vertice, e_original, n_original, e_corrigido, n_corrigido, lat, lon "
+            f"FROM pontos WHERE levantamento_id = ? AND matricula_id IN ({ph}) ORDER BY id",
+            (levantamento_id, *mat_ids),
+        )
+        pts = [tuple(r) for r in cursor.fetchall()]
+        cursor.execute(
+            "SELECT matricula_id, desenho_id, ponto_inicio_id, ponto_fim_id, confrontante_id, tipo_limite_sigef, anuencia_assinada "
+            f"FROM segmentos WHERE levantamento_id = ? AND matricula_id IN ({ph}) ORDER BY matricula_id, ponto_inicio_id, ponto_fim_id",
+            (levantamento_id, *mat_ids),
+        )
+        segs = [tuple(r) for r in cursor.fetchall()]
     return hashlib.sha256(json.dumps([mats, pts, segs], default=str).encode("utf-8")).hexdigest()
 
 
@@ -598,7 +641,12 @@ def desfazer_divisao(levantamento_id: int, snapshot_id: int) -> Dict[str, Any]:
                 )
 
             ph = _placeholders(mat_ids)
-            cur.execute(f"DELETE FROM segmentos WHERE levantamento_id = ? AND matricula_id IN ({ph})", (levantamento_id, *mat_ids))
+            des_ids_depois = list({r[0] for r in cur.execute(f"SELECT desenho_id FROM matriculas WHERE id IN ({ph}) AND desenho_id IS NOT NULL", tuple(mat_ids)).fetchall()})
+            if des_ids_depois:
+                ph_d = _placeholders(des_ids_depois)
+                cur.execute(f"DELETE FROM segmentos WHERE levantamento_id = ? AND (desenho_id IN ({ph_d}) OR matricula_id IN ({ph}))", (levantamento_id, *des_ids_depois, *mat_ids))
+            else:
+                cur.execute(f"DELETE FROM segmentos WHERE levantamento_id = ? AND matricula_id IN ({ph})", (levantamento_id, *mat_ids))
             criados = depois.get("pontos_criados") or []
             if criados:
                 cur.execute(
@@ -607,16 +655,18 @@ def desfazer_divisao(levantamento_id: int, snapshot_id: int) -> Dict[str, Any]:
                 )
             for pt in antes["pontos"]:
                 cur.execute(
-                    "UPDATE pontos SET matricula_id = ?, ordem_caminhamento = ? WHERE id = ?",
-                    (pt["matricula_id"], pt["ordem_caminhamento"], pt["id"]),
+                    "UPDATE pontos SET matricula_id = ?, desenho_id = ?, ordem_caminhamento = ? WHERE id = ?",
+                    (pt["matricula_id"], pt.get("desenho_id"), pt["ordem_caminhamento"], pt["id"]),
                 )
             for m in antes["matriculas"]:
                 cur.execute(
-                    "UPDATE matriculas SET numero_matricula = ?, area_ha = ?, matricula_origem_desenho_id = ? WHERE id = ?",
-                    (m["numero_matricula"], m["area_ha"], m["matricula_origem_desenho_id"], m["id"]),
+                    "UPDATE matriculas SET numero_matricula = ?, area_ha = ?, desenho_id = ?, matricula_origem_desenho_id = ? WHERE id = ?",
+                    (m["numero_matricula"], m["area_ha"], m.get("desenho_id"), m.get("matricula_origem_desenho_id"), m["id"]),
                 )
             if depois.get("matricula_criada_id"):
                 cur.execute("DELETE FROM matriculas WHERE id = ?", (depois["matricula_criada_id"],))
+            if depois.get("desenho_criado_id"):
+                cur.execute("DELETE FROM desenhos WHERE id = ? AND NOT EXISTS (SELECT 1 FROM matriculas WHERE desenho_id = ?)", (depois["desenho_criado_id"], depois["desenho_criado_id"]))
             for sg in antes["segmentos"]:
                 colunas = list(sg.keys())
                 cur.execute(
@@ -665,7 +715,7 @@ def executar_divisao_offset(
     desenho_id = ctx["desenho_id"]
     prop_id = ctx["propriedade_id"]
 
-    pontos_originais = _obter_pontos_perimetro_matricula(levantamento_id, desenho_id)
+    pontos_originais = _obter_pontos_perimetro_matricula(levantamento_id, matricula_id, desenho_id=desenho_id)
     geo_res = calcular_geometria_divisao(
         pontos=pontos_originais,
         ponto_base_1_id=ponto_base_1_id,
@@ -708,6 +758,7 @@ def executar_divisao_offset(
     ids_afetados = [matricula_id] if ctx["tipo"] == "SIMPLES" else [ctx["mat_base"]["id"], ctx["mat_fundo"]["id"]]
     pontos_criados: List[int] = []
     matricula_criada_id: Optional[int] = None
+    desenho_criado_id: Optional[int] = None
 
     with DatabaseManager() as conn:  # commit no sucesso, rollback em qualquer exceção
         cursor = conn.cursor()
@@ -715,12 +766,17 @@ def executar_divisao_offset(
 
         # Segmentos antigos do desenho (herança de confrontante/limite/anuência)
         cursor.execute(
-            f"SELECT {COLUNAS_SELECT_SEGMENTOS} FROM segmentos WHERE levantamento_id = ? AND matricula_id = ?",
+            f"SELECT {COLUNAS_SELECT_SEGMENTOS} FROM segmentos WHERE levantamento_id = ? AND desenho_id = ?",
             (levantamento_id, desenho_id)
         )
         segmentos_antigos = segmentos_antigos_para_dicts(cursor.fetchall())
 
-        # 1. Define as matrículas donas de cada lote
+        # 1. Define as matrículas e desenhos donos de cada lote
+        cursor.execute("INSERT INTO desenhos (propriedade_id, nome) VALUES (?, NULL)", (prop_id,))
+        desenho_rem = int(cursor.lastrowid)
+        desenho_criado_id = desenho_rem
+        desenho_base = int(desenho_id)
+
         if ctx["tipo"] == "SIMPLES":
             cursor.execute(
                 "SELECT numero_matricula, denominacao, ccir, itr, cri_comarca, cri_circunscricao, "
@@ -742,16 +798,16 @@ def executar_divisao_offset(
             if nome_b.upper() == nome_a.upper():
                 nome_b = _nome_matricula_livre(prop_id, f"{base_b} (2)")
 
-            # Nova matrícula com desenho PRÓPRIO (matricula_origem_desenho_id = NULL)
+            # Nova matrícula com desenho PRÓPRIO (`desenho_rem`)
             cursor.execute(
                 """
                 INSERT INTO matriculas (
-                    propriedade_id, numero_matricula, denominacao, ccir, itr, area_ha,
+                    propriedade_id, desenho_id, numero_matricula, denominacao, ccir, itr, area_ha,
                     cri_comarca, cri_circunscricao, livro_registro, folha_registro, georreferenciamento
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    prop_id, nome_b, f"Desmembramento de {denom_orig or num_orig}".strip(),
+                    prop_id, desenho_rem, nome_b, f"Desmembramento de {denom_orig or num_orig}".strip(),
                     row_mat["ccir"], row_mat["itr"], geo_res["lote_remanescente"]["area_ha"],
                     row_mat["cri_comarca"], row_mat["cri_circunscricao"],
                     row_mat["livro_registro"], row_mat["folha_registro"], row_mat["georreferenciamento"],
@@ -766,24 +822,26 @@ def executar_divisao_offset(
             nome_resultado_a, nome_resultado_b = nome_a, nome_b
         else:
             dono_base, dono_rem = ctx["mat_base"]["id"], ctx["mat_fundo"]["id"]
-            # A matrícula derivada deixa de usar o desenho da outra
-            derivada_id = dono_rem if dono_base == desenho_id else dono_base
-            cursor.execute("UPDATE matriculas SET matricula_origem_desenho_id = NULL WHERE id = ?", (derivada_id,))
+            # Separa as duas matrículas em desenhos independentes (`desenho_base` e `desenho_rem`)
+            cursor.execute("UPDATE matriculas SET desenho_id = ?, matricula_origem_desenho_id = NULL WHERE id = ?", (desenho_base, dono_base))
+            cursor.execute("UPDATE matriculas SET desenho_id = ?, matricula_origem_desenho_id = NULL WHERE id = ?", (desenho_rem, dono_rem))
             nome_resultado_a = ctx["mat_base"]["numero_matricula"]
             nome_resultado_b = ctx["mat_fundo"]["numero_matricula"]
 
+        desenho_por_dono = {dono_base: desenho_base, dono_rem: desenho_rem}
+
         # 2. Helpers de gravação de pontos
-        def _inserir_vertice_corte(mat_id: int, nome: str, c: Dict[str, Any]) -> int:
+        def _inserir_vertice_corte(mat_id: int, des_id: int, nome: str, c: Dict[str, Any]) -> int:
             cursor.execute(
                 """
                 INSERT INTO pontos (
-                    levantamento_id, matricula_id, nome_vertice, tipo_ponto,
+                    levantamento_id, matricula_id, desenho_id, nome_vertice, tipo_ponto,
                     lat, lon, alt, lat_corrigido, lon_corrigido, alt_corrigido,
                     e_original, n_original, alt_original, e_corrigido, n_corrigido,
                     fuso_utm, status_ponto, status_correcao, metodo_posicionamento,
                     camada_ciclo_vida, sigma_e, sigma_n, sigma_z, sigma_lat, sigma_lon, sigma_alt
                 ) VALUES (
-                    ?, ?, ?, 'V',
+                    ?, ?, ?, ?, 'V',
                     ?, ?, ?, ?, ?, ?,
                     ?, ?, ?, ?, ?,
                     ?, 'CORRIGIDO', 'CORRIGIDO', 'PA1',
@@ -791,7 +849,7 @@ def executar_divisao_offset(
                 )
                 """,
                 (
-                    levantamento_id, mat_id, nome,
+                    levantamento_id, mat_id, des_id, nome,
                     c["lat"], c["lon"], c["altitude"], c["lat"], c["lon"], c["altitude"],
                     c["este"], c["norte"], c["altitude"], c["este"], c["norte"],
                     fuso
@@ -800,11 +858,12 @@ def executar_divisao_offset(
             pontos_criados.append(cursor.lastrowid)
             return cursor.lastrowid
 
-        def _clonar_ponto(pid: int, mat_id: int) -> int:
+        def _clonar_ponto(pid: int, mat_id: int, des_id: int) -> int:
             cursor.execute("SELECT * FROM pontos WHERE id = ?", (pid,))
             dados = dict(cursor.fetchone())
             dados.pop("id", None)
             dados["matricula_id"] = mat_id
+            dados["desenho_id"] = des_id
             colunas = list(dados.keys())
             cursor.execute(
                 f"INSERT INTO pontos ({', '.join(colunas)}) VALUES ({', '.join('?' for _ in colunas)})",
@@ -814,7 +873,7 @@ def executar_divisao_offset(
             return cursor.lastrowid
 
         # 3. Monta o anel de cada lote
-        def _montar_anel(poly_target: Polygon, dono: int):
+        def _montar_anel(poly_target: Polygon, dono: int, des_dono: int):
             coords_poly = list(poly_target.exterior.coords)[:-1]
             ids: List[int] = []
             remap: Dict[int, int] = {}   # id original -> clone usado neste anel
@@ -825,20 +884,20 @@ def executar_divisao_offset(
                     if math.hypot(ce - c["este"], cn - c["norte"]) < 0.01:
                         exist = c.get("vertice_existente_id")
                         if exist:
-                            if dono == desenho_id:
+                            if des_dono == desenho_id:
                                 pid = exist
                             else:
-                                pid = _clonar_ponto(exist, dono)
+                                pid = _clonar_ponto(exist, dono, des_dono)
                                 remap[exist] = pid
                         else:
-                            pid = _inserir_vertice_corte(dono, nomes_corte[k], c)
+                            pid = _inserir_vertice_corte(dono, des_dono, nomes_corte[k], c)
                         break
                 if pid is None:
                     prox = min(pontos_originais, key=lambda pt: math.hypot(ce - _coord_ponto(pt)[0], cn - _coord_ponto(pt)[1]))
                     ex, ny = _coord_ponto(prox)
                     if math.hypot(ce - ex, cn - ny) < 0.01:
                         pid = prox["id"]
-                        if dono != desenho_id:
+                        if des_dono != desenho_id or prox.get("matricula_id") != dono:
                             movidos.append(pid)
                 if pid is not None and (not ids or ids[-1] != pid):
                     ids.append(pid)
@@ -855,14 +914,15 @@ def executar_divisao_offset(
         aneis: Dict[str, List[int]] = {}
         segs_novos: Dict[str, list] = {}
         for chave, poly_target, dono in (("base", base_poly, dono_base), ("rem", rem_poly, dono_rem)):
-            ids, remap, movidos = _montar_anel(poly_target, dono)
+            des_dono = desenho_por_dono[dono]
+            ids, remap, movidos = _montar_anel(poly_target, dono, des_dono)
             if len(ids) < 3:
                 raise ValueError("Falha ao montar o perímetro de um dos lotes (menos de 3 vértices).")
 
             if movidos:
                 cursor.execute(
-                    f"UPDATE pontos SET matricula_id = ? WHERE levantamento_id = ? AND id IN ({','.join('?' for _ in movidos)})",
-                    (dono, levantamento_id, *movidos)
+                    f"UPDATE pontos SET matricula_id = ?, desenho_id = ? WHERE levantamento_id = ? AND id IN ({','.join('?' for _ in movidos)})",
+                    (dono, des_dono, levantamento_id, *movidos)
                 )
             for ordem_idx, pid in enumerate(ids, start=1):
                 cursor.execute("UPDATE pontos SET ordem_caminhamento = ? WHERE id = ?", (ordem_idx, pid))
@@ -878,16 +938,17 @@ def executar_divisao_offset(
 
         query_seg = f"""
             INSERT INTO segmentos (
-                levantamento_id, matricula_id, ponto_inicio_id, ponto_fim_id,
+                levantamento_id, matricula_id, desenho_id, ponto_inicio_id, ponto_fim_id,
                 {", ".join(CAMPOS_HERDADOS)}
-            ) VALUES (?, ?, ?, ?, {", ".join("?" for _ in CAMPOS_HERDADOS)})
+            ) VALUES (?, ?, ?, ?, ?, {", ".join("?" for _ in CAMPOS_HERDADOS)})
         """
-        cursor.execute("DELETE FROM segmentos WHERE levantamento_id = ? AND matricula_id = ?", (levantamento_id, desenho_id))
+        cursor.execute("DELETE FROM segmentos WHERE levantamento_id = ? AND desenho_id = ?", (levantamento_id, desenho_id))
         for chave, dono in (("base", dono_base), ("rem", dono_rem)):
-            cursor.execute("DELETE FROM segmentos WHERE levantamento_id = ? AND matricula_id = ?", (levantamento_id, dono))
+            des_dono = desenho_por_dono[dono]
+            cursor.execute("DELETE FROM segmentos WHERE levantamento_id = ? AND desenho_id = ?", (levantamento_id, des_dono))
             for pt_ini, pt_fim, info in segs_novos[chave]:
                 cursor.execute(query_seg, (
-                    levantamento_id, dono, pt_ini, pt_fim,
+                    levantamento_id, dono, des_dono, pt_ini, pt_fim,
                     *(info[campo] for campo in CAMPOS_HERDADOS)
                 ))
 
@@ -907,7 +968,7 @@ def executar_divisao_offset(
                 levantamento_id, ctx["tipo"], descricao_snap,
                 json.dumps(estado_antes, default=str),
                 json.dumps({"matriculas": ids_depois, "pontos_criados": pontos_criados,
-                            "matricula_criada_id": matricula_criada_id}),
+                            "matricula_criada_id": matricula_criada_id, "desenho_criado_id": desenho_criado_id}),
                 _impressao_estado(cursor, levantamento_id, ids_depois),
             ),
         )

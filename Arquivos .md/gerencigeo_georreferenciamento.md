@@ -157,14 +157,28 @@ Módulo analítico de alta precisão para partição e desmembramento automátic
 
 **Cenário 1 – uma matrícula vira duas (AREAS_IGUAIS / AREA_DEFINIDA):**
 1. A matrícula de origem fica com o lote da base (Gleba A); o número oficial é preservado (só muda se `nome_gleba_a` for informado) e a área é atualizada.
-2. Cria a Gleba B com desenho PRÓPRIO (`matricula_origem_desenho_id` = NULL) e copia CCIR, ITR, comarca, circunscrição, livro, folha e georreferenciamento.
+2. Cria a Gleba B com desenho PRÓPRIO (`desenho_id` exclusivo na tabela `desenhos`, `matricula_origem_desenho_id` = NULL) e copia CCIR, ITR, comarca, circunscrição, livro, folha e georreferenciamento.
 3. Insere os vértices de corte (Tipo V). Se o corte cai a menos de 2 cm de um vértice existente, ele é reutilizado (clonado na outra gleba) em vez de criar V duplicado.
 4. Refaz os segmentos de ambas as glebas herdando confrontante, tipo de limite, método e anuência das divisas antigas. A nova divisa de corte nasce sem confrontante (preencher manualmente).
 
 **Cenário 2 – perímetro unificado com 2 matrículas (SEPARAR_MATRICULAS):**
-- Aplica-se quando duas matrículas compartilham um desenho (`matricula_origem_desenho_id`). O corte usa a **área registrada** (`area_ha`) da matrícula escolhida como base; a outra recebe o restante.
-- Cada matrícula passa a ter perímetro próprio, o vínculo de desenho é removido e número e área registrada permanecem intactos. Divergência > 1% entre a soma das áreas registradas e a área do polígono gera aviso.
+- Aplica-se quando duas matrículas compartilham o mesmo desenho (`desenhos` / `desenho_id` em comum, com retrocompatibilidade legada para `matricula_origem_desenho_id`). O corte usa a **área registrada** (`area_ha`) da matrícula escolhida como base; a outra recebe o restante.
+- Cada matrícula passa a ter seu próprio registro em `desenhos` (perímetro próprio), o vínculo compartilhado é separado e número e área registrada permanecem intactos. Divergência > 1% entre a soma das áreas registradas e a área do polígono gera aviso.
 - Perímetros unificados com 3+ matrículas não são suportados (mensagem de erro). Em modo simples, uma matrícula unificada é rejeitada.
+
+---
+
+## 8. Entidade `desenhos` e Vinculação Simétrica de Matrículas (Alternativa B)
+
+A geometria perimetral (`pontos`, `segmentos` e `banco_pontos`) é associada à entidade de primeira classe `desenhos`, e todas as matrículas vinculadas a um mesmo perímetro apontam simetricamente para o mesmo `desenho_id` (sem hierarquia assimétrica de "matrícula mãe/filha"):
+- **Tabelas e Colunas**: `desenhos (id, propriedade_id, nome, updated_at)` e coluna `desenho_id` em `matriculas`, `pontos`, `segmentos` e `banco_pontos` (mantendo `matricula_origem_desenho_id` apenas em estado legado/nulo para retrocompatibilidade).
+- **Migração & Triggers**: `migrar_entidade_desenhos(conn)` agrupa automaticamente vínculos anteriores e cria `desenhos` individuais para matrículas avulsas; triggers SQL (`trg_*_auto_desenho`) preenchem `desenho_id` automaticamente em inserções legadas.
+- **Endpoints REST (`/desenhos/*` e `/matriculas/*`)**:
+  - `GET /propriedades/{id}/desenhos` e `GET /levantamentos/{id}/desenhos`: lista desenhos com contagem de pontos, segmentos, banco de pontos e matrículas vinculadas.
+  - `POST /desenhos/vincular`: vincula N matrículas da mesma propriedade a um desenho comum (`desenho_id` ou nome customizado), protegendo geometria existente independentemente da ordem dos IDs e retornando `409 Conflict` (`conflito_desenhos`) quando 2+ desenhos possuem dados para escolha explícita (`acao_conflito`).
+  - `PUT /desenhos/{id}`: renomeia um desenho.
+  - `POST /matriculas/{id}/desvincular-desenho`: move a matrícula para um desenho próprio (opcionalmente clonando vértices e segmentos com `copiar_geometria=true`).
+  - `DELETE /matriculas/{id}`: transfere referências legadas de `matricula_id` antes da remoção quando há outras matrículas no mesmo `desenho_id`, preservando intacta a geometria compartilhada.
 
 **Desfazer:** cada divisão grava, na mesma transação, um retrato do estado anterior (tabela `divisao_lotes_snapshots`).
 - `GET /levantamentos/{id}/divisao-offset/ultima` informa a última divisão não desfeita e se ainda pode ser revertida.

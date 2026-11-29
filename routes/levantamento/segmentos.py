@@ -738,7 +738,7 @@ def get_segmentos(id: int):
             FROM segmentos s
             JOIN pontos p_ini ON s.ponto_inicio_id = p_ini.id
             JOIN pontos p_fim ON s.ponto_fim_id = p_fim.id
-            JOIN matriculas m ON s.matricula_id = m.id
+            LEFT JOIN matriculas m ON s.matricula_id = m.id
             LEFT JOIN confrontantes c ON s.confrontante_id = c.id
             LEFT JOIN pessoas p ON c.pessoa_id = p.id
             WHERE s.levantamento_id = ?
@@ -758,11 +758,13 @@ def create_segmento(id: int, s: SegmentoCreate):
             confrontante_id=s.confrontante_id,
         )
     try:
+        from services.gestores.desenho_manager import garantir_desenho_da_matricula
+        des_id = garantir_desenho_da_matricula(int(s.matricula_id)) if s.matricula_id else None
         query = """
-            INSERT INTO segmentos (levantamento_id, matricula_id, ponto_inicio_id, ponto_fim_id, confrontante_id, tipo_limite_sigef, metodo_posicionamento_sigef)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO segmentos (levantamento_id, matricula_id, desenho_id, ponto_inicio_id, ponto_fim_id, confrontante_id, tipo_limite_sigef, metodo_posicionamento_sigef)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """
-        execute_query(query, params=(id, s.matricula_id, s.ponto_inicio_id, s.ponto_fim_id, s.confrontante_id, s.tipo_limite_sigef, s.metodo_posicionamento_sigef), commit=True)
+        execute_query(query, params=(id, s.matricula_id, des_id, s.ponto_inicio_id, s.ponto_fim_id, s.confrontante_id, s.tipo_limite_sigef, s.metodo_posicionamento_sigef), commit=True)
         return {"message": "Segmento criado com sucesso"}
     except Exception as e:
         if isinstance(e, HTTPException): raise e
@@ -809,6 +811,13 @@ def update_segmento(sid: int, s: SegmentoUpdate):
             if col in allowed_cols:
                 updates.append(f"{col} = ?")
                 params.append(val)
+
+        if "matricula_id" in fields:
+            from services.gestores.desenho_manager import garantir_desenho_da_matricula
+            nova_mat = fields["matricula_id"]
+            novo_des = garantir_desenho_da_matricula(int(nova_mat)) if nova_mat else None
+            updates.append("desenho_id = ?")
+            params.append(novo_des)
 
         if not updates:
             return {"message": "Nenhum campo válido para atualização"}
@@ -859,11 +868,13 @@ def get_resumo_confrontantes_matricula(id: int, matricula_id: int):
         from pyproj import Geod
         geod = Geod(ellps="GRS80")
 
-        row_orig = execute_query("SELECT matricula_origem_desenho_id FROM matriculas WHERE id = ?", params=(matricula_id,), fetch_one=True)
-        target_id = (row_orig["matricula_origem_desenho_id"] if row_orig and row_orig["matricula_origem_desenho_id"] else matricula_id)
+        from services.gestores.desenho_manager import obter_desenho_da_matricula
+        des_id = obter_desenho_da_matricula(matricula_id)
+        filtro_col = "s.desenho_id = ?" if des_id is not None else "s.matricula_id = ?"
+        filtro_val = des_id if des_id is not None else matricula_id
 
         segs = execute_query(
-            """
+            f"""
             SELECT s.id, s.confrontante_id, s.tipo_limite_sigef, s.anuencia_assinada,
                    pi.nome_vertice AS de, pf.nome_vertice AS para,
                    pi.lat AS lat1, pi.lon AS lon1, pf.lat AS lat2, pf.lon AS lon2,
@@ -874,12 +885,12 @@ def get_resumo_confrontantes_matricula(id: int, matricula_id: int):
             JOIN pontos pf ON pf.id = s.ponto_fim_id
             LEFT JOIN confrontantes c ON c.id = s.confrontante_id
             LEFT JOIN pessoas pe ON pe.id = c.pessoa_id
-            WHERE s.levantamento_id = ? AND s.matricula_id = ?
+            WHERE s.levantamento_id = ? AND {filtro_col}
               -- Cartório usa só o arquivo homologado: o caminhamento de Campo nunca entra (senão cruza o polígono)
               AND (s.origem_homologada = 1 OR (pi.origem_homologada = 1 AND pf.origem_homologada = 1))
             ORDER BY CASE WHEN pi.ordem_caminhamento IS NULL OR pi.ordem_caminhamento = 0 THEN 999999 ELSE pi.ordem_caminhamento END, s.id
             """,
-            params=(id, target_id), fetch_all=True
+            params=(id, filtro_val), fetch_all=True
         )
 
         def comprimento(r):
@@ -946,14 +957,20 @@ def marcar_anuencia_assinada_confrontante(id: int, matricula_id: int, confrontan
     """Marca/desmarca a anuência assinada em todas as divisas do confrontante nesta matrícula."""
     verificar_levantamento_arquivado(id)
     try:
-        row_orig = execute_query("SELECT matricula_origem_desenho_id FROM matriculas WHERE id = ?", params=(matricula_id,), fetch_one=True)
-        target_id = (row_orig["matricula_origem_desenho_id"] if row_orig and row_orig["matricula_origem_desenho_id"] else matricula_id)
+        from services.gestores.desenho_manager import obter_desenho_da_matricula
+        des_id = obter_desenho_da_matricula(matricula_id)
         with DatabaseManager() as conn:
             cursor = conn.cursor()
-            cursor.execute(
-                "UPDATE segmentos SET anuencia_assinada = ? WHERE levantamento_id = ? AND matricula_id = ? AND confrontante_id = ?",
-                (1 if payload.assinada else 0, id, target_id, confrontante_id)
-            )
+            if des_id is not None:
+                cursor.execute(
+                    "UPDATE segmentos SET anuencia_assinada = ? WHERE levantamento_id = ? AND desenho_id = ? AND confrontante_id = ?",
+                    (1 if payload.assinada else 0, id, des_id, confrontante_id)
+                )
+            else:
+                cursor.execute(
+                    "UPDATE segmentos SET anuencia_assinada = ? WHERE levantamento_id = ? AND matricula_id = ? AND confrontante_id = ?",
+                    (1 if payload.assinada else 0, id, matricula_id, confrontante_id)
+                )
             status = sincronizar_assinatura(cursor, id, confrontante_id)
             conn.commit()
         return {"sucesso": True, "status_anuencia": status}
@@ -984,20 +1001,22 @@ def definir_dispensa_anuencia(id: int, confrontante_id: int, payload: DispensaAn
 @router.get("/levantamentos/{id}/matriculas/{matricula_id}/confrontantes-ativos")
 def get_confrontantes_ativos_matricula(id: int, matricula_id: int):
     try:
-        row_orig = execute_query("SELECT matricula_origem_desenho_id FROM matriculas WHERE id = ?", params=(matricula_id,), fetch_one=True)
-        target_id = (row_orig["matricula_origem_desenho_id"] if row_orig and row_orig["matricula_origem_desenho_id"] else matricula_id)
+        from services.gestores.desenho_manager import obter_desenho_da_matricula
+        des_id = obter_desenho_da_matricula(matricula_id)
+        filtro_col = "s.desenho_id = ?" if des_id is not None else "s.matricula_id = ?"
+        filtro_val = des_id if des_id is not None else matricula_id
 
         rows = execute_query(
-            """
+            f"""
             SELECT c.id, p.nome, p.cpf_cnpj, c.matricula_imovel, c.lote, c.caminho_matricula_pdf
             FROM segmentos s
             JOIN confrontantes c ON s.confrontante_id = c.id
             JOIN pessoas p ON c.pessoa_id = p.id
-            WHERE s.levantamento_id = ? AND s.matricula_id = ?
+            WHERE s.levantamento_id = ? AND {filtro_col}
             GROUP BY c.id
             ORDER BY p.nome ASC
             """,
-            params=(id, target_id),
+            params=(id, filtro_val),
             fetch_all=True
         )
         return [dict(r) for r in rows]

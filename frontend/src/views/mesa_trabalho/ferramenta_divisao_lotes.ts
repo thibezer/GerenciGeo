@@ -114,14 +114,14 @@ export class FerramentaDivisaoLotes {
     this.removerPainel();
   }
 
-  /** Matrícula dona do desenho e as matrículas que compartilham esse perímetro (gleba unificada). */
+  /** Desenho ativo e as matrículas que compartilham esse perímetro (gleba unificada). */
   private obterGrupo(): { desenhoId: number; grupo: any[] } {
     const lista = this.ctx.matriculasList || [];
     const atual = lista.find(m => String(m.id) === String(this.ctx.currentMatriculaId));
-    const desenhoId = Number(atual?.matricula_origem_desenho_id || this.ctx.currentMatriculaId);
-    const grupo = lista.filter(
-      m => Number(m.id) === desenhoId || Number(m.matricula_origem_desenho_id) === desenhoId
-    );
+    const desenhoId = atual?.desenho_id != null ? Number(atual.desenho_id) : 0;
+    const grupo = desenhoId > 0
+      ? lista.filter(m => m.desenho_id != null && Number(m.desenho_id) === desenhoId)
+      : (atual ? [atual] : []);
     return { desenhoId, grupo };
   }
 
@@ -132,7 +132,11 @@ export class FerramentaDivisaoLotes {
     if (ids.length !== 2) return [];
     const pts = ids
       .map(id => todos.find(p => String(p.id) === String(id)))
-      .filter((p): p is any => Boolean(p) && String(p.matricula_id) === String(desenhoId));
+      .filter((p): p is any => Boolean(p) && (
+        desenhoId > 0
+          ? Number(p.desenho_id) === desenhoId
+          : String(p.matricula_id) === String(this.ctx.currentMatriculaId)
+      ));
     return pts.length === 2 ? pts : [];
   }
 

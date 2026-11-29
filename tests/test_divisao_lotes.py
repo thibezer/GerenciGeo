@@ -123,6 +123,8 @@ class TestDivisaoLotesPersistencia(unittest.TestCase):
                     "VALUES (?, ?, ?, ?, 'CERCA', 'PG1')",
                     (self.lev, self.mat_p, self.pids[i], self.pids[(i + 1) % len(self.pids)]),
                 )
+        from services.gestores.desenho_manager import garantir_desenho_da_matricula
+        garantir_desenho_da_matricula(self.mat_p)
 
     def tearDown(self):
         with DatabaseManager() as conn:
@@ -132,8 +134,9 @@ class TestDivisaoLotesPersistencia(unittest.TestCase):
             c.execute("DELETE FROM pontos WHERE levantamento_id = ?", (self.lev,))
             c.execute("DELETE FROM historico_alteracoes_campo WHERE levantamento_id = ?", (self.lev,))
             c.execute("DELETE FROM levantamentos WHERE id = ?", (self.lev,))
-            c.execute("UPDATE matriculas SET matricula_origem_desenho_id = NULL WHERE propriedade_id = ?", (self.prop,))
+            c.execute("UPDATE matriculas SET matricula_origem_desenho_id = NULL, desenho_id = NULL WHERE propriedade_id = ?", (self.prop,))
             c.execute("DELETE FROM matriculas WHERE propriedade_id = ?", (self.prop,))
+            c.execute("DELETE FROM desenhos WHERE propriedade_id = ?", (self.prop,))
             c.execute("DELETE FROM propriedades WHERE id = ?", (self.prop,))
 
     def _segmentos(self, mat_id):
@@ -196,7 +199,7 @@ class TestDivisaoLotesPersistencia(unittest.TestCase):
                             params=(self.lev,), fetch_all=True)
         segs = execute_query("SELECT id, matricula_id, ponto_inicio_id, ponto_fim_id, tipo_limite_sigef FROM segmentos "
                              "WHERE levantamento_id = ? ORDER BY id", params=(self.lev,), fetch_all=True)
-        mats = execute_query("SELECT id, numero_matricula, area_ha, matricula_origem_desenho_id FROM matriculas "
+        mats = execute_query("SELECT id, numero_matricula, area_ha, desenho_id FROM matriculas "
                              "WHERE propriedade_id = ? ORDER BY id", params=(self.prop,), fetch_all=True)
         return [tuple(r) for r in pts], [tuple(r) for r in segs], [tuple(r) for r in mats]
 
@@ -223,6 +226,9 @@ class TestDivisaoLotesPersistencia(unittest.TestCase):
                 (self.prop, self.area_total_m2 * 0.4 / 10000.0, self.mat_p),
             )
             mat_d = c.lastrowid
+        from services.gestores.desenho_manager import garantir_desenho_da_matricula
+        garantir_desenho_da_matricula(self.mat_p)
+        garantir_desenho_da_matricula(mat_d)
         antes = self._estado()
         res = executar_divisao_offset(self.lev, mat_d, self.pids[0], self.pids[1], "SEPARAR_MATRICULAS", matricula_base_id=mat_d)
         desfazer_divisao(self.lev, res["snapshot_id"])

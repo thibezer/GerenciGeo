@@ -487,8 +487,9 @@ def gerar_anexo_usufruto_drl_html(
     """
     dados = dados_comuns if dados_comuns is not None else obter_dados_comuns(lev_id, matricula_id)
     mat_desenho_id = dados.get("matricula_desenho_id") or matricula_id
+    des_id = dados.get("desenho_id")
     if precarregado is None:
-        precarregado = _prefetch_confrontantes(lev_id, mat_desenho_id, [confrontante_id], matricula_id=matricula_id)
+        precarregado = _prefetch_confrontantes(lev_id, mat_desenho_id, [confrontante_id], matricula_id=matricula_id, desenho_id=des_id)
     pre = precarregado.get(confrontante_id)
     if not pre or not pre.get("conf"):
         raise NaoEncontrado(f"Confrontante ID {confrontante_id} não encontrado para este levantamento.")

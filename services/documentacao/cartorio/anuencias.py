@@ -21,6 +21,7 @@ from services.documentacao.cartorio.data_fetcher import (
     gerar_tabela_divisas_html,
     obter_dados_comuns,
     obter_segmentos_detalhados_lote,
+    resolver_desenho_da_matricula,
     resolver_matricula_desenho,
 )
 from services.documentacao.cartorio.laudos_imovel import gerar_js_inicializacao_mapas
@@ -88,7 +89,7 @@ _SQL_CONFRONTANTES = """
 """
 
 
-def _prefetch_confrontantes(lev_id: int, mat_desenho_id: int, ids: list[int], matricula_id: int | None = None) -> dict:
+def _prefetch_confrontantes(lev_id: int, mat_desenho_id: int, ids: list[int], matricula_id: int | None = None, desenho_id: int | None = None) -> dict:
     """Carrega, em poucas consultas, confrontante + coproprietários + segmentos de todos os ids."""
     ids = list(dict.fromkeys(ids))
     if not ids:
@@ -103,39 +104,62 @@ def _prefetch_confrontantes(lev_id: int, mat_desenho_id: int, ids: list[int], ma
     coprops = defaultdict(list)
     for cp in rows_cp or []:
         coprops[cp["confrontante_id"]].append(dict(cp))
-    segs = obter_segmentos_detalhados_lote(mat_desenho_id, ids, matricula_extra_id=matricula_id)
+    segs = obter_segmentos_detalhados_lote(mat_desenho_id, ids, matricula_extra_id=matricula_id, desenho_id=desenho_id)
     return {cid: {"conf": confs.get(cid), "coprops": coprops.get(cid, []), "segs": segs.get(cid, [])} for cid in ids}
 
 
 # ── Geometria do croqui ────────────────────────────────────────────────────────────
 
-def _montar_contexto_mapa(lev_id: int, matricula_id: int) -> dict | None:
-    """Pontos válidos (coordenada corrigida quando existir) + poligonal geral da matrícula do desenho.
+def _montar_contexto_mapa(lev_id: int, matricula_id: int, desenho_id: int | None = None) -> dict | None:
+    """Pontos válidos (coordenada corrigida quando existir) + poligonal geral do desenho da matrícula.
     Independe do confrontante: o lote calcula uma vez só. None = pontos insuficientes para o croqui."""
+    des_id = desenho_id if desenho_id is not None else resolver_desenho_da_matricula(matricula_id)
     mat_desenho_id = resolver_matricula_desenho(matricula_id)
 
-    # 1. Busca pontos associados à matrícula ou com matricula_id NULL no levantamento,
-    # ou referenciados pelos segmentos daquela matrícula
-    todos_pontos = execute_query(
-        """
-        SELECT id, nome_vertice, lat, lon, lat_corrigido, lon_corrigido, tipo_ponto, ordem_caminhamento, ignorar_poligono, origem_homologada
-        FROM pontos
-        WHERE levantamento_id = ?
-          AND origem_homologada = 1
-          AND (
-              matricula_id = ?
-              OR matricula_id IS NULL
-              OR id IN (
-                  SELECT ponto_inicio_id FROM segmentos WHERE levantamento_id = ? AND matricula_id = ?
-                  UNION
-                  SELECT ponto_fim_id FROM segmentos WHERE levantamento_id = ? AND matricula_id = ?
+    # 1. Busca pontos associados ao desenho (ou com matricula/desenho NULL no levantamento),
+    # ou referenciados pelos segmentos daquele desenho
+    if des_id is not None:
+        todos_pontos = execute_query(
+            """
+            SELECT id, nome_vertice, lat, lon, lat_corrigido, lon_corrigido, tipo_ponto, ordem_caminhamento, ignorar_poligono, origem_homologada
+            FROM pontos
+            WHERE levantamento_id = ?
+              AND origem_homologada = 1
+              AND (
+                  desenho_id = ?
+                  OR (desenho_id IS NULL AND matricula_id IS NULL)
+                  OR id IN (
+                      SELECT ponto_inicio_id FROM segmentos WHERE levantamento_id = ? AND desenho_id = ?
+                      UNION
+                      SELECT ponto_fim_id FROM segmentos WHERE levantamento_id = ? AND desenho_id = ?
+                  )
               )
-          )
-        ORDER BY CASE WHEN ordem_caminhamento IS NULL OR ordem_caminhamento = 0 THEN 999999 ELSE ordem_caminhamento END ASC, id ASC
-        """,
-        params=(lev_id, mat_desenho_id, lev_id, mat_desenho_id, lev_id, mat_desenho_id),
-        fetch_all=True
-    )
+            ORDER BY CASE WHEN ordem_caminhamento IS NULL OR ordem_caminhamento = 0 THEN 999999 ELSE ordem_caminhamento END ASC, id ASC
+            """,
+            params=(lev_id, des_id, lev_id, des_id, lev_id, des_id),
+            fetch_all=True
+        )
+    else:
+        todos_pontos = execute_query(
+            """
+            SELECT id, nome_vertice, lat, lon, lat_corrigido, lon_corrigido, tipo_ponto, ordem_caminhamento, ignorar_poligono, origem_homologada
+            FROM pontos
+            WHERE levantamento_id = ?
+              AND origem_homologada = 1
+              AND (
+                  matricula_id = ?
+                  OR matricula_id IS NULL
+                  OR id IN (
+                      SELECT ponto_inicio_id FROM segmentos WHERE levantamento_id = ? AND matricula_id = ?
+                      UNION
+                      SELECT ponto_fim_id FROM segmentos WHERE levantamento_id = ? AND matricula_id = ?
+                  )
+              )
+            ORDER BY CASE WHEN ordem_caminhamento IS NULL OR ordem_caminhamento = 0 THEN 999999 ELSE ordem_caminhamento END ASC, id ASC
+            """,
+            params=(lev_id, mat_desenho_id, lev_id, mat_desenho_id, lev_id, mat_desenho_id),
+            fetch_all=True
+        )
     if not todos_pontos:
         # Fallback amplo: se ainda não achou, pega todos os pontos com coordenadas do levantamento
         todos_pontos = execute_query(
@@ -169,18 +193,20 @@ def _montar_contexto_mapa(lev_id: int, matricula_id: int) -> dict | None:
     zona_utm = calcular_zona_utm_segura(sum(lons) / len(lons))
     pts_coords = {pt["id"]: (pt["_lat"], pt["_lon"], pt["nome_vertice"]) for pt in pts_validos}
 
-    # Poligonal principal (Limite Geral): encadeamento topológico da cadeia de segmentos da matrícula
+    # Poligonal principal (Limite Geral): encadeamento topológico da cadeia de segmentos do desenho
+    filtro_seg = "s.desenho_id = ?" if des_id is not None else "s.matricula_id = ?"
+    param_seg = des_id if des_id is not None else mat_desenho_id
     rows_segs_mat = execute_query(
-        """
+        f"""
         SELECT s.ponto_inicio_id, s.ponto_fim_id
         FROM segmentos s
         JOIN pontos pi ON pi.id = s.ponto_inicio_id
         JOIN pontos pf ON pf.id = s.ponto_fim_id
-        WHERE s.levantamento_id = ? AND s.matricula_id = ?
+        WHERE s.levantamento_id = ? AND {filtro_seg}
         AND (s.origem_homologada = 1 OR (pi.origem_homologada = 1 AND pf.origem_homologada = 1))
         ORDER BY s.id ASC
         """,
-        params=(lev_id, mat_desenho_id),
+        params=(lev_id, param_seg),
         fetch_all=True
     )
     poligono_coords = []
@@ -246,9 +272,10 @@ def gerar_anexo_grafico_html(
     """Gera o HTML da Página 2 (Anexo Gráfico) e os dados de coordenadas do Leaflet.
     `contexto` (poligonal da matrícula) e `segmentos` (do confrontante) podem vir pré-carregados pelo lote."""
     try:
+        des_id = resolver_desenho_da_matricula(matricula_id)
         mat_desenho_id = resolver_matricula_desenho(matricula_id)
         if contexto is None:
-            contexto = _montar_contexto_mapa(lev_id, mat_desenho_id)
+            contexto = _montar_contexto_mapa(lev_id, matricula_id, desenho_id=des_id)
         if not contexto:
             return "", {}
         pts_coords = dict(contexto["pts_coords"])
@@ -259,23 +286,38 @@ def gerar_anexo_grafico_html(
             return "", {}
 
         if segmentos is None:
-            mats = [mat_desenho_id]
-            if matricula_id and matricula_id not in mats:
-                mats.append(matricula_id)
-            marcas_mats = ",".join("?" * len(mats))
-            segs = [dict(r) for r in execute_query(
-                f"""
-                SELECT s.id AS seg_id, s.ponto_inicio_id, s.ponto_fim_id
-                FROM segmentos s
-                JOIN pontos pi ON pi.id = s.ponto_inicio_id
-                JOIN pontos pf ON pf.id = s.ponto_fim_id
-                WHERE s.levantamento_id = ? AND s.matricula_id IN ({marcas_mats}) AND s.confrontante_id = ?
-                  AND (s.origem_homologada = 1 OR (pi.origem_homologada = 1 AND pf.origem_homologada = 1))
-                ORDER BY s.id ASC
-                """,
-                params=tuple([lev_id] + mats + [confrontante_id]),
-                fetch_all=True
-            )]
+            if des_id is not None:
+                segs = [dict(r) for r in execute_query(
+                    """
+                    SELECT s.id AS seg_id, s.ponto_inicio_id, s.ponto_fim_id
+                    FROM segmentos s
+                    JOIN pontos pi ON pi.id = s.ponto_inicio_id
+                    JOIN pontos pf ON pf.id = s.ponto_fim_id
+                    WHERE s.levantamento_id = ? AND s.desenho_id = ? AND s.confrontante_id = ?
+                      AND (s.origem_homologada = 1 OR (pi.origem_homologada = 1 AND pf.origem_homologada = 1))
+                    ORDER BY s.id ASC
+                    """,
+                    params=(lev_id, des_id, confrontante_id),
+                    fetch_all=True
+                )]
+            else:
+                mats = [mat_desenho_id]
+                if matricula_id and matricula_id not in mats:
+                    mats.append(matricula_id)
+                marcas_mats = ",".join("?" * len(mats))
+                segs = [dict(r) for r in execute_query(
+                    f"""
+                    SELECT s.id AS seg_id, s.ponto_inicio_id, s.ponto_fim_id
+                    FROM segmentos s
+                    JOIN pontos pi ON pi.id = s.ponto_inicio_id
+                    JOIN pontos pf ON pf.id = s.ponto_fim_id
+                    WHERE s.levantamento_id = ? AND s.matricula_id IN ({marcas_mats}) AND s.confrontante_id = ?
+                      AND (s.origem_homologada = 1 OR (pi.origem_homologada = 1 AND pf.origem_homologada = 1))
+                    ORDER BY s.id ASC
+                    """,
+                    params=tuple([lev_id] + mats + [confrontante_id]),
+                    fetch_all=True
+                )]
         else:
             segs = sorted(segmentos, key=lambda x: x.get("seg_id") or 0)
         if not segs:
@@ -469,9 +511,10 @@ def gerar_declaracao_anuencia_html(
 ) -> str | tuple[str, dict]:
     dados = dados_comuns if dados_comuns is not None else obter_dados_comuns(lev_id, matricula_id)
     mat_desenho_id = dados.get("matricula_desenho_id") or matricula_id
+    des_id = dados.get("desenho_id")
 
     if precarregado is None:
-        precarregado = _prefetch_confrontantes(lev_id, mat_desenho_id, [confrontante_id], matricula_id=matricula_id)
+        precarregado = _prefetch_confrontantes(lev_id, mat_desenho_id, [confrontante_id], matricula_id=matricula_id, desenho_id=des_id)
     pre = precarregado.get(confrontante_id)
     if not pre or not pre.get("conf"):
         raise NaoEncontrado(f"Confrontante ID {confrontante_id} não encontrado para este levantamento.")
@@ -714,22 +757,28 @@ def _interpretar_ids(confrontantes_ids: str | None) -> list[int] | None:
     return list(dict.fromkeys(ids))
 
 
-def _confrontantes_do_perimetro(lev_id: int, mat_desenho_id: int) -> list[int]:
-    """Confrontantes com divisa nesta matrícula, na ordem do perímetro (ordem_caminhamento do primeiro segmento)."""
+def _confrontantes_do_perimetro(lev_id: int, mat_desenho_id: int, desenho_id: int | None = None) -> list[int]:
+    """Confrontantes com divisa neste desenho, na ordem do perímetro (ordem_caminhamento do primeiro segmento)."""
+    des_id = desenho_id
+    if des_id is None:
+        row_d = execute_query("SELECT id FROM desenhos WHERE id = ?", params=(mat_desenho_id,), fetch_one=True)
+        des_id = int(row_d["id"]) if row_d else resolver_desenho_da_matricula(mat_desenho_id)
+    filtro_col = "s.desenho_id = ?" if des_id is not None else "s.matricula_id = ?"
+    filtro_val = des_id if des_id is not None else mat_desenho_id
     rows = execute_query(
-        """
+        f"""
         SELECT s.confrontante_id AS cid,
                MIN(CASE WHEN pi.ordem_caminhamento IS NULL OR pi.ordem_caminhamento = 0 THEN 999999 ELSE pi.ordem_caminhamento END) AS ordem,
                MIN(s.id) AS primeiro_seg
         FROM segmentos s
         JOIN pontos pi ON pi.id = s.ponto_inicio_id
         JOIN pontos pf ON pf.id = s.ponto_fim_id
-        WHERE s.levantamento_id = ? AND s.matricula_id = ? AND s.confrontante_id IS NOT NULL
+        WHERE s.levantamento_id = ? AND {filtro_col} AND s.confrontante_id IS NOT NULL
           AND (s.origem_homologada = 1 OR (pi.origem_homologada = 1 AND pf.origem_homologada = 1))
         GROUP BY s.confrontante_id
         ORDER BY ordem ASC, primeiro_seg ASC
         """,
-        params=(lev_id, mat_desenho_id),
+        params=(lev_id, filtro_val),
         fetch_all=True
     )
     return [r["cid"] for r in rows]
@@ -787,11 +836,12 @@ def _banner_omitidos(omitidos: list[tuple], total_pedido: int, gerados: int) -> 
 def gerar_declaracao_anuencia_lote_html(lev_id: int, matricula_id: int, confrontantes_ids: str = None) -> str:
     dados = obter_dados_comuns(lev_id, matricula_id)
     mat_desenho_id = dados.get("matricula_desenho_id") or matricula_id
+    des_id = dados.get("desenho_id")
     num_mat = str(dados.get("numeros_matricula_str") or dados["mat"].get("numero_matricula") or "SEM_MATRICULA")
     rotulo_mat = dados.get("rotulo_matricula") or "Matrícula nº"
 
     pedidos = _interpretar_ids(confrontantes_ids)  # 422 para item não numérico
-    no_perimetro = _confrontantes_do_perimetro(lev_id, mat_desenho_id)
+    no_perimetro = _confrontantes_do_perimetro(lev_id, mat_desenho_id, desenho_id=des_id)
     omitidos: list[tuple] = []  # (id, nome, motivo, tipo)
 
     if pedidos is None:
@@ -826,8 +876,8 @@ def gerar_declaracao_anuencia_lote_html(lev_id: int, matricula_id: int, confront
 
     # Dados comuns carregados uma vez só (template em cache, poligonal, confrontantes/coproprietários/segmentos).
     template_base = carregar_template("declaracao_anuencia.html")
-    contexto_mapa = _montar_contexto_mapa(lev_id, mat_desenho_id)
-    precarregado = _prefetch_confrontantes(lev_id, mat_desenho_id, ids, matricula_id=matricula_id)
+    contexto_mapa = _montar_contexto_mapa(lev_id, matricula_id, desenho_id=des_id)
+    precarregado = _prefetch_confrontantes(lev_id, mat_desenho_id, ids, matricula_id=matricula_id, desenho_id=des_id)
 
     corpos_paginas = []
     lista_mapas_data = []
@@ -935,12 +985,15 @@ def obter_preview_divisa_confrontante(lev_id: int, matricula_id: int, confrontan
         raise NaoEncontrado(f"Confrontante ID {confrontante_id} não encontrado para este levantamento.")
     conf = dict(row_conf)
 
-    contexto = _montar_contexto_mapa(lev_id, mat_desenho_id)
+    des_id = dados.get("desenho_id") or resolver_desenho_da_matricula(matricula_id)
+    contexto = _montar_contexto_mapa(lev_id, matricula_id, desenho_id=des_id)
     poligono_coords = contexto["poligono_coords"] if contexto else []
 
     # Segmentos do confrontante ordenados topologicamente (coordenadas CORRIGIDAS quando existirem, como o resto do documento)
+    filtro_seg = "s.desenho_id = ?" if des_id is not None else "s.matricula_id = ?"
+    param_seg = des_id if des_id is not None else mat_desenho_id
     rows_segs = execute_query(
-        """
+        f"""
         SELECT s.id, s.ponto_inicio_id, s.ponto_fim_id, s.tipo_limite_sigef, s.metodo_posicionamento_sigef,
                pi.nome_vertice as ini_nome, COALESCE(pi.lat_corrigido, pi.lat) as ini_lat, COALESCE(pi.lon_corrigido, pi.lon) as ini_lon,
                COALESCE(pi.alt_corrigido, pi.alt) as ini_alt,
@@ -950,11 +1003,11 @@ def obter_preview_divisa_confrontante(lev_id: int, matricula_id: int, confrontan
         FROM segmentos s
         JOIN pontos pi ON s.ponto_inicio_id = pi.id
         JOIN pontos pf ON s.ponto_fim_id = pf.id
-        WHERE s.levantamento_id = ? AND s.matricula_id = ? AND s.confrontante_id = ?
+        WHERE s.levantamento_id = ? AND {filtro_seg} AND s.confrontante_id = ?
           AND (s.origem_homologada = 1 OR (pi.origem_homologada = 1 AND pf.origem_homologada = 1))
         ORDER BY s.id ASC
         """,
-        params=(lev_id, mat_desenho_id, confrontante_id),
+        params=(lev_id, param_seg, confrontante_id),
         fetch_all=True
     )
 
