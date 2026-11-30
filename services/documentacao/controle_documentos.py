@@ -25,6 +25,7 @@ from services.documentacao.cartorio.utils import (
     esc,
     json_para_script,
     obter_data_extenso,
+    renderizar_tabela_documento,
 )
 
 logger = logging.getLogger(__name__)
@@ -1269,23 +1270,31 @@ def gerar_dossie_lote_html(
     if not itens_incluidos:
         raise ErroDocumento("Nenhuma peça pôde ser gerada para o dossiê desta matrícula.")
 
-    linhas_capa = []
+    dados_capa = []
     for idx, item in enumerate(itens_resumo, 1):
         if item["status"] == "incluida":
             cod = item["codigo_documento"] or ""
-            status_cell = f'<span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold text-[10px]">Incluída</span>'
-            cod_cell = f'<code class="font-mono text-[10px] text-slate-700">{esc(cod)}</code>'
+            status_txt = "Incluída"
         else:
-            status_cell = f'<span class="px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 font-semibold text-[10px]" title="{esc(item.get("motivo") or "")}">Omitida</span>'
-            cod_cell = '<span class="text-[10px] text-slate-400">—</span>'
-        linhas_capa.append(
-            f'<tr class="border-b border-slate-200">'
-            f'<td class="py-2 px-2 text-xs text-slate-500 font-mono">{idx:02d}</td>'
-            f'<td class="py-2 px-2 text-xs font-semibold text-slate-800">{esc(item["rotulo"])}</td>'
-            f'<td class="py-2 px-2">{status_cell}</td>'
-            f'<td class="py-2 px-2 text-right">{cod_cell}</td>'
-            f'</tr>'
-        )
+            cod = "—"
+            status_txt = "Omitida"
+        dados_capa.append({
+            "ordem": f"{idx:02d}",
+            "documento": item["rotulo"],
+            "status": status_txt,
+            "codigo": cod,
+        })
+
+    tabela_capa_html = renderizar_tabela_documento(
+        [
+            {"id": "ordem", "rotulo": "#", "largura": "40px", "quebrarLinha": False},
+            {"id": "documento", "rotulo": "Documento"},
+            {"id": "status", "rotulo": "Status", "largura": "96px", "quebrarLinha": False},
+            {"id": "codigo", "rotulo": "Código de Controle", "alinhamento": "direita", "quebrarLinha": False},
+        ],
+        dados_capa,
+        classe_wrapper="w-full",
+    )
 
     mat_exib = ctx["numero_matricula"] or str(matricula_id)
     imovel_exib = ctx["nome_imovel"] or "Imóvel Rural"
@@ -1310,19 +1319,7 @@ def gerar_dossie_lote_html(
             <p class="text-xs text-slate-600 mb-4">
                 Esta folha serve apenas para conferência interna de montagem da pasta física e verificação dos códigos de controle impressos no rodapé de cada documento.
             </p>
-            <table class="w-full text-left border-collapse border border-slate-200 rounded">
-                <thead>
-                    <tr class="bg-slate-100 border-b border-slate-300 text-[10px] uppercase tracking-wider text-slate-600">
-                        <th class="py-2 px-2 w-10">#</th>
-                        <th class="py-2 px-2">Documento</th>
-                        <th class="py-2 px-2 w-24">Status</th>
-                        <th class="py-2 px-2 text-right">Código de Controle</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {"".join(linhas_capa)}
-                </tbody>
-            </table>
+            {tabela_capa_html}
         </div>
         <div class="mt-8 pt-3 border-t border-slate-200 text-[10px] text-slate-400 flex justify-between font-mono">
             <span>GerenciGeo · Conferência Interna</span>
@@ -1337,6 +1334,14 @@ def gerar_dossie_lote_html(
     <meta charset="UTF-8">
     <title>Dossiê de Georreferenciamento - Mat. {esc(mat_exib)}</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script type="module">
+        const _baseUiKit = (window.location.origin && window.location.origin !== 'null')
+            ? window.location.origin
+            : 'http://127.0.0.1:8000';
+        import(`${{_baseUiKit}}/ui-kit/tabela.js`).catch(() =>
+            import('https://cdn.jsdelivr.net/npm/@thibezer/ui-components-kit@2.28.0/dist/tabela.js')
+        );
+    </script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <style>

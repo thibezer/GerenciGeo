@@ -71,18 +71,27 @@ class TestSigefAnuenciaFormatacao(unittest.TestCase):
                 "fim_alt": 254.47,
             },
         ]
-        html = html_lib.unescape(str(gerar_tabela_divisas_html(1, 1, segmentos=segmentos)))
-        self.assertIn("122°22'", html)
-        self.assertIn("1893,79 m", html)
-        self.assertIn("66,96 m", html)
-        self.assertIn("-23°58'49,371\"", html)
-        self.assertIn("-53°51'41,597\"", html)
-        self.assertIn("-23°59'22,331\"", html)
-        self.assertIn("-53°50'45,019\"", html)
-        # Vértice final do trecho (XRXR-V-0001) também deve exibir suas coordenadas
-        self.assertIn("Vértice Final: XRXR-V-0001", html)
-        self.assertIn("-23°59'23,496\"", html)
-        self.assertIn("-53°50'43,019\"", html)
+        html = str(gerar_tabela_divisas_html(1, 1, segmentos=segmentos))
+        self.assertIn('<ui-tabela modo="documento"', html)
+        import json as _json
+        import re as _re
+        m = _re.search(r'<script type="application/json">(.*?)</script>', html, _re.DOTALL)
+        self.assertIsNotNone(m)
+        payload = _json.loads(m.group(1).replace("<\\/", "</"))
+        dados = payload["dados"]
+        rodape = payload["rodape"]
+        self.assertEqual(dados[0]["azimute"], "122°22'")
+        self.assertEqual(dados[0]["distancia"], "1893,79 m")
+        self.assertEqual(dados[1]["distancia"], "66,96 m")
+        self.assertEqual(dados[0]["lat"], "-23°58'49,371\"")
+        self.assertEqual(dados[0]["lon"], "-53°51'41,597\"")
+        self.assertEqual(dados[1]["lat"], "-23°59'22,331\"")
+        self.assertEqual(dados[1]["lon"], "-53°50'45,019\"")
+        # Vértice final do trecho (XRXR-V-0001) também deve exibir suas coordenadas no rodapé
+        self.assertEqual(rodape[0]["de"], "Vértice Final")
+        self.assertEqual(rodape[0]["para"], "XRXR-V-0001")
+        self.assertEqual(rodape[0]["lat"], "-23°59'23,496\"")
+        self.assertEqual(rodape[0]["lon"], "-53°50'43,019\"")
 
 
 if __name__ == "__main__":

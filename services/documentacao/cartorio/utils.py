@@ -86,9 +86,41 @@ def json_para_script(obj) -> str:
     return (
         texto.replace("</", "<\\/")
         .replace("<!--", "<\\!--")
-        .replace(" ", "\\u2028")
-        .replace(" ", "\\u2029")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
     )
+
+
+def renderizar_tabela_documento(
+    colunas: list[dict],
+    dados: list[dict],
+    rodape: list[dict] | None = None,
+    *,
+    sem_cabecalho: bool = False,
+    densidade: str = "compacta",
+    texto_vazio: str | None = None,
+    classe_wrapper: str = "my-2 w-full",
+) -> Html:
+    """Renderiza uma `<ui-tabela modo="documento">` declarativa do `@thibezer/ui-components-kit`."""
+    payload: dict = {"colunas": colunas, "dados": dados}
+    if rodape:
+        payload["rodape"] = rodape
+
+    attrs = ['modo="documento"', f'densidade="{esc(densidade)}"']
+    if sem_cabecalho:
+        attrs.append("sem-cabecalho")
+    if texto_vazio:
+        attrs.append(f'texto-vazio="{esc(texto_vazio)}"')
+
+    json_seguro = json_para_script(payload)
+    html_str = (
+        f'<div class="{esc(classe_wrapper)}">\n'
+        f'    <ui-tabela {" ".join(attrs)}>\n'
+        f'        <script type="application/json">{json_seguro}</script>\n'
+        f'    </ui-tabela>\n'
+        f'</div>'
+    )
+    return Html(html_str)
 
 
 # ── Texto e lacunas ─────────────────────────────────────────────────────────────

@@ -119,6 +119,18 @@ app.include_router(api_router)
 app.include_router(api_router, prefix="/api")
 
 
+# Monta os módulos compilados do @thibezer/ui-components-kit para os documentos HTML impressos
+ui_kit_dist = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    "frontend",
+    "node_modules",
+    "@thibezer",
+    "ui-components-kit",
+    "dist",
+)
+if os.path.isdir(ui_kit_dist):
+    app.mount("/ui-kit", StaticFiles(directory=ui_kit_dist), name="ui_kit")
+
 # Monta o frontend Vite compilado para ser servido na raiz
 frontend_dist = os.path.join(os.path.dirname(os.path.abspath(__file__)), "frontend", "dist")
 if os.path.exists(frontend_dist):

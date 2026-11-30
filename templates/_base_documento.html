@@ -21,6 +21,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><!--slot:titulo--></title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script type="module">
+        const _baseUiKit = (window.location.origin && window.location.origin !== 'null')
+            ? window.location.origin
+            : 'http://127.0.0.1:8000';
+        import(`${_baseUiKit}/ui-kit/tabela.js`).catch(() =>
+            import('https://cdn.jsdelivr.net/npm/@thibezer/ui-components-kit@2.28.0/dist/tabela.js')
+        );
+    </script>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
 

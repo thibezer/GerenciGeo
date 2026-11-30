@@ -220,7 +220,8 @@ class TestUsufrutoAnuenciaAnexo(unittest.TestCase):
         self.assertIn("Thais Volttani Koyama", html)
         self.assertIn("Ligia Mayra Volttani Koyama", html)
         self.assertIn("Debora Fernanda Volttani Koyama", html)
-        self.assertIn("Vértice Final: XRXR-P-0007", html)
+        self.assertIn('"de": "Vértice Final"', html)
+        self.assertIn('"para": "XRXR-P-0007"', html)
         self.assertIn("Lotes de terras nº 138 e 139", html)
         self.assertNotIn("Lote Lotes", html)
 
