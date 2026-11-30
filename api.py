@@ -120,15 +120,14 @@ app.include_router(api_router, prefix="/api")
 
 
 # Monta os módulos compilados do @thibezer/ui-components-kit para os documentos HTML impressos
-ui_kit_dist = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)),
-    "frontend",
-    "node_modules",
-    "@thibezer",
-    "ui-components-kit",
-    "dist",
-)
-if os.path.isdir(ui_kit_dist):
+# Em desenvolvimento local, prioriza ../UI_Componentes/dist (mesma ordem do vite.config.ts).
+_root_dir = os.path.dirname(os.path.abspath(__file__))
+_ui_kit_candidates = [
+    os.path.join(os.path.dirname(_root_dir), "UI_Componentes", "dist"),
+    os.path.join(_root_dir, "frontend", "node_modules", "@thibezer", "ui-components-kit", "dist"),
+]
+ui_kit_dist = next((p for p in _ui_kit_candidates if os.path.isdir(p)), None)
+if ui_kit_dist:
     app.mount("/ui-kit", StaticFiles(directory=ui_kit_dist), name="ui_kit")
 
 # Monta o frontend Vite compilado para ser servido na raiz
