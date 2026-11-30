@@ -895,6 +895,21 @@ td[colspan][class*="text-center"] {
   min-width: 72px !important;
   max-width: 72px !important;
 }
+#select-matricula-ribbon {
+  min-width: 150px;
+  max-width: 240px;
+  text-overflow: ellipsis;
+}
+.rl1-btn-desenhos {
+  padding: 2px 7px !important;
+  min-height: 22px !important;
+  gap: 4px !important;
+}
+.rl1-btn-desenhos.is-gleba-unificada {
+  background: rgba(0, 245, 160, 0.12);
+  border-color: rgba(0, 245, 160, 0.35);
+  color: var(--geo-accent);
+}
 
 @media (max-width: 1450px) {
   .rl1-btn {

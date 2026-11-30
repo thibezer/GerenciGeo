@@ -1,7 +1,7 @@
 import L from 'leaflet';
 import type { RouteDef } from '../types';
 import { API_BASE } from '../config';
-import { initIcons, customAlert, customConfirm, showToast } from '../utils';
+import { initIcons, customAlert, customConfirm, showToast, escapeHtml } from '../utils';
 import { renderMesaTrabalho } from './mesa_trabalho_template';
 import { bancoPontosDaMatricula, filtrarPorDesenhoAtivo, homologadosDaMatricula, pertenceAoDesenhoAtivo, pontosOficiaisDaMatricula } from './mesa_trabalho/pontos_visiveis';
 import { abrirModalGerenciarDesenhos } from './mesa_trabalho/modal_desenhos';
@@ -29,6 +29,102 @@ import {
   inicializarAtalhosTeclado,
   SVGS
 } from './mesa_trabalho/core';
+
+const formatarAreaMatriculaPtBr = (val: any): string => {
+  const num = parseFloat(val);
+  return (isNaN(num) ? 0 : num).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+};
+
+/**
+ * Popula o seletor de matrículas no cabeçalho agrupando em <optgroup> as matrículas
+ * que compartilham o mesmo desenho (gleba unificada).
+ */
+function popularSeletorMatriculasRibbon(
+  dropdownMat: HTMLSelectElement,
+  matriculasList: any[],
+  currentMatriculaId: number | null,
+): void {
+  if (!matriculasList || matriculasList.length === 0) {
+    dropdownMat.innerHTML = `<option value="" class="bg-[#0c1510]">[Sem Matrícula]</option>`;
+    return;
+  }
+
+  const grupos = new Map<string, { desenhoId: number | null; nome: string; items: any[] }>();
+  matriculasList.forEach((m: any) => {
+    const did = m.desenho_id != null ? Number(m.desenho_id) : null;
+    const chave = did != null ? `d:${did}` : `ind:${m.id}`;
+    if (!grupos.has(chave)) {
+      grupos.set(chave, { desenhoId: did, nome: (m.desenho_nome || '').trim(), items: [] });
+    }
+    grupos.get(chave)!.items.push(m);
+  });
+
+  const temGlebaCompartilhada = Array.from(grupos.values()).some(g => g.items.length > 1);
+
+  const renderOption = (m: any) => {
+    const num = escapeHtml(String(m.numero_matricula || m.num_matricula || m.id));
+    const areaStr = formatarAreaMatriculaPtBr(m.area_ha ?? m.area);
+    const sel = String(currentMatriculaId) === String(m.id) ? 'selected' : '';
+    return `<option value="${m.id}" class="bg-[#0c1510]" ${sel}>Mat. ${num} · ${areaStr} ha</option>`;
+  };
+
+  if (!temGlebaCompartilhada) {
+    dropdownMat.innerHTML = matriculasList.map(renderOption).join('');
+  } else {
+    const blocos: string[] = [];
+    const individuais: any[] = [];
+    grupos.forEach(g => {
+      if (g.items.length > 1) {
+        const somaHa = g.items.reduce((acc, m) => acc + (parseFloat(m.area_ha ?? m.area) || 0), 0);
+        const titulo = g.nome
+          ? escapeHtml(g.nome)
+          : `Gleba Unificada`;
+        blocos.push(
+          `<optgroup label="${titulo} (${g.items.length} mat. · ${formatarAreaMatriculaPtBr(somaHa)} ha)" class="bg-[#0c1510] text-emerald-300">${g.items.map(renderOption).join('')}</optgroup>`
+        );
+      } else {
+        individuais.push(g.items[0]);
+      }
+    });
+    if (individuais.length > 0) {
+      blocos.push(
+        `<optgroup label="Individuais" class="bg-[#0c1510] text-white/60">${individuais.map(renderOption).join('')}</optgroup>`
+      );
+    }
+    dropdownMat.innerHTML = blocos.join('');
+  }
+
+  if (currentMatriculaId) {
+    dropdownMat.value = String(currentMatriculaId);
+  }
+}
+
+/**
+ * Atualiza o estado visual e o tooltip do botão "Desenhos" no cabeçalho conforme o vínculo
+ * da matrícula ativa (desenho compartilhado vs. individual).
+ */
+function atualizarIndicadorDesenhoRibbon(matriculasList: any[], currentMatriculaId: number | null): void {
+  const btn = document.getElementById('btn-gerenciar-desenhos-ribbon');
+  const txt = document.getElementById('txt-btn-desenhos-ribbon');
+  if (!btn) return;
+
+  const ativa = (matriculasList || []).find(m => String(m.id) === String(currentMatriculaId));
+  const did = ativa?.desenho_id != null ? Number(ativa.desenho_id) : null;
+  const irmas = did != null
+    ? (matriculasList || []).filter(m => m.desenho_id != null && Number(m.desenho_id) === did)
+    : [];
+
+  if (irmas.length > 1) {
+    btn.classList.add('is-gleba-unificada');
+    if (txt) txt.textContent = `Gleba (${irmas.length})`;
+    const listaNums = irmas.map(m => `Mat. ${m.numero_matricula || m.num_matricula || m.id}`).join(', ');
+    btn.title = `Desenho compartilhado (${listaNums}) — clique para ligar ou separar matrículas`;
+  } else {
+    btn.classList.remove('is-gleba-unificada');
+    if (txt) txt.textContent = 'Desenhos';
+    btn.title = 'Ligar ou separar matrículas com o mesmo desenho';
+  }
+}
 
 let _pontoSelecionadoHandler: ((e: any) => void) | null = null;
 let _recenterHandler: (() => void) | null = null;
@@ -286,34 +382,7 @@ export const mesaTrabalhoRoute: RouteDef = {
 
         const dropdownMat = document.getElementById('select-matricula-ribbon') as HTMLSelectElement;
         if (dropdownMat) {
-          const formatAreaHa = (val: any) => {
-            const num = parseFloat(val);
-            return isNaN(num) ? '0.00' : num.toFixed(2);
-          };
-
-          const contagemPorDesenho = new Map<number, number>();
-          ctx.matriculasList.forEach((m: any) => {
-            if (m.desenho_id != null) {
-              const did = Number(m.desenho_id);
-              contagemPorDesenho.set(did, (contagemPorDesenho.get(did) || 0) + 1);
-            }
-          });
-
-          dropdownMat.innerHTML = ctx.matriculasList.length === 0
-            ? `<option value="" class="bg-[#0c1510]">[Sem Matrícula]</option>`
-            : ctx.matriculasList.map((m: any) => {
-                const qtdDes = m.desenho_id != null ? (contagemPorDesenho.get(Number(m.desenho_id)) || 1) : 1;
-                const tagGrupo = qtdDes > 1 ? ` 🔗 [${m.desenho_nome || `Gleba (${qtdDes})`}]` : '';
-                return `
-                  <option value="${m.id}" class="bg-[#0c1510]" ${ctx.currentMatriculaId === m.id ? 'selected' : ''}>
-                    Matrícula ${m.numero_matricula || m.num_matricula || m.id} (${formatAreaHa(m.area_ha || m.area)}ha)${tagGrupo}
-                  </option>
-                `;
-              }).join('');
-
-          if (ctx.currentMatriculaId) {
-            dropdownMat.value = ctx.currentMatriculaId.toString();
-          }
+          popularSeletorMatriculasRibbon(dropdownMat, ctx.matriculasList, ctx.currentMatriculaId);
 
           if (!dropdownMat.getAttribute('data-has-listener')) {
             dropdownMat.setAttribute('data-has-listener', 'true');
@@ -326,6 +395,7 @@ export const mesaTrabalhoRoute: RouteDef = {
             });
           }
         }
+        atualizarIndicadorDesenhoRibbon(ctx.matriculasList, ctx.currentMatriculaId);
 
         const btnGerenciarDesenhos = document.getElementById('btn-gerenciar-desenhos-ribbon');
         if (btnGerenciarDesenhos && !btnGerenciarDesenhos.getAttribute('data-has-listener')) {
@@ -594,6 +664,9 @@ export const mesaTrabalhoRoute: RouteDef = {
     };
 
     ctx.switchMatriculaTab = (matriculaId: number) => {
+      const matAnterior = ctx.matriculasList.find(m => m.id === ctx.currentMatriculaId);
+      const desenhoAnteriorId = matAnterior?.desenho_id != null ? Number(matAnterior.desenho_id) : null;
+
       ctx.currentMatriculaId = matriculaId;
       try {
         localStorage.setItem(`ultima_matricula_lev_${ctx.currentLevId}`, String(matriculaId));
@@ -603,14 +676,11 @@ export const mesaTrabalhoRoute: RouteDef = {
       if (selectMat) {
         selectMat.value = matriculaId.toString();
       }
+      atualizarIndicadorDesenhoRibbon(ctx.matriculasList, ctx.currentMatriculaId);
 
       const matObj = ctx.matriculasList.find(m => m.id === ctx.currentMatriculaId);
-      const txtMat = document.getElementById('txt-nome-matricula-ativa');
-      if (txtMat && matObj) {
-        const areaNum = parseFloat(matObj.area_ha || matObj.area || '0');
-        const areaFormatada = isNaN(areaNum) ? '0.00' : areaNum.toFixed(2);
-        txtMat.textContent = `Nº ${matObj.numero_matricula} (${areaFormatada}ha)`;
-      }
+      const desenhoNovoId = matObj?.desenho_id != null ? Number(matObj.desenho_id) : null;
+      const mesmoDesenho = desenhoAnteriorId !== null && desenhoNovoId !== null && desenhoAnteriorId === desenhoNovoId;
 
       ctx.renderMatriculaDados();
       ctx.carregarConfrontantesAtivosSelect();
@@ -621,7 +691,7 @@ export const mesaTrabalhoRoute: RouteDef = {
         ctx.carregarHomologacaoDados(ctx.currentProfissionalId ?? 0);
       }
 
-      if (ctx.triagemMap && ctx.etapaAtiva !== 'documentos') {
+      if (ctx.triagemMap && ctx.etapaAtiva !== 'documentos' && !mesmoDesenho) {
         setTimeout(() => {
           if (!ctx.triagemMap) return;
           try {

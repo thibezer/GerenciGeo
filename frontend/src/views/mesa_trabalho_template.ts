@@ -72,11 +72,11 @@ export const renderMesaTrabalho = (): string => {
               <option value="25" class="bg-[#0c1510]">25S</option>
             </select>
             <label class="rl1-select-label" for="select-matricula-ribbon">Matrícula</label>
-            <select id="select-matricula-ribbon" class="rl1-select bg-[#0c1510] text-white" style="min-width:140px" title="Matrícula Ativa">
+            <select id="select-matricula-ribbon" class="rl1-select bg-[#0c1510] text-white" title="Matrícula Ativa">
               <option value="" class="bg-[#0c1510]">Selecione...</option>
             </select>
-            <button id="btn-gerenciar-desenhos-ribbon" type="button" class="rl1-btn" style="padding:4px 8px;min-height:26px" title="Ligar ou separar matrículas com o mesmo desenho">
-              <i data-lucide="link-2" class="w-3.5 h-3.5 text-mint-vibrant"></i><span>Desenhos</span>
+            <button id="btn-gerenciar-desenhos-ribbon" type="button" class="rl1-btn rl1-btn-desenhos" title="Ligar ou separar matrículas com o mesmo desenho">
+              <i data-lucide="link-2" class="w-3.5 h-3.5 text-mint-vibrant"></i><span id="txt-btn-desenhos-ribbon">Desenhos</span>
             </button>
           </div>
           <div class="rl1-separator"></div>
