@@ -1715,36 +1715,26 @@ export const propriedadesRoute: RouteDef = {
                 const local = ehAmbienteLocal();
 
                 const btnSemMarca = temLimpo
-                  ? `<a href="${API_BASE}/matriculas/${m.id}/download-pdf?versao=limpo" target="_blank" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-mint-vibrant/15 text-mint-vibrant border border-mint-vibrant/30 hover:bg-mint-vibrant/25 transition-colors whitespace-nowrap shrink-0" title="Abrir PDF sem marca d'água">
-                        <i data-lucide="sparkles" class="w-3 h-3 shrink-0"></i>
-                        Sem marca
-                     </a>`
+                  ? `<a href="${API_BASE}/matriculas/${m.id}/download-pdf?versao=limpo" target="_blank" class="text-[11px] font-semibold text-mint-vibrant hover:underline transition-colors whitespace-nowrap shrink-0" title="Abrir PDF sem marca d'água">Sem marca</a>`
                   : (local
-                      ? `<button type="button" onclick="window.limparPdfMatricula(${m.id})" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30 hover:bg-amber-500/25 transition-colors cursor-pointer whitespace-nowrap shrink-0" title="Remover marca d'água deste PDF">
-                           <i data-lucide="wand-2" class="w-3 h-3 shrink-0"></i>
-                           Tirar marca
-                         </button>`
+                      ? `<button type="button" onclick="window.limparPdfMatricula(${m.id})" class="text-[11px] font-semibold text-amber-300 hover:text-amber-200 hover:underline transition-colors cursor-pointer whitespace-nowrap shrink-0" title="Remover marca d'água deste PDF">Tirar marca</button>`
                       : '');
 
-                const btnOriginal = `<a href="${API_BASE}/matriculas/${m.id}/download-pdf?versao=original" target="_blank" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-white/5 text-white/75 border border-white/15 hover:text-white hover:bg-white/10 transition-colors whitespace-nowrap shrink-0" title="Ver PDF original (${escapeHtml(pdfName)})">
-                      <i data-lucide="file-text" class="w-3 h-3 shrink-0"></i>
-                      Original
-                   </a>`;
+                const btnOriginal = `<a href="${API_BASE}/matriculas/${m.id}/download-pdf?versao=original" target="_blank" class="text-[11px] font-semibold text-white/75 hover:text-white hover:underline transition-colors whitespace-nowrap shrink-0" title="Ver PDF original (${escapeHtml(pdfName)})">Original</a>`;
 
                 pdfHtml = `
-                   <div class="flex items-center justify-center gap-1 whitespace-nowrap">
+                   <div class="flex items-center justify-center gap-2 whitespace-nowrap">
                       ${btnSemMarca}
                       ${btnOriginal}
-                      <button type="button" onclick="window.excluirPdfMatricula(${m.id})" class="text-white/40 hover:text-red-400 p-1 cursor-pointer shrink-0" title="Remover PDFs">
-                         <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                      <button type="button" onclick="window.excluirPdfMatricula(${m.id})" class="text-white/40 hover:text-red-400 p-0.5 -ml-1 cursor-pointer shrink-0" title="Remover PDFs">
+                         <i data-lucide="trash-2" class="w-3 h-3"></i>
                       </button>
                    </div>
                 `;
              } else {
                 pdfHtml = `
                    <div class="flex items-center justify-center">
-                      <button type="button" onclick="document.getElementById('input-pdf-mat-${m.id}').click()" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-white/5 text-white/60 border border-white/10 hover:text-mint-vibrant hover:border-mint-vibrant/30 transition-colors cursor-pointer whitespace-nowrap shrink-0" title="Enviar Certidão PDF (gera automaticamente versão sem marca d'água)">
-                         <i data-lucide="upload" class="w-3 h-3 shrink-0"></i>
+                      <button type="button" onclick="document.getElementById('input-pdf-mat-${m.id}').click()" class="text-[11px] font-semibold text-white/45 hover:text-mint-vibrant hover:underline transition-colors cursor-pointer whitespace-nowrap shrink-0" title="Enviar Certidão PDF (gera automaticamente versão sem marca d'água)">
                          Certidão
                       </button>
                       <input type="file" id="input-pdf-mat-${m.id}" class="hidden" accept=".pdf" onchange="window.uploadPdfMatricula(event, ${m.id})" />
@@ -1755,8 +1745,7 @@ export const propriedadesRoute: RouteDef = {
              // Documentos Oficiais SIGEF (Memorial Descritivo + Mapa/Planta)
              const btnMemorialSigef = m.caminho_arquivo_memorial_sigef
                ? `<div class="inline-flex items-center gap-0.5 whitespace-nowrap shrink-0">
-                    <a href="${API_BASE}/matriculas/${m.id}/sigef/memorial" target="_blank" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30 hover:bg-sky-500/25 transition-colors whitespace-nowrap shrink-0" title="Abrir Memorial Descritivo Oficial (SIGEF)">
-                       <i data-lucide="file-check-2" class="w-3 h-3 shrink-0"></i>
+                    <a href="${API_BASE}/matriculas/${m.id}/sigef/memorial" target="_blank" class="text-[11px] font-semibold text-sky-300 hover:text-sky-200 hover:underline transition-colors whitespace-nowrap shrink-0" title="Abrir Memorial Descritivo Oficial (SIGEF)">
                        Memorial
                     </a>
                     <button type="button" onclick="window.excluirDocSigefMatricula(${m.id}, 'memorial')" class="text-white/35 hover:text-red-400 p-0.5 cursor-pointer shrink-0" title="Remover Memorial SIGEF">
@@ -1764,8 +1753,7 @@ export const propriedadesRoute: RouteDef = {
                     </button>
                   </div>`
                : `<div class="inline-flex items-center shrink-0">
-                    <button type="button" onclick="document.getElementById('input-memorial-sigef-${m.id}').click()" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-white/[0.03] text-white/50 border border-white/10 hover:text-sky-300 hover:border-sky-500/30 transition-colors cursor-pointer whitespace-nowrap shrink-0" title="Anexar Memorial Descritivo Oficial (SIGEF)">
-                       <i data-lucide="upload" class="w-2.5 h-2.5 shrink-0"></i>
+                    <button type="button" onclick="document.getElementById('input-memorial-sigef-${m.id}').click()" class="text-[11px] font-semibold text-white/40 hover:text-sky-300 hover:underline transition-colors cursor-pointer whitespace-nowrap shrink-0" title="Anexar Memorial Descritivo Oficial (SIGEF)">
                        Memorial
                     </button>
                     <input type="file" id="input-memorial-sigef-${m.id}" class="hidden" accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff" onchange="window.uploadDocSigefMatricula(event, ${m.id}, 'memorial')" />
@@ -1773,8 +1761,7 @@ export const propriedadesRoute: RouteDef = {
 
              const btnMapaSigef = m.caminho_arquivo_mapa_sigef
                ? `<div class="inline-flex items-center gap-0.5 whitespace-nowrap shrink-0">
-                    <a href="${API_BASE}/matriculas/${m.id}/sigef/mapa" target="_blank" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-purple-500/15 text-purple-300 border border-purple-500/30 hover:bg-purple-500/25 transition-colors whitespace-nowrap shrink-0" title="Abrir Mapa / Planta Oficial (SIGEF)">
-                       <i data-lucide="map" class="w-3 h-3 shrink-0"></i>
+                    <a href="${API_BASE}/matriculas/${m.id}/sigef/mapa" target="_blank" class="text-[11px] font-semibold text-purple-300 hover:text-purple-200 hover:underline transition-colors whitespace-nowrap shrink-0" title="Abrir Mapa / Planta Oficial (SIGEF)">
                        Mapa
                     </a>
                     <button type="button" onclick="window.excluirDocSigefMatricula(${m.id}, 'mapa')" class="text-white/35 hover:text-red-400 p-0.5 cursor-pointer shrink-0" title="Remover Mapa SIGEF">
@@ -1782,17 +1769,16 @@ export const propriedadesRoute: RouteDef = {
                     </button>
                   </div>`
                : `<div class="inline-flex items-center shrink-0">
-                    <button type="button" onclick="document.getElementById('input-mapa-sigef-${m.id}').click()" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-white/[0.03] text-white/50 border border-white/10 hover:text-purple-300 hover:border-purple-500/30 transition-colors cursor-pointer whitespace-nowrap shrink-0" title="Anexar Mapa / Planta Oficial (SIGEF)">
-                       <i data-lucide="upload" class="w-2.5 h-2.5 shrink-0"></i>
+                    <button type="button" onclick="document.getElementById('input-mapa-sigef-${m.id}').click()" class="text-[11px] font-semibold text-white/40 hover:text-purple-300 hover:underline transition-colors cursor-pointer whitespace-nowrap shrink-0" title="Anexar Mapa / Planta Oficial (SIGEF)">
                        Mapa
                     </button>
                     <input type="file" id="input-mapa-sigef-${m.id}" class="hidden" accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff" onchange="window.uploadDocSigefMatricula(event, ${m.id}, 'mapa')" />
                   </div>`;
 
              const docsHtml = `
-                <div class="flex flex-col items-center gap-1">
+                <div class="flex flex-col items-center gap-0.5">
                    ${pdfHtml}
-                   <div class="flex items-center justify-center gap-1.5 whitespace-nowrap">
+                   <div class="flex items-center justify-center gap-2.5 whitespace-nowrap">
                       ${btnMemorialSigef}
                       ${btnMapaSigef}
                    </div>
