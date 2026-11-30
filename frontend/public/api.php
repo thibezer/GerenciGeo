@@ -2772,6 +2772,7 @@ if (preg_match('#^/propriedades(?:/([0-9]+))?(?:/([a-zA-Z0-9_-]+)(?:/([0-9]+))?)
             $desenhoId = (int)$pdo->lastInsertId();
         }
 
+        $georref = isset($input['georreferenciamento']) && trim((string)$input['georreferenciamento']) !== '' ? trim((string)$input['georreferenciamento']) : null;
         $stmt = $pdo->prepare("INSERT INTO matriculas (propriedade_id, desenho_id, numero, numero_matricula, livro, folha, cartorio, area_ha, area_sigef_ha, perimetro_m, ccir, itr, valor_itr, denominacao, georreferenciamento, matricula_origem_desenho_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)");
         $stmt->execute([
             $propId,
@@ -2788,9 +2789,14 @@ if (preg_match('#^/propriedades(?:/([0-9]+))?(?:/([a-zA-Z0-9_-]+)(?:/([0-9]+))?)
             $input['codigo_itr'] ?? ($input['itr'] ?? null),
             $valorItr,
             $input['denominacao_gleba'] ?? ($input['denominacao'] ?? null),
-            $input['georreferenciamento'] ?? null,
+            $georref,
         ]);
         $newMatId = (int)$pdo->lastInsertId();
+        if (ggPareceCodigoSigef($georref)) {
+            ggSincronizarSigefNoDesenho($pdo, $desenhoId, $georref, $newMatId, false);
+        } elseif ($georref === null) {
+            ggSincronizarSigefNoDesenho($pdo, $desenhoId, null, null, true);
+        }
         touchCloudSyncTimestamp($pdo);
         jsonResponse(['id' => $newMatId, 'desenho_id' => $desenhoId, 'message' => 'Matrícula criada com sucesso!'], 201);
     }
@@ -3085,6 +3091,41 @@ if (preg_match('#^/propriedades(?:/([0-9]+))?(?:/([a-zA-Z0-9_-]+)(?:/([0-9]+))?)
     }
 }
 
+function ggPareceCodigoSigef(?string $valor): bool {
+    if ($valor === null) return false;
+    $limpo = trim($valor);
+    return $limpo !== '' && strlen($limpo) <= 64 && strpos($limpo, ' ') === false;
+}
+
+function ggSincronizarSigefNoDesenho(PDO $pdo, ?int $desenhoId, ?string $codigoSigef = null, ?int $excluirMatriculaId = null, bool $apenasVazias = false): void {
+    if (!$desenhoId) return;
+    $codigoAlvo = ($codigoSigef !== null && trim($codigoSigef) !== '') ? trim($codigoSigef) : null;
+    if ($codigoAlvo === null) {
+        $st = $pdo->prepare("SELECT DISTINCT TRIM(georreferenciamento) AS cod FROM matriculas WHERE desenho_id = ? AND georreferenciamento IS NOT NULL AND TRIM(georreferenciamento) != ''");
+        $st->execute([$desenhoId]);
+        $codigos = array_values(array_filter(array_map(fn($r) => (string)$r['cod'], $st->fetchAll()), fn($c) => ggPareceCodigoSigef($c)));
+        if (count($codigos) !== 1) return;
+        $codigoAlvo = $codigos[0];
+        $apenasVazias = true;
+    } elseif (!ggPareceCodigoSigef($codigoAlvo)) {
+        return;
+    }
+
+    $sql = "UPDATE matriculas SET georreferenciamento = ? WHERE desenho_id = ?";
+    $params = [$codigoAlvo, $desenhoId];
+    if ($excluirMatriculaId !== null) {
+        $sql .= " AND id != ?";
+        $params[] = $excluirMatriculaId;
+    }
+    if ($apenasVazias) {
+        $sql .= " AND (georreferenciamento IS NULL OR TRIM(georreferenciamento) = '')";
+    } else {
+        $sql .= " AND COALESCE(TRIM(georreferenciamento), '') != ?";
+        $params[] = $codigoAlvo;
+    }
+    $pdo->prepare($sql)->execute($params);
+}
+
 // 3. ROTAS DE MATRÍCULAS
 if (preg_match('#^/matriculas/([0-9]+)(?:/([a-zA-Z0-9_-]+))?$#', $route, $matches)) {
     $matId = (int)$matches[1];
@@ -3098,22 +3139,26 @@ if (preg_match('#^/matriculas/([0-9]+)(?:/([a-zA-Z0-9_-]+))?$#', $route, $matche
 
     if ($method === 'PUT' && !$action) {
         $input = getJsonInput();
+        $stAtualMat = $pdo->prepare("SELECT propriedade_id, desenho_id, georreferenciamento FROM matriculas WHERE id = ?");
+        $stAtualMat->execute([$matId]);
+        $atualMat = $stAtualMat->fetch();
+        $desenhoAntes = ($atualMat && !empty($atualMat['desenho_id'])) ? (int)$atualMat['desenho_id'] : null;
+
         $num = $input['numero'] ?? ($input['numero_matricula'] ?? null);
         $temAreaSigef = array_key_exists('area_sigef_ha', $input);
         $areaSigefVal = $temAreaSigef && $input['area_sigef_ha'] !== null && $input['area_sigef_ha'] !== '' ? (float)$input['area_sigef_ha'] : null;
         $valorItr = isset($input['valor_itr']) && $input['valor_itr'] !== '' ? (float)$input['valor_itr'] : null;
+        $temGeorref = array_key_exists('georreferenciamento', $input);
+        $georrefVal = $temGeorref && $input['georreferenciamento'] !== null && trim((string)$input['georreferenciamento']) !== '' ? trim((string)$input['georreferenciamento']) : null;
         $temDesenhoId = array_key_exists('desenho_id', $input);
         $desenhoIdVal = $temDesenhoId && $input['desenho_id'] !== null && $input['desenho_id'] !== '' ? (int)$input['desenho_id'] : null;
         if ($temDesenhoId && $desenhoIdVal === null) {
-            $stProp = $pdo->prepare("SELECT propriedade_id FROM matriculas WHERE id = ?");
-            $stProp->execute([$matId]);
-            $pRow = $stProp->fetch();
-            if ($pRow) {
-                $pdo->prepare("INSERT INTO desenhos (propriedade_id, nome) VALUES (?, NULL)")->execute([(int)$pRow['propriedade_id']]);
+            if ($atualMat) {
+                $pdo->prepare("INSERT INTO desenhos (propriedade_id, nome) VALUES (?, NULL)")->execute([(int)$atualMat['propriedade_id']]);
                 $desenhoIdVal = (int)$pdo->lastInsertId();
             }
         }
-        $stmt = $pdo->prepare("UPDATE matriculas SET numero = COALESCE(?, numero), numero_matricula = COALESCE(?, numero_matricula), livro = COALESCE(?, livro), folha = COALESCE(?, folha), cartorio = COALESCE(?, cartorio), area_ha = COALESCE(?, area_ha), area_sigef_ha = CASE WHEN ? THEN ? ELSE area_sigef_ha END, perimetro_m = COALESCE(?, perimetro_m), ccir = COALESCE(?, ccir), itr = COALESCE(?, itr), valor_itr = COALESCE(?, valor_itr), denominacao = COALESCE(?, denominacao), georreferenciamento = COALESCE(?, georreferenciamento), desenho_id = CASE WHEN ? THEN ? ELSE desenho_id END, matricula_origem_desenho_id = NULL WHERE id = ?");
+        $stmt = $pdo->prepare("UPDATE matriculas SET numero = COALESCE(?, numero), numero_matricula = COALESCE(?, numero_matricula), livro = COALESCE(?, livro), folha = COALESCE(?, folha), cartorio = COALESCE(?, cartorio), area_ha = COALESCE(?, area_ha), area_sigef_ha = CASE WHEN ? THEN ? ELSE area_sigef_ha END, perimetro_m = COALESCE(?, perimetro_m), ccir = COALESCE(?, ccir), itr = COALESCE(?, itr), valor_itr = COALESCE(?, valor_itr), denominacao = COALESCE(?, denominacao), georreferenciamento = CASE WHEN ? THEN ? ELSE georreferenciamento END, desenho_id = CASE WHEN ? THEN ? ELSE desenho_id END, matricula_origem_desenho_id = NULL WHERE id = ?");
         $stmt->execute([
             $num,
             $num,
@@ -3128,11 +3173,20 @@ if (preg_match('#^/matriculas/([0-9]+)(?:/([a-zA-Z0-9_-]+))?$#', $route, $matche
             $input['itr'] ?? ($input['codigo_itr'] ?? null),
             $valorItr,
             $input['denominacao'] ?? ($input['denominacao_gleba'] ?? null),
-            $input['georreferenciamento'] ?? null,
+            $temGeorref ? 1 : 0,
+            $georrefVal,
             $temDesenhoId ? 1 : 0,
             $desenhoIdVal,
             $matId
         ]);
+        $desenhoFinal = $temDesenhoId ? $desenhoIdVal : $desenhoAntes;
+        if ($desenhoFinal !== null) {
+            if ($temGeorref && ggPareceCodigoSigef($georrefVal)) {
+                ggSincronizarSigefNoDesenho($pdo, $desenhoFinal, $georrefVal, $matId, false);
+            } elseif ($temDesenhoId && $desenhoFinal !== $desenhoAntes && ($temGeorref ? $georrefVal === null : trim((string)($atualMat['georreferenciamento'] ?? '')) === '')) {
+                ggSincronizarSigefNoDesenho($pdo, $desenhoFinal, null, null, true);
+            }
+        }
         touchCloudSyncTimestamp($pdo);
         jsonResponse(['id' => $matId, 'message' => 'Matrícula atualizada!']);
     }
@@ -3250,6 +3304,7 @@ if ($route === '/desenhos/vincular' && $method === 'POST') {
         $nomeDes = trim((string)($input['nome'] ?? '')) ?: null;
         $pdo->prepare("UPDATE desenhos SET nome = ? WHERE id = ?")->execute([$nomeDes, $desTarget]);
     }
+    ggSincronizarSigefNoDesenho($pdo, $desTarget, null, null, true);
     touchCloudSyncTimestamp($pdo);
     jsonResponse(['sucesso' => true, 'desenho_id' => $desTarget, 'propriedade_id' => $propAlvo]);
 }

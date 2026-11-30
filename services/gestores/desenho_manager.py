@@ -206,6 +206,7 @@ def vincular_matriculas_ao_desenho(
     desenho_id: Optional[int] = None,
     nome: Optional[str] = None,
     acao_conflito: Optional[str] = None,
+    sincronizar_sigef: bool = True,
 ) -> dict:
     """
     Liga uma ou mais matrículas ao mesmo `desenho` simetricamente.
@@ -378,6 +379,10 @@ def vincular_matriculas_ao_desenho(
                 if not _tem_dados(c_rest):
                     cur.execute("DELETE FROM desenhos WHERE id = ?", (did,))
 
+        if sincronizar_sigef:
+            from services.gestores.matricula_manager import sincronizar_sigef_no_desenho
+            sincronizar_sigef_no_desenho(int(desenho_alvo), codigo_sigef=None, apenas_vazias=True, conn=conn)
+
         conn.commit()
 
     mats_atuais = listar_matriculas_do_desenho(int(desenho_alvo))
@@ -528,7 +533,7 @@ def desvincular_matricula_do_desenho(matricula_id: int, copiar_geometria: bool =
     }
 
 
-def vincular_desenho_legado(matricula_id: int, origem_id_ou_desenho) -> tuple[int, int]:
+def vincular_desenho_legado(matricula_id: int, origem_id_ou_desenho, sincronizar_sigef: bool = True) -> tuple[int, int]:
     """
     Compatibilidade para o endpoint legado `POST /matriculas/{mid}/vincular-desenho`.
     Se `origem_id_ou_desenho` for None ou igual a `matricula_id`, desvincula para um desenho próprio.
@@ -560,5 +565,5 @@ def vincular_desenho_legado(matricula_id: int, origem_id_ou_desenho) -> tuple[in
         raise DesenhoErro(400, "A matrícula de origem do desenho deve pertencer à mesma propriedade.")
 
     des_orig = orig_row["desenho_id"] or garantir_desenho_da_matricula(origem_mat_id)
-    res = vincular_matriculas_ao_desenho([matricula_id], desenho_id=int(des_orig))
+    res = vincular_matriculas_ao_desenho([matricula_id], desenho_id=int(des_orig), sincronizar_sigef=sincronizar_sigef)
     return propriedade_id, int(res["desenho_id"])

@@ -417,7 +417,10 @@ export const propriedadesRoute: RouteDef = {
                             <input type="number" step="0.01" id="input-new-mat-valor-itr" placeholder="Ex: 1500.00" class="glass-input w-full text-xs h-[26px] font-mono">
                          </div>
                          <div class="col-span-2">
-                            <label class="block text-[9px] text-white/40 uppercase font-bold mb-1">SIGEF (UUID do Georreferenciamento)</label>
+                            <label class="block text-[9px] text-white/40 uppercase font-bold mb-1">
+                               SIGEF (UUID do Georreferenciamento)
+                               <span id="badge-sigef-compartilhado" class="hidden text-blue-400 normal-case font-semibold ml-1">· Compartilhado no desenho</span>
+                            </label>
                             <input type="text" id="input-new-mat-georreferenciamento" placeholder="a5b4c3d2-..." class="glass-input w-full text-xs h-[26px] font-mono">
                          </div>
                          <div class="col-span-2">
@@ -2018,7 +2021,36 @@ export const propriedadesRoute: RouteDef = {
 
        select.innerHTML = html;
        select.value = (irmasDaAtual.length > 0 && desenhoAtualId != null) ? String(desenhoAtualId) : '';
+       atualizarEstadoSigefCompartilhado();
     };
+
+    const atualizarEstadoSigefCompartilhado = () => {
+       const select = document.getElementById('select-new-mat-origem-desenho') as HTMLSelectElement | null;
+       const badge = document.getElementById('badge-sigef-compartilhado');
+       if (!badge || !select) return;
+       const compartilhado = Boolean(select.value);
+       badge.classList.toggle('hidden', !compartilhado);
+    };
+
+    const selectOrigemDesenhoEl = document.getElementById('select-new-mat-origem-desenho') as HTMLSelectElement | null;
+    if (selectOrigemDesenhoEl) {
+       selectOrigemDesenhoEl.addEventListener('change', () => {
+          atualizarEstadoSigefCompartilhado();
+          const desenhoIdSel = selectOrigemDesenhoEl.value;
+          const inputSigef = document.getElementById('input-new-mat-georreferenciamento') as HTMLInputElement | null;
+          if (!desenhoIdSel || !inputSigef || inputSigef.value.trim()) return;
+
+          const codigos = Array.from(new Set(
+             matriculasCache
+                .filter(m => m.desenho_id != null && String(m.desenho_id) === String(desenhoIdSel))
+                .map(m => String(m.georreferenciamento || '').trim())
+                .filter(c => c.length > 0 && c.length <= 64 && !c.includes(' '))
+          ));
+          if (codigos.length === 1) {
+             inputSigef.value = aplicarMascaraUUIDMat(codigos[0]);
+          }
+       });
+    }
 
     // --- CADASTRO E EDIÇÃO DE MATRÍCULA ---
     const resetaFormularioMatricula = () => {
@@ -2170,7 +2202,18 @@ export const propriedadesRoute: RouteDef = {
           if (data.error) {
              customAlert(data.error);
           } else {
-             showToast("Dados da matrícula salvos com sucesso.", "success");
+             const matAtualPos = matriculaSendoEditadaId
+                ? matriculasCache.find(x => String(x.id) === String(matriculaSendoEditadaId))
+                : null;
+             const desenhoRef = desenhoSelecionadoId ?? matAtualPos?.desenho_id ?? null;
+             const temIrmasNoDesenho = desenhoSelecionadoId !== null || (
+                desenhoRef != null &&
+                matriculasCache.some(x => String(x.id) !== String(matriculaSendoEditadaId) && String(x.desenho_id) === String(desenhoRef))
+             );
+             const msgSucesso = (georreferenciamento && temIrmasNoDesenho)
+                ? "Dados da matrícula salvos e código SIGEF preenchido nas demais matrículas do mesmo desenho."
+                : "Dados da matrícula salvos com sucesso.";
+             showToast(msgSucesso, "success");
              resetaFormularioMatricula();
              loadMatriculasDaPropriedade(propriedadeSelecionadaId!);
              

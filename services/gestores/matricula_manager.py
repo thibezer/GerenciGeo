@@ -207,6 +207,91 @@ def listar_matriculas_do_levantamento(levantamento_id: int) -> list[dict]:
     return [dict(r) for r in rows or []]
 
 
+def _parece_codigo_sigef(valor) -> bool:
+    """Identifica códigos/UUIDs SIGEF (sem espaços e curtos), evitando propagar textos longos de memorial."""
+    if not isinstance(valor, str):
+        return False
+    limpo = valor.strip()
+    return bool(limpo) and len(limpo) <= 64 and " " not in limpo
+
+
+def sincronizar_sigef_no_desenho(
+    desenho_id: int | None,
+    codigo_sigef: str | None = None,
+    excluir_matricula_id: int | None = None,
+    apenas_vazias: bool = False,
+    conn=None,
+) -> int:
+    """
+    Compartilha o código SIGEF (`georreferenciamento`) entre todas as matrículas do mesmo `desenho_id`.
+    - Com `codigo_sigef`: propaga o código para as demais matrículas do desenho (ou apenas para as vazias).
+    - Sem `codigo_sigef`: se o desenho tiver um único código SIGEF distinto já cadastrado, preenche as vazias.
+    Registra alterações em `matricula_historico_logs`. Retorna a quantidade de matrículas atualizadas.
+    """
+    if desenho_id is None:
+        return 0
+
+    def _executar(db_conn) -> int:
+        cur = db_conn.cursor()
+        codigo_alvo = codigo_sigef.strip() if isinstance(codigo_sigef, str) and codigo_sigef.strip() else None
+
+        if codigo_alvo is None:
+            cur.execute(
+                "SELECT DISTINCT TRIM(georreferenciamento) AS cod FROM matriculas "
+                "WHERE desenho_id = ? AND georreferenciamento IS NOT NULL AND TRIM(georreferenciamento) != ''",
+                (int(desenho_id),),
+            )
+            codigos_validos = [r[0] for r in cur.fetchall() or [] if _parece_codigo_sigef(r[0])]
+            if len(codigos_validos) != 1:
+                return 0
+            codigo_alvo = codigos_validos[0]
+            apenas_vazias_eff = True
+        else:
+            if not _parece_codigo_sigef(codigo_alvo):
+                return 0
+            apenas_vazias_eff = apenas_vazias
+
+        sql_sel = "SELECT id, georreferenciamento FROM matriculas WHERE desenho_id = ?"
+        params_sel: list = [int(desenho_id)]
+        if excluir_matricula_id is not None:
+            sql_sel += " AND id != ?"
+            params_sel.append(int(excluir_matricula_id))
+
+        cur.execute(sql_sel, tuple(params_sel))
+        candidatas = cur.fetchall() or []
+        atualizadas = 0
+        logs_sync = []
+
+        for row in candidatas:
+            mid_irm = int(row[0])
+            atual_raw = row[1]
+            atual_limpo = atual_raw.strip() if isinstance(atual_raw, str) and atual_raw.strip() else None
+            if apenas_vazias_eff and atual_limpo is not None:
+                continue
+            if atual_limpo == codigo_alvo:
+                continue
+            cur.execute("UPDATE matriculas SET georreferenciamento = ? WHERE id = ?", (codigo_alvo, mid_irm))
+            logs_sync.append((mid_irm, "georreferenciamento", atual_limpo, codigo_alvo))
+            atualizadas += 1
+
+        if logs_sync:
+            cur.executemany(
+                "INSERT INTO matricula_historico_logs (id_matricula, campo_alterado, valor_antigo, valor_novo) VALUES (?, ?, ?, ?)",
+                logs_sync,
+            )
+        return atualizadas
+
+    if conn is not None:
+        return _executar(conn)
+
+    from database.connection import DatabaseManager
+    with DatabaseManager() as db_conn:
+        total = _executar(db_conn)
+        if total > 0:
+            db_conn.commit()
+        return total
+
+
 def criar_matricula_propriedade(propriedade_id: int, dados: dict) -> int:
     """Cria a matrícula diretamente na propriedade, garantindo seu `desenho_id`. Retorna o `id` da matrícula criada."""
     from database.connection import DatabaseManager
@@ -237,6 +322,16 @@ def criar_matricula_propriedade(propriedade_id: int, dados: dict) -> int:
             (propriedade_id, *(campos[c] for c in COLUNAS_MATRICULA)),
         )
         nova_id = int(cur.lastrowid)
+        if _parece_codigo_sigef(campos.get("georreferenciamento")):
+            sincronizar_sigef_no_desenho(
+                des_id,
+                codigo_sigef=campos["georreferenciamento"],
+                excluir_matricula_id=nova_id,
+                apenas_vazias=False,
+                conn=conn,
+            )
+        elif _vazio(campos.get("georreferenciamento")):
+            sincronizar_sigef_no_desenho(des_id, codigo_sigef=None, apenas_vazias=True, conn=conn)
         conn.commit()
     return nova_id
 
@@ -295,7 +390,7 @@ def atualizar_matricula(mid: int, dados: dict) -> int:
                 raise MatriculaErro(400, "desenho_id inválido.")
             if novo_des_int != desenho_antes:
                 try:
-                    res_des = vincular_matriculas_ao_desenho([mid], desenho_id=novo_des_int)
+                    res_des = vincular_matriculas_ao_desenho([mid], desenho_id=novo_des_int, sincronizar_sigef=False)
                     campos["desenho_id"] = res_des["desenho_id"]
                 except DesenhoErro as e_d:
                     raise MatriculaErro(e_d.status, e_d.mensagem)
@@ -304,7 +399,7 @@ def atualizar_matricula(mid: int, dados: dict) -> int:
     elif "matricula_origem_desenho_id" in dados:
         orig_leg = dados.get("matricula_origem_desenho_id")
         try:
-            _, novo_des_ef = vincular_desenho_legado(mid, orig_leg)
+            _, novo_des_ef = vincular_desenho_legado(mid, orig_leg, sincronizar_sigef=False)
             campos["desenho_id"] = novo_des_ef
         except DesenhoErro as e_d:
             raise MatriculaErro(e_d.status, e_d.mensagem)
@@ -338,6 +433,19 @@ def atualizar_matricula(mid: int, dados: dict) -> int:
                 logs
             )
             conn.commit()
+
+    desenho_final = campos.get("desenho_id")
+    if desenho_final is not None:
+        if "georreferenciamento" in dados and _parece_codigo_sigef(campos.get("georreferenciamento")):
+            sincronizar_sigef_no_desenho(
+                int(desenho_final),
+                codigo_sigef=campos["georreferenciamento"],
+                excluir_matricula_id=mid,
+                apenas_vazias=False,
+            )
+        elif desenho_final != desenho_antes and _vazio(campos.get("georreferenciamento")):
+            sincronizar_sigef_no_desenho(int(desenho_final), codigo_sigef=None, apenas_vazias=True)
+
     return propriedade_id
 
 

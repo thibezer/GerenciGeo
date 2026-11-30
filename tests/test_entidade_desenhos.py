@@ -199,6 +199,59 @@ class TestEntidadeDesenhos(unittest.TestCase):
         self.assertEqual(execute_query("SELECT COUNT(*) AS c FROM segmentos WHERE desenho_id = ?", params=(d1,), fetch_one=True)["c"], 4)
         self.assertEqual(execute_query("SELECT COUNT(*) AS c FROM segmentos WHERE matricula_id = ? AND desenho_id IS NULL", params=(m2,), fetch_one=True)["c"], 4)
 
+    def test_codigo_sigef_sincronizado_entre_matriculas_do_mesmo_desenho(self):
+        pid, _, m1, m2, m3 = self._criar_cenario()
+        # Liga M1 e M2 no mesmo desenho (M3 fica em desenho próprio separado)
+        res_v = self.client.post("/desenhos/vincular", json={"matricula_ids": [m1, m2]})
+        self.assertEqual(res_v.status_code, 200, res_v.text)
+        des_comp = res_v.json()["desenho_id"]
+
+        uuid_sigef = "a5b4c3d2-1111-2222-3333-444455556666"
+        # 1. Preencher SIGEF em M1 deve preencher automaticamente em M2, sem alterar M3
+        r_put = self.client.put(f"/matriculas/{m1}", json={
+            "numero_matricula": "1001",
+            "georreferenciamento": uuid_sigef,
+        })
+        self.assertEqual(r_put.status_code, 200, r_put.text)
+        self.assertEqual(_uma("SELECT georreferenciamento FROM matriculas WHERE id = ?", (m1,))["georreferenciamento"], uuid_sigef)
+        self.assertEqual(_uma("SELECT georreferenciamento FROM matriculas WHERE id = ?", (m2,))["georreferenciamento"], uuid_sigef)
+        self.assertIsNone(_uma("SELECT georreferenciamento FROM matriculas WHERE id = ?", (m3,))["georreferenciamento"])
+
+        # Histórico da matrícula irmã (M2) deve registrar a sincronização
+        hist_m2 = self.client.get(f"/matriculas/{m2}/historico").json()
+        self.assertTrue(any(h["campo_alterado"] == "georreferenciamento" and h["valor_novo"] == uuid_sigef for h in hist_m2))
+
+        # 2. Criar nova matrícula (M4) vinculada ao mesmo desenho sem informar SIGEF deve herdar o SIGEF existente
+        r_m4 = self.client.post(f"/propriedades/{pid}/matriculas", json={
+            "numero_matricula": "1004",
+            "denominacao": "Lote D",
+            "area_ha": 8.0,
+            "desenho_id": des_comp,
+        })
+        self.assertEqual(r_m4.status_code, 200, r_m4.text)
+        m4 = r_m4.json()["id"]
+        self.assertEqual(_uma("SELECT georreferenciamento FROM matriculas WHERE id = ?", (m4,))["georreferenciamento"], uuid_sigef)
+
+        # 3. Atualizar o código SIGEF em M2 deve atualizar todas as irmãs do desenho (M1, M2, M4)
+        uuid_novo = "b6c5d4e3-9999-8888-7777-666655554444"
+        r_put2 = self.client.put(f"/matriculas/{m2}", json={"numero_matricula": "1002", "georreferenciamento": uuid_novo})
+        self.assertEqual(r_put2.status_code, 200, r_put2.text)
+        for mid in (m1, m2, m4):
+            self.assertEqual(_uma("SELECT georreferenciamento FROM matriculas WHERE id = ?", (mid,))["georreferenciamento"], uuid_novo)
+        self.assertIsNone(_uma("SELECT georreferenciamento FROM matriculas WHERE id = ?", (m3,))["georreferenciamento"])
+
+        # 4. Vincular M3 (vazia) ao grupo deve preencher M3 com o código único do desenho
+        r_v3 = self.client.post("/desenhos/vincular", json={"matricula_ids": [m1, m2, m3, m4]})
+        self.assertEqual(r_v3.status_code, 200, r_v3.text)
+        self.assertEqual(_uma("SELECT georreferenciamento FROM matriculas WHERE id = ?", (m3,))["georreferenciamento"], uuid_novo)
+
+        # 5. Texto longo de memorial descritivo (com espaços) não deve sobrescrever as irmãs
+        texto_memorial = "Inicia no marco M-01 de coordenadas N=7000000 e segue ate o marco M-02."
+        r_mem = self.client.put(f"/matriculas/{m3}", json={"numero_matricula": "1003", "georreferenciamento": texto_memorial})
+        self.assertEqual(r_mem.status_code, 200, r_mem.text)
+        self.assertEqual(_uma("SELECT georreferenciamento FROM matriculas WHERE id = ?", (m3,))["georreferenciamento"], texto_memorial)
+        self.assertEqual(_uma("SELECT georreferenciamento FROM matriculas WHERE id = ?", (m1,))["georreferenciamento"], uuid_novo)
+
 
 if __name__ == "__main__":
     unittest.main()
