@@ -485,15 +485,14 @@ def _formatar_data_hora_curta(emitido_em: str | None) -> str:
 
 
 def _construir_rodape_controle_html(identificacao_esq: str, codigo_documento: str, eh_preview: bool = True) -> str:
-    aviso_preview = " · PRÉVIA (NÃO IMPRESSO)" if eh_preview else ""
+    aviso_preview = "PRÉVIA" if eh_preview else ""
     return (
         '<!-- CONTROLE_CONTROLE_INICIO -->'
         '<div class="rodape-controle-doc" data-controle-rodape>'
         f'<span class="rodape-controle-esq">{esc(identificacao_esq)}</span>'
         '<span class="rodape-controle-dir">'
-        f'<span data-controle-status-texto>{esc(aviso_preview.lstrip(" · "))}</span>'
+        f'<span data-controle-status-texto>{esc(aviso_preview)}</span>'
         f'<code data-controle-codigo>{esc(codigo_documento)}</code>'
-        '<span class="rodape-controle-pag" data-controle-pag></span>'
         '</span>'
         '</div>'
         '<!-- CONTROLE_CONTROLE_FIM -->'
@@ -552,7 +551,7 @@ def _construir_script_controle(
       if (codigo) el.textContent = codigo;
     }});
     document.querySelectorAll('[data-controle-status-texto]').forEach(function (el) {{
-      el.textContent = statusTexto || '';
+      el.textContent = statusTexto === 'Impresso agora' ? '' : (statusTexto || '');
     }});
     var pill = document.getElementById('pill-controle-versao');
     if (pill && codigo) {{
@@ -671,21 +670,30 @@ def _construir_script_controle(
 
 _CSS_RODAPE_CONTROLE = """<style data-controle-impressao-css>
 .rodape-controle-doc {
+    box-sizing: border-box;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     width: 100%;
     max-width: 21cm;
     margin: 6px auto 0 auto;
     padding: 4px 8px;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: 8.5px;
+    font-size: 8px;
     line-height: 1.2;
     color: #64748b;
     border-top: 1px solid #e2e8f0;
 }
+.rodape-controle-esq {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
 .rodape-controle-dir {
+    flex: 0 0 auto;
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -694,7 +702,7 @@ _CSS_RODAPE_CONTROLE = """<style data-controle-impressao-css>
 .rodape-controle-dir code {
     font-weight: 700;
     color: #334155;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.01em;
 }
 @media print {
     .folha-print-controle {
@@ -707,18 +715,26 @@ _CSS_RODAPE_CONTROLE = """<style data-controle-impressao-css>
         page-break-inside: auto !important;
     }
     .folha-print-controle > tfoot > tr > td {
-        padding-top: 3mm !important;
+        padding: 3mm 0 0 0 !important;
+        vertical-align: top !important;
+    }
+    .folha-print > tfoot > tr > td {
+        padding: 2.5mm 1.6cm 0 1.6cm !important;
+        vertical-align: top !important;
     }
     .rodape-controle-doc {
         max-width: 100% !important;
         margin: 0 !important;
         padding: 3px 0 0 0 !important;
-        font-size: 8px !important;
+        font-size: 7.5px !important;
         color: #475569 !important;
         border-top: 0.5pt solid #cbd5e1 !important;
     }
-    .rodape-controle-pag::after {
-        content: " · Pág. " counter(page);
+    .anuencia-lote-rodape {
+        padding: 0 1.6cm !important;
+    }
+    [data-controle-status-texto] {
+        display: none !important;
     }
 }
 </style>"""
@@ -778,20 +794,17 @@ def aplicar_controle_em_html(
             })
             esq_c = " · ".join(filter(None, [
                 ctx["nome_imovel"],
-                f"Mat. {ctx['numero_matricula']}" if ctx["numero_matricula"] else "",
                 f"Anuência ({info_c['nome_confrontante'] or f'#{cid}'})",
             ]))
             rodape_c = _construir_rodape_controle_html(esq_c, cod_c, eh_preview=True)
-            return f"{corpo_c}\n<div class=\"mb-4 print:mb-0\">{rodape_c}</div>"
+            return f"{corpo_c}\n<div class=\"anuencia-lote-rodape mb-4 print:mb-0\">{rodape_c}</div>"
 
         saida = _RE_LOTE_CONF.sub(_substituir_conf_lote, saida)
 
     partes_esq = []
     if ctx["nome_imovel"]:
         partes_esq.append(ctx["nome_imovel"])
-    if ctx["numero_matricula"]:
-        partes_esq.append(f"Mat. {ctx['numero_matricula']}")
-    rotulo = rotulo_da_peca(tipo_peca)
+    rotulo = "Anuência" if tipo_peca == "anuencia_ind" else rotulo_da_peca(tipo_peca)
     if ctx["nome_confrontante"]:
         rotulo = f"{rotulo} ({ctx['nome_confrontante']})"
     partes_esq.append(rotulo)
@@ -1090,7 +1103,7 @@ def gerar_dossie_lote_html(
         )
         miolo = _extrair_miolo_corpo(html_peca)
         rodape = _construir_rodape_controle_html(
-            " · ".join(filter(None, [ctx["nome_imovel"], f"Mat. {ctx['numero_matricula']}" if ctx["numero_matricula"] else "", rotulo_da_peca(tipo)])),
+            " · ".join(filter(None, [ctx["nome_imovel"], rotulo_da_peca(tipo)])),
             codigo_peca,
             eh_preview=True,
         )
@@ -1156,7 +1169,7 @@ def gerar_dossie_lote_html(
                             ctx["numero_matricula"], matricula_id, "anuencia_ind", hash_c, confrontante_id=cid, momento=agora
                         )
                         rodape_c = _construir_rodape_controle_html(
-                            " · ".join(filter(None, [ctx["nome_imovel"], f"Mat. {ctx['numero_matricula']}" if ctx["numero_matricula"] else "", f"Anuência ({nome_c})"])),
+                            " · ".join(filter(None, [ctx["nome_imovel"], f"Anuência ({nome_c})"])),
                             cod_c,
                             eh_preview=True,
                         )
