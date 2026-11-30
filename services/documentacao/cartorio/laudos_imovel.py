@@ -85,6 +85,23 @@ def _area_total(mats: list) -> float | None:
     return sum(areas) if areas else None
 
 
+def _area_sigef_ou_matricula(mat: dict):
+    """Retorna a área medida/certificada no SIGEF (area_sigef_ha) quando preenchida (> 0), com fallback para area_ha."""
+    val_sigef = mat.get("area_sigef_ha")
+    if val_sigef is not None:
+        try:
+            if float(val_sigef) > 0:
+                return val_sigef
+        except (TypeError, ValueError):
+            pass
+    return mat.get("area_ha")
+
+
+def _area_total_sigef(mats: list) -> float | None:
+    areas = [float(v) for m in mats if (v := _area_sigef_ou_matricula(m)) is not None]
+    return sum(areas) if areas else None
+
+
 def _owner_texto(owner: dict) -> dict:
     return {**owner, "endereco_completo": domicilio_do_proprietario(owner)}
 
@@ -552,7 +569,7 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
 
     else:
         nome_lote = dados["mat"].get("denominacao") or dados["prop"]["nome_propriedade"]
-        area_m_str = formatar_area_ha(dados["mat"].get("area_ha"))
+        area_m_str = formatar_area_ha(_area_sigef_ou_matricula(dados["mat"]))
         num_mat = _num_mat(dados["mat"])
 
         texto_inicial_laudo_html = f"""
@@ -696,12 +713,12 @@ def gerar_termo_responsabilidade_sigef_html(lev_id: int, matricula_id: int, nume
             <tr class="border-b border-slate-100 font-mono text-[10px] text-slate-700 hover:bg-slate-50/50 transition-colors">
                 <td class="px-3 py-2 font-bold text-slate-900">{esc(denominacao_m)}</td>
                 <td class="px-3 py-2 text-center font-semibold">{esc(_num_mat(m))}</td>
-                <td class="px-3 py-2 text-right">{esc(formatar_area_ha(m.get("area_ha"), 2))} ha</td>
+                <td class="px-3 py-2 text-right">{esc(formatar_area_ha(_area_sigef_ou_matricula(m), 2))} ha</td>
                 <td class="px-3 py-2 text-center text-[9px]">{esc(sigef_m)}</td>
             </tr>
             """
 
-        area_total_str = formatar_area_ha(_area_total(mats), 2)
+        area_total_str = formatar_area_ha(_area_total_sigef(mats), 2)
         nome_lote = _nome_lote_unificado(dados, _lista_mats_str(dados, mats))
 
         texto_declaracao_imoveis_html = f"""
@@ -737,7 +754,7 @@ def gerar_termo_responsabilidade_sigef_html(lev_id: int, matricula_id: int, nume
         nome_lote = dados["mat"].get("denominacao") or dados["prop"]["nome_propriedade"]
         num_mat = _num_mat(dados["mat"])
         georreferenciamento = valor_preenchido(dados["mat"].get("georreferenciamento")) or "_" * 20
-        area_ha_str = formatar_area_ha(dados["mat"].get("area_ha"), 2)
+        area_ha_str = formatar_area_ha(_area_sigef_ou_matricula(dados["mat"]), 2)
 
         texto_declaracao_imoveis_html = f"""
             <p>

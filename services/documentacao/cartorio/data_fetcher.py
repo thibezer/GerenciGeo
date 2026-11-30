@@ -56,7 +56,7 @@ def obter_dados_comuns(lev_id: int, matricula_id: int) -> dict:
     # 3. Matrícula e Resolução de Gleba Unificada / Desenho Compartilhado (Alternativa B: entidade `desenhos`)
     row_mat = execute_query(
         """
-        SELECT m.id, m.desenho_id, m.numero_matricula, pr.codigo_ccir as ccir, m.itr, m.area_ha, m.cri_comarca, m.cri_circunscricao, m.livro_registro, m.folha_registro,
+        SELECT m.id, m.desenho_id, m.numero_matricula, pr.codigo_ccir as ccir, m.itr, m.area_ha, m.area_sigef_ha, m.cri_comarca, m.cri_circunscricao, m.livro_registro, m.folha_registro,
                m.valor_itr, m.denominacao, m.georreferenciamento, m.matricula_origem_desenho_id
         FROM matriculas m
         JOIN propriedades pr ON m.propriedade_id = pr.id
@@ -73,7 +73,7 @@ def obter_dados_comuns(lev_id: int, matricula_id: int) -> dict:
     if desenho_id is not None:
         rows_grupo = execute_query(
             """
-            SELECT m.id, m.desenho_id, m.numero_matricula, m.area_ha, m.denominacao, m.georreferenciamento,
+            SELECT m.id, m.desenho_id, m.numero_matricula, m.area_ha, m.area_sigef_ha, m.denominacao, m.georreferenciamento,
                    m.cri_comarca, m.cri_circunscricao, m.livro_registro, m.folha_registro, m.itr, m.valor_itr
             FROM matriculas m
             WHERE m.propriedade_id = ? AND m.desenho_id = ?
@@ -87,7 +87,7 @@ def obter_dados_comuns(lev_id: int, matricula_id: int) -> dict:
         mat_desenho_id = mat_data.get("matricula_origem_desenho_id") or matricula_id
         rows_grupo = execute_query(
             """
-            SELECT m.id, m.desenho_id, m.numero_matricula, m.area_ha, m.denominacao, m.georreferenciamento,
+            SELECT m.id, m.desenho_id, m.numero_matricula, m.area_ha, m.area_sigef_ha, m.denominacao, m.georreferenciamento,
                    m.cri_comarca, m.cri_circunscricao, m.livro_registro, m.folha_registro, m.itr, m.valor_itr
             FROM matriculas m
             WHERE m.propriedade_id = ?

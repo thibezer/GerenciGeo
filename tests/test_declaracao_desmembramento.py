@@ -1,6 +1,6 @@
 import unittest
 import sqlite3
-from database.connection import DatabaseManager
+from database.connection import DatabaseManager, execute_query
 from database.models import create_tables
 from services.documentacao.cartorio.laudos_imovel import (
     gerar_declaracao_anuencia_desmembramento_html,
@@ -147,6 +147,22 @@ class TestDeclaracaoDesmembramento(unittest.TestCase):
         html_lote = CartorioReportGenerator.gerar_declaracao_anuencia_lote_html(self.lev_id, self.mat_id)
         self.assertIn("Lote de Anuências", html_lote)
         self.assertIn("José Confrontante", html_lote)
+
+    def test_area_sigef_vs_area_matricula_nos_documentos(self):
+        execute_query(
+            "UPDATE matriculas SET area_ha = ?, area_sigef_ha = ? WHERE id = ?",
+            params=(100.0000, 102.3456, self.mat_id),
+        )
+        html_laudo = CartorioReportGenerator.gerar_laudo_tecnico_html(self.lev_id, self.mat_id)
+        self.assertIn("102,3456 ha", html_laudo)
+        self.assertNotIn("100,0000 ha", html_laudo)
+
+        html_sigef = CartorioReportGenerator.gerar_termo_responsabilidade_sigef_html(self.lev_id, self.mat_id)
+        self.assertIn("102,35 ha", html_sigef)
+        self.assertNotIn("100,00 ha", html_sigef)
+
+        html_req = CartorioReportGenerator.gerar_requerimento_cartorio_html(self.lev_id, self.mat_id)
+        self.assertIn("100,0000", html_req)
 
 if __name__ == "__main__":
     unittest.main()
