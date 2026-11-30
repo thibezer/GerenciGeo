@@ -1352,6 +1352,11 @@ def gerar_dossie_lote_html(
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <style>
         body {{ font-family: 'Inter', 'Segoe UI', sans-serif; }}
+        ui-tabela[modo="documento"] {{
+            --ui-tabela-fonte-tamanho: 12px;
+            --ui-tabela-th-fonte-tamanho: 11px;
+            --ui-tabela-padding-compacta: 2px 6px;
+        }}
         .folha-a4 {{
             background: #fff; color: #1e293b; width: 100%; max-width: 21cm; min-height: 29.7cm;
             padding: 3rem; box-sizing: border-box; border: 1px solid #e2e8f0; border-radius: 0.75rem;
