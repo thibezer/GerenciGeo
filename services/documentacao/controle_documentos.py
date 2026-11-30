@@ -678,12 +678,11 @@ _CSS_RODAPE_CONTROLE = """<style data-controle-impressao-css>
     width: 100%;
     max-width: 21cm;
     margin: 6px auto 0 auto;
-    padding: 4px 8px;
+    padding: 2px 8px;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: 8px;
+    font-size: 7.5px;
     line-height: 1.2;
-    color: #64748b;
-    border-top: 1px solid #e2e8f0;
+    color: #94a3b8;
 }
 .rodape-controle-esq {
     flex: 1 1 auto;
@@ -700,8 +699,8 @@ _CSS_RODAPE_CONTROLE = """<style data-controle-impressao-css>
     white-space: nowrap;
 }
 .rodape-controle-dir code {
-    font-weight: 700;
-    color: #334155;
+    font-weight: 400;
+    color: #94a3b8;
     letter-spacing: 0.01em;
 }
 @media print {
@@ -725,10 +724,13 @@ _CSS_RODAPE_CONTROLE = """<style data-controle-impressao-css>
     .rodape-controle-doc {
         max-width: 100% !important;
         margin: 0 !important;
-        padding: 3px 0 0 0 !important;
-        font-size: 7.5px !important;
-        color: #475569 !important;
-        border-top: 0.5pt solid #cbd5e1 !important;
+        padding: 2px 0 0 0 !important;
+        font-size: 7px !important;
+        color: #94a3b8 !important;
+    }
+    .rodape-controle-dir code {
+        color: #94a3b8 !important;
+        font-weight: 400 !important;
     }
     .anuencia-lote-rodape {
         padding: 0 1.6cm !important;
