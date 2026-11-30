@@ -517,9 +517,9 @@ def gerar_anexo_usufruto_drl_html(
 
     num_matricula_exibicao = dados.get("numeros_matricula_str") or str(dados["mat"].get("numero_matricula") or "")
     rotulo_matricula = dados.get("rotulo_matricula") or "Matrícula nº"
-    plural_matriculas = "nºs" in rotulo_matricula
+    plural_matriculas = bool(dados.get("is_unificada")) or ("nºs" in rotulo_matricula)
     objeto_matricula_html = Html(
-        f"{'objeto das' if plural_matriculas else 'objeto da'} <strong>{esc(rotulo_matricula)} {esc(num_matricula_exibicao)}</strong>"
+        f"{'gleba contínua objeto das' if plural_matriculas else 'objeto da'} <strong>{esc(rotulo_matricula)} {esc(num_matricula_exibicao)}</strong>"
     )
 
     c_nome_raw = valor_preenchido(conf.get("nome"))

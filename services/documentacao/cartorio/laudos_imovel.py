@@ -19,6 +19,7 @@ from services.documentacao.cartorio.utils import (
     formatar_rg,
     json_para_script,
     obter_data_extenso,
+    renderizar_tabela_documento,
     renderizar_template,
     resolver_trt,
     uf_exibicao,
@@ -98,8 +99,35 @@ def _area_sigef_ou_matricula(mat: dict):
 
 
 def _area_total_sigef(mats: list) -> float | None:
-    areas = [float(v) for m in mats if (v := _area_sigef_ou_matricula(m)) is not None]
-    return sum(areas) if areas else None
+    """Área medida/certificada da gleba: evita duplicar ou somar área registrada com área SIGEF em glebas unificadas."""
+    vals = []
+    for m in mats:
+        v = m.get("area_sigef_ha")
+        if v is not None:
+            try:
+                if float(v) > 0:
+                    vals.append(float(v))
+            except (TypeError, ValueError):
+                pass
+    if not vals:
+        return _area_total(mats)
+    if len(mats) > 1:
+        cods = _codigos_sigef(mats)
+        if len(cods) <= 1:
+            if len(vals) == 1 or all(abs(x - vals[0]) < 1e-4 for x in vals):
+                return vals[0]
+            return sum(vals)
+        return sum(vals)
+    return vals[0]
+
+
+def _area_sigef_preenchida(mats: list) -> float | None:
+    """Retorna a área SIGEF apenas quando efetivamente preenchida (> 0), sem fallback para area_ha."""
+    has_sigef = any(
+        m.get("area_sigef_ha") is not None and float(m.get("area_sigef_ha") or 0) > 0
+        for m in mats
+    )
+    return _area_total_sigef(mats) if has_sigef else None
 
 
 def _owner_texto(owner: dict) -> dict:
@@ -222,63 +250,74 @@ def gerar_requerimento_cartorio_html(lev_id: int, matricula_id: int, numero_trt:
     # Se houver múltiplas matrículas, consolidamos os dados em uma tabela
     if len(mats) > 1:
         codigos_sigef = _codigos_sigef(mats)
-        linhas_tabela = ""
+        prop_nome = valor_preenchido(dados["prop"].get("nome_propriedade")) or "_____"
+        dados_glebas = []
         for m in mats:
-            # A poligonal certificada é uma só: matrícula sem código próprio exibe o código comum, se houver um único
-            sigef_m = valor_preenchido(m.get("georreferenciamento")) or (codigos_sigef[0] if len(codigos_sigef) == 1 else "_" * 20)
-            denominacao_m = m.get("denominacao") or dados["prop"].get("nome_propriedade") or "_____"
-            linhas_tabela += f"""
-            <tr class="border-b border-slate-100 font-mono text-[10px] text-slate-700 hover:bg-slate-50/50 transition-colors">
-                <td class="px-3 py-2 font-bold text-slate-900">{esc(denominacao_m)}</td>
-                <td class="px-3 py-2 text-center font-semibold">{esc(_num_mat(m))}</td>
-                <td class="px-3 py-2 text-right">{esc(formatar_area_ha(m.get("area_ha")))} ha</td>
-                <td class="px-3 py-2 text-center text-[9px]">{esc(sigef_m)}</td>
-            </tr>
-            """
+            if len(codigos_sigef) == 1 and not valor_preenchido(m.get("georreferenciamento")):
+                sigef_m = "Unificada (vide item 4)"
+            else:
+                sigef_m = valor_preenchido(m.get("georreferenciamento")) or "_" * 20
+            denominacao_m = m.get("denominacao") or prop_nome
+            dados_glebas.append({
+                "denominacao": denominacao_m,
+                "matricula": _num_mat(m),
+                "area": f"{formatar_area_ha(m.get('area_ha'))} ha",
+                "sigef": sigef_m,
+            })
+
+        tabela_glebas_html = renderizar_tabela_documento(
+            [
+                {"id": "denominacao", "rotulo": "Denominação (Gleba)"},
+                {"id": "matricula", "rotulo": "Matrícula Originária", "alinhamento": "centro", "quebrarLinha": False},
+                {"id": "area", "rotulo": "Área Registrada", "alinhamento": "direita", "quebrarLinha": False},
+                {"id": "sigef", "rotulo": "Certificação SIGEF (Código)", "alinhamento": "centro"},
+            ],
+            dados_glebas,
+            classe_wrapper="mt-3 w-full break-inside-avoid",
+        )
 
         area_total_str = formatar_area_ha(_area_total(mats))
+        area_medida_sigef = _area_sigef_preenchida(mats)
+        trecho_area_medida = (
+            f", e área total georreferenciada/medida de <strong>{esc(formatar_area_ha(area_medida_sigef))} ha</strong>"
+            if area_medida_sigef is not None
+            else ""
+        )
         lista_mats_str = _lista_mats_str(dados, mats)
         nome_lote = _nome_lote_unificado(dados, lista_mats_str)
+        plural_sigef = len(codigos_sigef) > 1
+        codigos_sigef_str = ", ".join(codigos_sigef) or "_" * 20
 
         itens_iniciais_requerimento_html = f"""
             <li class="flex items-start gap-2">
                 <span class="font-bold text-slate-900">1.</span>
-                <div class="w-full">{termos["req_cap"]} {termos["sao"]} {termos["req_legitimos"]} dos imóveis rurais contíguos situados no município de <strong class="text-slate-900">{municipio_uf}</strong>, denominados e caracterizados conforme a tabela de glebas abaixo descrita, as quais formam uma <strong>gleba territorial contínua e unificada</strong>:
+                <div class="w-full">{termos["req_cap"]} {termos["sao"]} {termos["req_legitimos"]} dos imóveis rurais contíguos situados no município de <strong class="text-slate-900">{municipio_uf}</strong>, que formam a <strong>gleba territorial contínua e unificada</strong> denominada <strong class="text-slate-900">{esc(prop_nome)}</strong>, constituída pelas matrículas descritas na tabela abaixo:
 
-                    <div class="overflow-x-auto mt-3 border border-slate-200 rounded-lg shadow-sm w-full break-inside-avoid">
-                        <table class="w-full text-left border-collapse">
-                            <thead>
-                                <tr class="bg-slate-50 border-b border-slate-200 text-slate-700 text-[10px] font-bold uppercase tracking-wider">
-                                    <th class="px-3 py-2">Denominação (Gleba)</th>
-                                    <th class="px-3 py-2 text-center">Matrícula Originária</th>
-                                    <th class="px-3 py-2 text-right">Área Registrada</th>
-                                    <th class="px-3 py-2 text-center">Certificação SIGEF (Código)</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-slate-100">
-                                {linhas_tabela}
-                            </tbody>
-                        </table>
-                    </div>
+                    {tabela_glebas_html}
                 </div>
             </li>
 
             <li class="flex items-start gap-2">
                 <span class="font-bold text-slate-900">2.</span>
-                <span>As referidas áreas contíguas, somadas, perfazem uma extensão territorial total de <strong>{esc(area_total_str)} ha</strong> de direito, registradas conforme as antigas descrições precárias de limites nos assentos imobiliários originários descritos.</span>
+                <span>As referidas áreas contíguas, somadas, perfazem uma extensão territorial total de <strong>{esc(area_total_str)} ha</strong> de direito{trecho_area_medida}, registradas conforme as antigas descrições precárias de limites nos assentos imobiliários originários descritos.</span>
             </li>
 
             <li class="flex items-start gap-2">
                 <span class="font-bold text-slate-900">3.</span>
-                <span>Ocorre que, realizando-se o levantamento topográfico georreferenciado e de alta precisão do perímetro unificado das glebas para fins de obtenção da certificação técnica junto ao INCRA, constatou-se que os dados descritivos e as áreas históricas contidos nas matrículas descritas não correspondem integralmente à realidade atual dos imóveis verificada em campo.</span>
+                <span>Ocorre que, realizando-se o levantamento topográfico georreferenciado e de alta precisão do perímetro unificado das glebas para fins de obtenção da certificação técnica junto ao INCRA, constatou-se que os dados descritivos e as áreas históricas contidos nas matrículas descritas não correspondem integralmente à realidade atual do imóvel unificado verificada em campo.</span>
             </li>
 
             <li class="flex items-start gap-2">
                 <span class="font-bold text-slate-900">4.</span>
-                <span>Em cumprimento às normas vigentes, o <strong>INCRA certificou</strong> a poligonal da gleba contínua no SIGEF, sob o código <strong class="font-mono text-slate-900 font-bold">{esc(", ".join(codigos_sigef) or "_" * 20)}</strong>, atestando que ela não se sobrepõe a nenhuma outra constante de seu cadastro georreferenciado e que o memorial descritivo atende às exigências técnicas (art. 176, § 5º, da Lei nº 6.015/1973).</span>
+                <span>Em cumprimento às normas vigentes, o <strong>INCRA certificou</strong> a poligonal da gleba contínua no SIGEF, sob {'os códigos' if plural_sigef else 'o código'} <strong class="font-mono text-slate-900 font-bold">{esc(codigos_sigef_str)}</strong>, atestando que não há sobreposição com nenhuma outra parcela constante de seu cadastro georreferenciado e que o memorial descritivo atende às exigências técnicas (art. 176, § 5º, da Lei nº 6.015/1973).</span>
             </li>
         """
-        texto_encerramento_html = f"ao <strong>ENCERRAMENTO DAS MATRÍCULAS ORIGINÁRIAS DE NÚMEROS {esc(lista_mats_str.upper())}</strong> (fusão, nos termos do art. 234 da Lei nº 6.015/1973 e do § 6º do art. 440-AX do CNN/CN/CNJ-Extra) e à subsequente <strong>ABERTURA DE NOVA MATRÍCULA GEORREFERENCIADA E UNIFICADA</strong>"
+        texto_retificacao_alvo = "retificação e unificação dos registros, com a averbação da certificação da gleba unificada"
+        texto_encerramento_html = (
+            f"ao <strong>ENCERRAMENTO DAS MATRÍCULAS ORIGINÁRIAS DE NÚMEROS {esc(lista_mats_str.upper())}</strong> "
+            "(fusão, nos termos do art. 234 da Lei nº 6.015/1973 e do § 6º do art. 440-AX do CNN/CN/CNJ-Extra) e à subsequente "
+            f"<strong>ABERTURA DE NOVA MATRÍCULA GEORREFERENCIADA E UNIFICADA</strong> (denominada <strong>{esc(prop_nome)}</strong>)"
+        )
 
     else:
         # Caso de matrícula única (preserva comportamento original de forma isolada)
@@ -320,6 +359,7 @@ def gerar_requerimento_cartorio_html(lev_id: int, matricula_id: int, numero_trt:
                     atende às exigências técnicas (art. 176, § 5º, da Lei nº 6.015/1973).</span>
             </li>
         """
+        texto_retificacao_alvo = "retificação de área do registro, com a averbação da certificação do imóvel"
         texto_encerramento_html = f"ao <strong>ENCERRAMENTO DA MATRÍCULA Nº {esc(num_mat)}</strong> e à subsequente <strong>ABERTURA DE NOVA MATRÍCULA GEORREFERENCIADA</strong>"
 
     grupos_ass: list[list[dict]] = []
@@ -354,6 +394,7 @@ def gerar_requerimento_cartorio_html(lev_id: int, matricula_id: int, numero_trt:
         "estado_com_artigo": estado_com_artigo(dados["prop"].get("uf")),
         "qualificacao_completa": qualificacao_completa,
         "itens_iniciais_requerimento_html": Html(itens_iniciais_requerimento_html),
+        "texto_retificacao_alvo": texto_retificacao_alvo,
         "texto_encerramento_html": Html(texto_encerramento_html),
         "nome_profissional": _nome_prof(dados),
         "conselho_profissional": valor_preenchido(dados["lev"].get("conselho_profissional")) or "_____",
@@ -377,61 +418,73 @@ def gerar_declaracao_responsabilidade_html(lev_id: int, matricula_id: int) -> st
     qualificacao_completa = Html(" e ".join(qualificacoes) if qualificacoes else "_" * 40)
     municipio_uf = f"{esc(_municipio(dados))}/{esc(_uf(dados))}"
 
+    owners = dados["owners"]
+    generos_owners = [genero_normalizado(o.get("genero")) for o in owners]
+    g_grupo = genero_plural(generos_owners) if owners else None
+    plural_owners = len(owners) > 1
+    if plural_owners:
+        abaixo_assinado = flex(g_grupo, "Os abaixo assinados", "As abaixo assinadas", "Os(As) abaixo assinados(as)")
+        legitimo_prop = flex(g_grupo, "legítimos proprietários", "legítimas proprietárias", "legítimos(as) proprietários(as)")
+        declara_v = "declaram"
+        assumem_resp = "Assumem"
+        cientes_resp = "cientes"
+        firmam_resp = "firmam"
+    else:
+        abaixo_assinado = flex(g_grupo, "O abaixo assinado", "A abaixo assinada", "O(A) abaixo assinado(a)")
+        legitimo_prop = flex(g_grupo, "legítimo proprietário", "legítima proprietária", "legítimo(a) proprietário(a)")
+        declara_v = "declara"
+        assumem_resp = "Assume"
+        cientes_resp = "ciente"
+        firmam_resp = "firma"
+
     mats = _mats(dados)
+    prop_nome = valor_preenchido(dados["prop"].get("nome_propriedade")) or "_____"
 
     if len(mats) > 1:
-        linhas_tabela = ""
-        for m in mats:
-            denominacao_m = m.get("denominacao") or dados["prop"]["nome_propriedade"]
-            cri_comarca_m = m.get("cri_comarca") or dados["prop"]["municipio"]
-            linhas_tabela += f"""
-            <tr class="border-b border-slate-100 font-mono text-[10px] text-slate-700 hover:bg-slate-50/50 transition-colors">
-                <td class="px-3 py-2 font-bold text-slate-900">{esc(denominacao_m)}</td>
-                <td class="px-3 py-2 text-center font-semibold">{esc(_num_mat(m))}</td>
-                <td class="px-3 py-2 text-right">{esc(formatar_area_ha(m.get("area_ha")))} ha</td>
-                <td class="px-3 py-2">{esc(cri_comarca_m)}</td>
-            </tr>
-            """
+        dados_glebas = [
+            {
+                "denominacao": m.get("denominacao") or prop_nome,
+                "matricula": _num_mat(m),
+                "area": f"{formatar_area_ha(m.get('area_ha'))} ha",
+                "comarca": m.get("cri_comarca") or dados["prop"]["municipio"],
+            }
+            for m in mats
+        ]
+        tabela_glebas_html = renderizar_tabela_documento(
+            [
+                {"id": "denominacao", "rotulo": "Denominação (Gleba)"},
+                {"id": "matricula", "rotulo": "Matrícula", "alinhamento": "centro", "quebrarLinha": False},
+                {"id": "area", "rotulo": "Área Registrada", "alinhamento": "direita", "quebrarLinha": False},
+                {"id": "comarca", "rotulo": "Comarca / CRI"},
+            ],
+            dados_glebas,
+            classe_wrapper="mt-3 w-full break-inside-avoid",
+        )
 
         lista_mats_str = _lista_mats_str(dados, mats)
         nome_lote = _nome_lote_unificado(dados, lista_mats_str)
 
         texto_inicial_declaracao_html = f"""
-            <p>Os abaixo assinados, {qualificacao_completa}, na qualidade de legítimos proprietários dos imóveis rurais contíguos situados no município de <strong class="text-slate-900">{municipio_uf}</strong>, declaram sob as penas da lei, em especial as sanções previstas no art. 299 do Código Penal Brasileiro, ser de sua inteira responsabilidade as divisas físicas e a posse pacífica da gleba contínua e unificada constituída pelas seguintes matrículas descritas abaixo:</p>
+            <p>{abaixo_assinado}, {qualificacao_completa}, na qualidade de {legitimo_prop} dos imóveis rurais contíguos situados no município de <strong class="text-slate-900">{municipio_uf}</strong>, que formam a gleba contínua e unificada denominada <strong class="text-slate-900">{esc(prop_nome)}</strong>, constituída pelas matrículas abaixo descritas, {declara_v} sob as penas da lei, em especial as sanções previstas no art. 299 do Código Penal Brasileiro, que:</p>
 
-            <div class="overflow-x-auto mt-3 border border-slate-200 rounded-lg shadow-sm w-full break-inside-avoid">
-                <table class="w-full text-left border-collapse">
-                    <thead>
-                        <tr class="bg-slate-50 border-b border-slate-200 text-slate-700 text-[10px] font-bold uppercase tracking-wider">
-                            <th class="px-3 py-2">Denominação (Gleba)</th>
-                            <th class="px-3 py-2 text-center">Matrícula</th>
-                            <th class="px-3 py-2 text-right">Área Registrada</th>
-                            <th class="px-3 py-2">Comarca / CRI</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-100">
-                        {linhas_tabela}
-                    </tbody>
-                </table>
-            </div>
-            <p class="mt-4">Declaramos, para todos os fins de direito e sob as penas da lei, que:</p>
+            {tabela_glebas_html}
         """
 
     else:
-        nome_lote = dados["mat"].get("denominacao") or dados["prop"]["nome_propriedade"]
+        nome_lote = dados["mat"].get("denominacao") or prop_nome
         area_m_str = formatar_area_ha(dados["mat"].get("area_ha"))
         num_mat = _num_mat(dados["mat"])
 
         texto_inicial_declaracao_html = f"""
-            <p>Os abaixo assinados, {qualificacao_completa}, na qualidade de legítimos proprietários do imóvel rural
+            <p>{abaixo_assinado}, {qualificacao_completa}, na qualidade de {legitimo_prop} do imóvel rural
                 denominado <strong>{esc(nome_lote)}</strong>, com área registrada de <strong>{esc(area_m_str)} ha</strong>, localizado no
                 município de {municipio_uf}, objeto da Matrícula nº <strong>{esc(num_mat)}</strong> do
-                Registro de Imóveis da Comarca de {esc(comarca)}, declaram sob as penas da lei, em especial as sanções
+                Registro de Imóveis da Comarca de {esc(comarca)}, {declara_v} sob as penas da lei, em especial as sanções
                 previstas no art. 299 do Código Penal Brasileiro, que:</p>
         """
 
     bloco_assinaturas = grade_assinaturas(
-        [[{"nome": o.get("nome_completo"), "legenda": "Declarante Proprietário"}] for o in dados["owners"]],
+        [[{"nome": o.get("nome_completo"), "legenda": "Declarante Proprietário"}] for o in owners],
         legenda_cls="text-[9.5px] text-slate-500 text-center font-medium mt-0.5",
     )
 
@@ -441,6 +494,9 @@ def gerar_declaracao_responsabilidade_html(lev_id: int, matricula_id: int) -> st
         "comarca": comarca,
         "qualificacao_completa": qualificacao_completa,
         "texto_inicial_declaracao_html": Html(texto_inicial_declaracao_html),
+        "assumem_resp": assumem_resp,
+        "cientes_resp": cientes_resp,
+        "firmam_resp": firmam_resp,
         "municipio": _municipio(dados),
         "uf": _uf(dados),
         "data_extenso": obter_data_extenso(),
@@ -469,23 +525,32 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
     mat_desenho_id = dados.get("matricula_desenho_id") or matricula_id
 
     if len(mats) > 1:
-        linhas_resumo = ""
+        prop_nome = valor_preenchido(dados["prop"].get("nome_propriedade")) or "_____"
+        dados_resumo = []
         mats_ids = []
         for m in mats:
             mats_ids.append(m["id"])
-            denominacao_m = m.get("denominacao") or dados["prop"]["nome_propriedade"]
-            cri_comarca_m = m.get("cri_comarca") or dados["prop"]["municipio"]
             area_sigef_m = m.get("area_sigef_ha")
-            area_sigef_str = f"{esc(formatar_area_ha(area_sigef_m))} ha" if area_sigef_m is not None else "-"
-            linhas_resumo += f"""
-            <tr class="border-b border-slate-100 font-mono text-[10px] text-slate-700 hover:bg-slate-50/50 transition-colors">
-                <td class="px-3 py-2 font-bold text-slate-900">{esc(denominacao_m)}</td>
-                <td class="px-3 py-2 text-center font-semibold">{esc(_num_mat(m))}</td>
-                <td class="px-3 py-2 text-right">{esc(formatar_area_ha(m.get("area_ha")))} ha</td>
-                <td class="px-3 py-2 text-right">{area_sigef_str}</td>
-                <td class="px-3 py-2">{esc(cri_comarca_m)}</td>
-            </tr>
-            """
+            area_sigef_str = f"{formatar_area_ha(area_sigef_m)} ha" if area_sigef_m is not None else "-"
+            dados_resumo.append({
+                "denominacao": m.get("denominacao") or prop_nome,
+                "matricula": _num_mat(m),
+                "area_reg": f"{formatar_area_ha(m.get('area_ha'))} ha",
+                "area_sigef": area_sigef_str,
+                "comarca": m.get("cri_comarca") or dados["prop"]["municipio"],
+            })
+
+        tabela_resumo_html = renderizar_tabela_documento(
+            [
+                {"id": "denominacao", "rotulo": "Denominação (Gleba)"},
+                {"id": "matricula", "rotulo": "Matrícula", "alinhamento": "centro", "quebrarLinha": False},
+                {"id": "area_reg", "rotulo": "Área Registrada", "alinhamento": "direita", "quebrarLinha": False},
+                {"id": "area_sigef", "rotulo": "Área Medida (SIGEF)", "alinhamento": "direita", "quebrarLinha": False},
+                {"id": "comarca", "rotulo": "Comarca / CRI"},
+            ],
+            dados_resumo,
+            classe_wrapper="mt-3 w-full break-inside-avoid",
+        )
 
         lista_mats_str = _lista_mats_str(dados, mats)
         nome_lote = _nome_lote_unificado(dados, lista_mats_str)
@@ -493,37 +558,14 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
 
         texto_inicial_laudo_html = f"""
             <p>O presente Laudo Técnico tem por objetivo descrever e justificar as operações de campo e escritório
-                realizadas para o Georreferenciamento e Retificação Territorial do perímetro unificado dos imóveis rurais pertencentes a
+                realizadas para o Georreferenciamento e Retificação Territorial do perímetro unificado da propriedade denominada
+                <strong>{esc(prop_nome)}</strong>, formada pelos imóveis rurais pertencentes a
                 <strong>{esc(proprietarios_str)}</strong>, localizados no município de {municipio_uf}, perfazendo a área total medida de <strong>{esc(area_total_medida_str)} ha</strong>, conforme detalhado a seguir:</p>
 
-            <div class="overflow-x-auto mt-3 border border-slate-200 rounded-lg shadow-sm w-full break-inside-avoid">
-                <table class="w-full text-left border-collapse">
-                    <thead>
-                        <tr class="bg-slate-50 border-b border-slate-200 text-slate-700 text-[10px] font-bold uppercase tracking-wider">
-                            <th class="px-3 py-2">Denominação (Gleba)</th>
-                            <th class="px-3 py-2 text-center">Matrícula</th>
-                            <th class="px-3 py-2 text-right">Área Registrada</th>
-                            <th class="px-3 py-2 text-right">Área Medida (SIGEF)</th>
-                            <th class="px-3 py-2">Comarca / CRI</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-100">
-                        {linhas_resumo}
-                    </tbody>
-                </table>
-            </div>
+            {tabela_resumo_html}
         """
 
-        cabecalho_tabela_html = """
-            <tr class="bg-slate-50 text-[9px] font-bold text-slate-600 uppercase tracking-wider border-b border-slate-200">
-                <th class="px-2 py-1.5">Vértice</th>
-                <th class="px-2 py-1.5 text-center">Tipo</th>
-                <th class="px-2 py-1.5 text-right">Este (X)</th>
-                <th class="px-2 py-1.5 text-right">Norte (Y)</th>
-                <th class="px-2 py-1.5 text-right">Altitude (Z)</th>
-                <th class="px-2 py-1.5">Lote / Matrícula</th>
-            </tr>
-        """
+        cabecalho_tabela_html = ""
 
         des_id = dados.get("desenho_id")
         if des_id is not None:
@@ -550,27 +592,32 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
         pontos_list = [dict(p) for p in rows_pontos]
         total_pontos = len(pontos_list)
 
-        tabela_pontos_html = ""
-        if pontos_list:
-            for p in pontos_list:
-                denominacao_m = p["denominacao"] or dados["prop"]["nome_propriedade"]
-                num_mat = valor_preenchido(p["numero_matricula"]) or "_____"
-                tabela_pontos_html += f"""
-                <tr class="border-b border-slate-100 font-mono text-[10px] text-slate-700 hover:bg-slate-50/50 transition-colors">
-                    <td class="px-2 py-1.5 font-bold text-slate-900">{esc(p["codigo_completo"])}</td>
-                    <td class="px-2 py-1.5 text-center">{esc(p["tipo_ponto"])}</td>
-                    <td class="px-2 py-1.5 text-right">{_fmt2(p["este"])}</td>
-                    <td class="px-2 py-1.5 text-right">{_fmt2(p["norte"])}</td>
-                    <td class="px-2 py-1.5 text-right">{_fmt2(p["altitude"])}</td>
-                    <td class="px-2 py-1.5 font-sans font-medium text-slate-600 text-[9px]">{esc(denominacao_m)} ({esc(num_mat)})</td>
-                </tr>
-                """
-        else:
-            tabela_pontos_html = """
-            <tr>
-                <td colspan="6" class="px-4 py-8 text-center text-slate-400 italic text-xs">Nenhum ponto homologado registrado no banco deste levantamento.</td>
-            </tr>
-            """
+        dados_pontos = []
+        for p in pontos_list:
+            denominacao_m = p["denominacao"] or prop_nome
+            num_mat = valor_preenchido(p["numero_matricula"])
+            lote_mat_str = f"{denominacao_m} ({num_mat})" if num_mat else "Perímetro Unificado"
+            dados_pontos.append({
+                "vertice": p["codigo_completo"],
+                "tipo": p["tipo_ponto"],
+                "este": _fmt2(p["este"]),
+                "norte": _fmt2(p["norte"]),
+                "altitude": _fmt2(p["altitude"]),
+                "lote": lote_mat_str,
+            })
+
+        tabela_pontos_html = renderizar_tabela_documento(
+            [
+                {"id": "vertice", "rotulo": "Vértice", "quebrarLinha": False},
+                {"id": "tipo", "rotulo": "Tipo", "alinhamento": "centro", "quebrarLinha": False},
+                {"id": "este", "rotulo": "Este (X)", "alinhamento": "direita", "quebrarLinha": False},
+                {"id": "norte", "rotulo": "Norte (Y)", "alinhamento": "direita", "quebrarLinha": False},
+                {"id": "altitude", "rotulo": "Altitude (Z)", "alinhamento": "direita", "quebrarLinha": False},
+                {"id": "lote", "rotulo": "Lote / Matrícula"},
+            ],
+            dados_pontos,
+            texto_vazio="Nenhum ponto homologado registrado no banco deste levantamento.",
+        )
 
     else:
         nome_lote = dados["mat"].get("denominacao") or dados["prop"]["nome_propriedade"]
@@ -586,15 +633,7 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
             </p>
         """
 
-        cabecalho_tabela_html = """
-            <tr class="bg-slate-50 text-[9px] font-bold text-slate-600 uppercase tracking-wider border-b border-slate-200">
-                <th class="px-2 py-1.5">Vértice</th>
-                <th class="px-2 py-1.5 text-center">Tipo</th>
-                <th class="px-2 py-1.5 text-right">Este (X)</th>
-                <th class="px-2 py-1.5 text-right">Norte (Y)</th>
-                <th class="px-2 py-1.5 text-right">Altitude (Z)</th>
-            </tr>
-        """
+        cabecalho_tabela_html = ""
 
         des_id = dados.get("desenho_id")
         if des_id is not None:
@@ -612,24 +651,27 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
         pontos_list = [dict(p) for p in rows_pontos]
         total_pontos = len(pontos_list)
 
-        tabela_pontos_html = ""
-        if pontos_list:
-            for p in pontos_list:
-                tabela_pontos_html += f"""
-                <tr class="border-b border-slate-100 font-mono text-[10px] text-slate-700">
-                    <td class="px-2 py-1.5 font-bold text-slate-900">{esc(p["codigo_completo"])}</td>
-                    <td class="px-2 py-1.5 text-center">{esc(p["tipo_ponto"])}</td>
-                    <td class="px-2 py-1.5 text-right">{_fmt2(p["este"])}</td>
-                    <td class="px-2 py-1.5 text-right">{_fmt2(p["norte"])}</td>
-                    <td class="px-2 py-1.5 text-right">{_fmt2(p["altitude"])}</td>
-                </tr>
-                """
-        else:
-            tabela_pontos_html = """
-            <tr>
-                <td colspan="5" class="px-4 py-8 text-center text-slate-400 italic text-xs">Nenhum ponto homologado registrado no banco deste levantamento.</td>
-            </tr>
-            """
+        dados_pontos = [
+            {
+                "vertice": p["codigo_completo"],
+                "tipo": p["tipo_ponto"],
+                "este": _fmt2(p["este"]),
+                "norte": _fmt2(p["norte"]),
+                "altitude": _fmt2(p["altitude"]),
+            }
+            for p in pontos_list
+        ]
+        tabela_pontos_html = renderizar_tabela_documento(
+            [
+                {"id": "vertice", "rotulo": "Vértice", "quebrarLinha": False},
+                {"id": "tipo", "rotulo": "Tipo", "alinhamento": "centro", "quebrarLinha": False},
+                {"id": "este", "rotulo": "Este (X)", "alinhamento": "direita", "quebrarLinha": False},
+                {"id": "norte", "rotulo": "Norte (Y)", "alinhamento": "direita", "quebrarLinha": False},
+                {"id": "altitude", "rotulo": "Altitude (Z)", "alinhamento": "direita", "quebrarLinha": False},
+            ],
+            dados_pontos,
+            texto_vazio="Nenhum ponto homologado registrado no banco deste levantamento.",
+        )
 
     from services.processamento.geoprocessamento import calcular_zona_utm_segura
 
@@ -710,51 +752,88 @@ def gerar_termo_responsabilidade_sigef_html(lev_id: int, matricula_id: int, nume
     mats = _mats(dados)
 
     if len(mats) > 1:
-        linhas_tabela = ""
-        for m in mats:
-            sigef_m = valor_preenchido(m.get("georreferenciamento")) or "Não Certificado"
-            denominacao_m = m.get("denominacao") or dados["prop"]["nome_propriedade"]
-            linhas_tabela += f"""
-            <tr class="border-b border-slate-100 font-mono text-[10px] text-slate-700 hover:bg-slate-50/50 transition-colors">
-                <td class="px-3 py-2 font-bold text-slate-900">{esc(denominacao_m)}</td>
-                <td class="px-3 py-2 text-center font-semibold">{esc(_num_mat(m))}</td>
-                <td class="px-3 py-2 text-right">{esc(formatar_area_ha(_area_sigef_ou_matricula(m), 2))} ha</td>
-                <td class="px-3 py-2 text-center text-[9px]">{esc(sigef_m)}</td>
-            </tr>
-            """
-
+        prop_nome = valor_preenchido(dados["prop"].get("nome_propriedade")) or "_____"
+        codigos_sigef = _codigos_sigef(mats)
         area_total_str = formatar_area_ha(_area_total_sigef(mats), 2)
         nome_lote = _nome_lote_unificado(dados, _lista_mats_str(dados, mats))
 
-        texto_declaracao_imoveis_html = f"""
-            <p>
-                <strong>DECLARA</strong> que é responsável técnico pelo Levantamento Geodésico executado
-                com fulcro no § 5º do art. 176 da Lei 6015/73 e Lei 10.267/01, Decreto 4.449/02 e
-                5.570/05, dos imóveis rurais localizados no município e comarca de
-                <strong class="text-slate-900">{esc(municipio_cartorio)}</strong>, através da emissão da Anotação de Responsabilidade Técnica – ART/TRT nº
-                <strong class="text-slate-900">{esc(final_trt)}</strong>, caracterizados e certificados individualmente conforme detalhado a seguir:
-            </p>
+        if len(codigos_sigef) <= 1:
+            codigo_unico = codigos_sigef[0] if codigos_sigef else "_" * 20
+            dados_glebas = [
+                {
+                    "denominacao": m.get("denominacao") or prop_nome,
+                    "matricula": _num_mat(m),
+                    "area": f"{formatar_area_ha(m.get('area_ha'), 2)} ha",
+                }
+                for m in mats
+            ]
+            tabela_glebas_html = renderizar_tabela_documento(
+                [
+                    {"id": "denominacao", "rotulo": "Denominação (Gleba)"},
+                    {"id": "matricula", "rotulo": "Matrícula Originária", "alinhamento": "centro", "quebrarLinha": False},
+                    {"id": "area", "rotulo": "Área Registrada", "alinhamento": "direita", "quebrarLinha": False},
+                ],
+                dados_glebas,
+                classe_wrapper="mt-3 w-full break-inside-avoid",
+            )
+            texto_declaracao_imoveis_html = f"""
+                <p>
+                    <strong>DECLARO</strong> que sou responsável técnico pelo Levantamento Geodésico executado
+                    com fulcro no § 5º do art. 176 da Lei 6015/73 e Lei 10.267/01, Decretos 4.449/02 e
+                    5.570/05, referente à gleba contínua e unificada denominada <strong class="text-slate-900">{esc(prop_nome)}</strong>,
+                    localizada no município e comarca de <strong class="text-slate-900">{esc(municipio_cartorio)}</strong>,
+                    através da emissão da Anotação de Responsabilidade Técnica – ART/TRT nº <strong class="text-slate-900">{esc(final_trt)}</strong>,
+                    certificada no SIGEF sob o código <strong class="text-slate-900 font-mono">{esc(codigo_unico)}</strong>,
+                    composta pelas matrículas originárias abaixo descritas:
+                </p>
 
-            <div class="overflow-x-auto mt-3 border border-slate-200 rounded-lg shadow-sm w-full break-inside-avoid">
-                <table class="w-full text-left border-collapse">
-                    <thead>
-                        <tr class="bg-slate-50 border-b border-slate-200 text-slate-700 text-[10px] font-bold uppercase tracking-wider">
-                            <th class="px-3 py-2">Denominação (Gleba)</th>
-                            <th class="px-3 py-2 text-center">Matrícula Originária</th>
-                            <th class="px-3 py-2 text-right">Área Certificada</th>
-                            <th class="px-3 py-2 text-center">Certificação SIGEF (Código)</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-100">
-                        {linhas_tabela}
-                    </tbody>
-                </table>
-            </div>
+                {tabela_glebas_html}
 
-            <p class="mt-4">
-                A área total certificada sob responsabilidade técnica deste levantamento perfaz <strong class="text-slate-900">{esc(area_total_str)} ha</strong>.
-            </p>
-        """
+                <p class="mt-4">
+                    A área total certificada da gleba unificada sob responsabilidade técnica deste levantamento perfaz <strong class="text-slate-900">{esc(area_total_str)} ha</strong>.
+                </p>
+            """
+            rotulo_alvo_termo = "da gleba"
+            rotulo_alvo_retificando = "da gleba ora retificanda"
+            rotulo_o_imovel_retificando = "a gleba retificanda"
+        else:
+            dados_glebas = [
+                {
+                    "denominacao": m.get("denominacao") or prop_nome,
+                    "matricula": _num_mat(m),
+                    "area": f"{formatar_area_ha(_area_sigef_ou_matricula(m), 2)} ha",
+                    "sigef": valor_preenchido(m.get("georreferenciamento")) or "Não Certificado",
+                }
+                for m in mats
+            ]
+            tabela_glebas_html = renderizar_tabela_documento(
+                [
+                    {"id": "denominacao", "rotulo": "Denominação (Gleba)"},
+                    {"id": "matricula", "rotulo": "Matrícula Originária", "alinhamento": "centro", "quebrarLinha": False},
+                    {"id": "area", "rotulo": "Área Certificada", "alinhamento": "direita", "quebrarLinha": False},
+                    {"id": "sigef", "rotulo": "Certificação SIGEF (Código)", "alinhamento": "centro"},
+                ],
+                dados_glebas,
+                classe_wrapper="mt-3 w-full break-inside-avoid",
+            )
+            texto_declaracao_imoveis_html = f"""
+                <p>
+                    <strong>DECLARO</strong> que sou responsável técnico pelo Levantamento Geodésico executado
+                    com fulcro no § 5º do art. 176 da Lei 6015/73 e Lei 10.267/01, Decretos 4.449/02 e
+                    5.570/05, dos imóveis rurais localizados no município e comarca de
+                    <strong class="text-slate-900">{esc(municipio_cartorio)}</strong>, através da emissão da Anotação de Responsabilidade Técnica – ART/TRT nº
+                    <strong class="text-slate-900">{esc(final_trt)}</strong>, caracterizados conforme detalhado a seguir:
+                </p>
+
+                {tabela_glebas_html}
+
+                <p class="mt-4">
+                    A área total certificada sob responsabilidade técnica deste levantamento perfaz <strong class="text-slate-900">{esc(area_total_str)} ha</strong>.
+                </p>
+            """
+            rotulo_alvo_termo = "dos imóveis"
+            rotulo_alvo_retificando = "dos imóveis ora retificandos"
+            rotulo_o_imovel_retificando = "os imóveis retificandos"
     else:
         nome_lote = dados["mat"].get("denominacao") or dados["prop"]["nome_propriedade"]
         num_mat = _num_mat(dados["mat"])
@@ -763,15 +842,18 @@ def gerar_termo_responsabilidade_sigef_html(lev_id: int, matricula_id: int, nume
 
         texto_declaracao_imoveis_html = f"""
             <p>
-                <strong>DECLARA</strong> que é responsável técnico pelo Levantamento Geodésico executado
-                com fulcro no § 5º do art. 176 da Lei 6015/73 e Lei 10.267/01, Decreto 4.449/02 e
-                5.570/05, do imóvel rural: <strong class="text-slate-900">{esc(nome_lote)}</strong>,
-                com matrícula nº <strong class="text-slate-900">{esc(num_mat)}</strong>, localizado no município e comarca de
+                <strong>DECLARO</strong> que sou responsável técnico pelo Levantamento Geodésico executado
+                com fulcro no § 5º do art. 176 da Lei 6015/73 e Lei 10.267/01, Decretos 4.449/02 e
+                5.570/05, do imóvel rural <strong class="text-slate-900">{esc(nome_lote)}</strong>,
+                matrícula nº <strong class="text-slate-900">{esc(num_mat)}</strong>, localizado no município e comarca de
                 <strong class="text-slate-900">{esc(municipio_cartorio)}</strong>, através da emissão da Anotação de Responsabilidade Técnica – ART/TRT nº
                 <strong class="text-slate-900">{esc(final_trt)}</strong>, certificação da parcela nº
                 <strong class="text-slate-900 font-mono">{esc(georreferenciamento)}</strong> e área certificada em <strong class="text-slate-900">{esc(area_ha_str)} ha</strong>.
             </p>
         """
+        rotulo_alvo_termo = "do imóvel"
+        rotulo_alvo_retificando = "do imóvel ora retificando"
+        rotulo_o_imovel_retificando = "o imóvel retificando"
 
     template = carregar_template("termo_responsabilidade_sigef.html")
     return renderizar_template(template, {
@@ -786,6 +868,9 @@ def gerar_termo_responsabilidade_sigef_html(lev_id: int, matricula_id: int, nume
         "end_comercial_prof": end_comercial_prof,
         "credencial_incra": credencial_incra,
         "texto_declaracao_imoveis_html": Html(texto_declaracao_imoveis_html),
+        "rotulo_alvo_termo": rotulo_alvo_termo,
+        "rotulo_alvo_retificando": rotulo_alvo_retificando,
+        "rotulo_o_imovel_retificando": rotulo_o_imovel_retificando,
         "municipio": _municipio(dados),
         "uf": _uf(dados),
         "data_hoje_extenso": obter_data_extenso(),
@@ -801,15 +886,44 @@ def gerar_manual_proprietario_html(lev_id: int, matricula_id: int) -> str:
 
     mats = _mats(dados)
     if len(mats) > 1:
-        lista_mats = [_num_mat(m) for m in mats]
+        lista_mats_str = _lista_mats_str(dados, mats)
         rotulo_mat = dados.get("rotulo_matricula") or "Matrículas"
-        nome_lote = f"{dados['prop']['nome_propriedade']} ({rotulo_mat}: {dados.get('numeros_matricula_str') or ', '.join(lista_mats)})"
+        nome_lote = f"{dados['prop']['nome_propriedade']} ({rotulo_mat}: {lista_mats_str})"
     else:
         nome_lote = dados["mat"].get("denominacao") or dados["prop"]["nome_propriedade"]
+
+    rows_mats_prop = execute_query(
+        "SELECT id, desenho_id FROM matriculas WHERE propriedade_id = ?",
+        params=(dados["prop"]["id"],),
+        fetch_all=True,
+    )
+    poligonos_distintos = {
+        r["desenho_id"] if r["desenho_id"] is not None else f"mat_{r['id']}"
+        for r in (rows_mats_prop or [])
+    }
+    if len(poligonos_distintos) > 1:
+        intro_estrutura_html = (
+            "Como a sua propriedade é composta por mais de um polígono (áreas/glebas separadas), a sua documentação foi organizada em "
+            "<strong>duas levas estratégicas</strong> para facilitar a apresentação no Cartório de Registro de Imóveis (CRI) de "
+            f"<strong class=\"text-white\">{esc(municipio_cartorio)}</strong>. Este manual vai ajudar você a entender cada papel e o passo a passo para o registro."
+        )
+    elif len(mats) > 1:
+        intro_estrutura_html = (
+            "Como as matrículas da sua propriedade formam uma <strong>gleba contínua e unificada em um único polígono</strong>, a sua documentação foi organizada em "
+            "<strong>duas levas</strong> (documentos gerais do processo e documentos técnicos do perímetro unificado) para facilitar a apresentação no Cartório de Registro de Imóveis (CRI) de "
+            f"<strong class=\"text-white\">{esc(municipio_cartorio)}</strong>. Este manual vai ajudar você a entender cada papel e o passo a passo para o registro."
+        )
+    else:
+        intro_estrutura_html = (
+            "A documentação do seu imóvel foi organizada em <strong>duas levas</strong> (documentos gerais do processo e documentos técnicos da área medida) "
+            "para facilitar a apresentação no Cartório de Registro de Imóveis (CRI) de "
+            f"<strong class=\"text-white\">{esc(municipio_cartorio)}</strong>. Este manual vai ajudar você a entender cada papel e o passo a passo para o registro."
+        )
 
     template = carregar_template("manual_proprietario.html")
     return renderizar_template(template, {
         "nome_lote": nome_lote,
+        "intro_estrutura_html": Html(intro_estrutura_html),
         "nome_prof": _nome_prof(dados),
         "formacao_prof": formacao_prof,
         "conselho_exibicao": _conselho_exibicao(dados),
@@ -1239,17 +1353,28 @@ def gerar_declaracao_anuencia_desmembramento_html(lev_id: int, matricula_id: int
     detentor = flex(gp, "detentores", "detentoras", "detentores(as)") if plural else flex(gp, "detentor", "detentora", "detentor(a)")
     pronome_inicial = "Nós" if plural else "Eu"
 
-    nome_area = dados["mat"].get("denominacao") or dados["prop"]["nome_propriedade"]
+    mats = _mats(dados)
     codigo_incra = valor_preenchido(dados["prop"].get("codigo_ccir")) or valor_preenchido(dados["mat"].get("ccir")) or "_" * 20
-    num_mat = _num_mat(dados["mat"])
     municipio_cartorio = _comarca(dados)
     uf_cartorio = _uf(dados)
     cns_str = f" (CNS: {esc(cns)})" if cns else ""
 
+    if len(mats) > 1:
+        nome_area = dados["prop"]["nome_propriedade"] or dados["mat"].get("denominacao") or "_____"
+        lista_mats_str = _lista_mats_str(dados, mats)
+        rotulo_mat = dados.get("rotulo_matricula") or "Matrículas nºs"
+        trecho_mat = f'registrado sob as <strong class="text-slate-900">{esc(rotulo_mat)} {esc(lista_mats_str)}</strong>'
+        cods_sigef = _codigos_sigef(mats)
+        codigo_sigef_original = ", ".join(cods_sigef) or "_" * 36
+    else:
+        nome_area = dados["mat"].get("denominacao") or dados["prop"]["nome_propriedade"]
+        num_mat = _num_mat(dados["mat"])
+        trecho_mat = f'registrado sob a Matrícula nº <strong class="text-slate-900">{esc(num_mat)}</strong>'
+        codigo_sigef_original = valor_preenchido(dados["mat"].get("georreferenciamento")) or "_" * 36
+
     texto_qualificacao_html = (
         f'{pronome_inicial}, {qualificacao_completa}, {detentor} do imóvel rural denominado <strong class="text-slate-900">{esc(nome_area)}</strong>, '
-        f'Código SNCR/INCRA nº <strong class="text-slate-900">{esc(codigo_incra)}</strong>, registrado sob a Matrícula nº '
-        f'<strong class="text-slate-900">{esc(num_mat)}</strong> no Cartório de Registro de Imóveis de '
+        f'Código SNCR/INCRA nº <strong class="text-slate-900">{esc(codigo_incra)}</strong>, {trecho_mat} no Cartório de Registro de Imóveis de '
         f'<strong class="text-slate-900">{esc(municipio_cartorio)}/{esc(uf_cartorio)}</strong>{cns_str},'
     )
 
@@ -1257,7 +1382,6 @@ def gerar_declaracao_anuencia_desmembramento_html(lev_id: int, matricula_id: int
     conselho_prof = valor_preenchido(dados["lev"].get("conselho_profissional")) or "CREA/CFTA"
     conselho_exibicao = f"{conselho_prof} sob o nº {registro_prof}"
     codigo_credenciado = valor_preenchido(dados["lev"].get("codigo_credenciado")) or "_____"
-    codigo_sigef_original = valor_preenchido(dados["mat"].get("georreferenciamento")) or "_" * 36
 
     mono = "text-[9.5px] text-slate-600 text-center font-medium mt-0.5 font-mono"
     grupos_ass: list[list[dict]] = []
@@ -1492,6 +1616,23 @@ def gerar_requerimento_averbacao_casamento_html(
         {"nome": nome_conjuge, "legenda": "Cônjuge", "linha_extra": f"CPF: {esc(cpf_conjuge)}"},
     ]], margem_topo="mt-8", **ass)
 
+    tabela_casamento_html = renderizar_tabela_documento(
+        [
+            {"id": "campo", "rotulo": "Campo", "largura": "34%"},
+            {"id": "valor", "rotulo": "Informação"},
+        ],
+        [
+            {"campo": "Data da Celebração:", "valor": data_celebracao},
+            {"campo": "Regime de Bens Adotado:", "valor": regime_bens},
+            {"campo": "Cartório de Registro Civil:", "valor": cartorio_registro_civil},
+            {"campo": "Dados do Assento de Casamento:", "valor": dados_assento_casamento},
+            {"campo": "Pacto Antenupcial:", "valor": pacto_antenupcial},
+            {"campo": "Alteração de Nome:", "valor": alteracao_nome},
+        ],
+        sem_cabecalho=True,
+        classe_wrapper="mt-4 w-full break-inside-avoid",
+    )
+
     template = carregar_template("requerimento_averbacao_casamento.html")
     return renderizar_template(template, {
         "cabecalho_oficial_cartorio": cabecalho_oficial_cartorio,
@@ -1521,6 +1662,7 @@ def gerar_requerimento_averbacao_casamento_html(
         "dados_assento_casamento": dados_assento_casamento,
         "pacto_antenupcial": pacto_antenupcial,
         "alteracao_nome": alteracao_nome,
+        "tabela_casamento_html": tabela_casamento_html,
         "cidade_uf_emissao": cidade_uf_emissao,
         "data_extenso": obter_data_extenso(),
         "bloco_assinaturas": Html(bloco_assinaturas),

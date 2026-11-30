@@ -1,6 +1,13 @@
 from database.connection import execute_query
 from services.documentacao.erros import NaoEncontrado
-from services.documentacao.cartorio.utils import Html, calcular_azimute_e_distancia, esc, formatar_coord_gms, formatar_numero_br
+from services.documentacao.cartorio.utils import (
+    Html,
+    calcular_azimute_e_distancia,
+    esc,
+    formatar_coord_gms,
+    formatar_numero_br,
+    renderizar_tabela_documento,
+)
 
 # Proprietários vinculados a uma propriedade. O gênero vem SEMPRE de pessoas.genero (NULL = não informado);
 # `sexo` é mantido como alias para código legado, mas deixou de ler clientes.sexo (que tinha default 'M').
@@ -104,21 +111,19 @@ def obter_dados_comuns(lev_id: int, matricula_id: int) -> dict:
     is_unificada = len(matriculas_grupo) > 1
     comarca = str(mat_data.get("cri_comarca") or prop_data.get("municipio") or "").upper()
 
-    nums_mats = [str(m["numero_matricula"]).strip() for m in matriculas_grupo if m.get("numero_matricula")]
-    if len(nums_mats) == 1:
-        numeros_matricula_str = nums_mats[0]
+    nums_mats = [(str(m["numero_matricula"]).strip() if m.get("numero_matricula") and str(m["numero_matricula"]).strip() else "_____") for m in matriculas_grupo]
+    if not is_unificada:
+        numeros_matricula_str = nums_mats[0] if nums_mats and nums_mats[0] != "_____" else str(mat_data.get("numero_matricula") or "SEM MATRÍCULA")
         rotulo_matricula = "Matrícula nº"
     elif len(nums_mats) == 2:
         numeros_matricula_str = f"{nums_mats[0]} e {nums_mats[1]}"
         rotulo_matricula = "Matrículas nºs"
-    elif len(nums_mats) > 2:
+    else:
         numeros_matricula_str = ", ".join(nums_mats[:-1]) + f" e {nums_mats[-1]}"
         rotulo_matricula = "Matrículas nºs"
-    else:
-        numeros_matricula_str = str(mat_data.get("numero_matricula") or "SEM MATRÍCULA")
-        rotulo_matricula = "Matrícula nº"
 
-    denoms = [str(m["denominacao"]).strip() for m in matriculas_grupo if m.get("denominacao")]
+    denoms_raw = [str(m["denominacao"]).strip() for m in matriculas_grupo if m.get("denominacao") and str(m["denominacao"]).strip()]
+    denoms = list(dict.fromkeys(denoms_raw))
     if len(denoms) == 1:
         denominacoes_str = denoms[0]
     elif len(denoms) == 2:
@@ -144,7 +149,7 @@ def obter_dados_comuns(lev_id: int, matricula_id: int) -> dict:
     if is_unificada:
         clausula_unificacao_html = f"""
         <div class="mt-2 p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-justify text-[11px] leading-snug text-slate-700 break-inside-avoid">
-            <p><strong>Parágrafo Único – Da Unificação e Continuidade Territorial:</strong> Declaram os signatários que as divisas e limites perimétricos objeto do presente reconhecimento confrontam com a <strong>gleba contínua e unificada</strong> formada conjuntamente pelas <strong>{esc(rotulo_matricula)} {esc(numeros_matricula_str)}</strong>{texto_denominacoes}, perante o Serviço de Registro de Imóveis da Comarca de {esc(comarca)}{texto_area_total}, reconhecendo que tais confrontações e vértices perimétricos constituem divisa única, contínua e incontroversa perante os imóveis lindeiros.</p>
+            <p><strong>Parágrafo Único – Da Unificação Territorial:</strong> A divisa comum descrita neste termo integra o perímetro único resultante da unificação das <strong>{esc(rotulo_matricula)} {esc(numeros_matricula_str)}</strong>{texto_denominacoes}{texto_area_total}, reconhecendo as partes a continuidade territorial da gleba e a exatidão dos vértices perimétricos perante o imóvel confrontante.</p>
         </div>
         """
     else:
@@ -275,14 +280,23 @@ def _fmt_coord(valor) -> str:
 
 
 def gerar_tabela_divisas_html(matricula_id: int, confrontante_id: int, segmentos: list[dict] | None = None) -> str:
-    """Gera uma tabela HTML estruturada com os dados de caminhamento técnico da divisa lindeira.
+    """Gera uma `<ui-tabela modo="documento">` com os dados de caminhamento técnico da divisa lindeira.
     `segmentos` permite reaproveitar a consulta já feita (lote); `matricula_id` deve ser a do desenho."""
     if segmentos is None:
         segmentos = obter_segmentos_detalhados_confrontante(matricula_id, confrontante_id)
     if not segmentos:
         return '<p class="text-xs text-red-500 italic">Nenhum segmento de divisa mapeado para este confrontante.</p>'
 
-    linhas_html = ""
+    colunas = [
+        {"id": "de", "rotulo": "De", "quebrarLinha": False},
+        {"id": "para", "rotulo": "Para", "quebrarLinha": False},
+        {"id": "azimute", "rotulo": "Azimute", "alinhamento": "direita", "quebrarLinha": False},
+        {"id": "distancia", "rotulo": "Distância", "alinhamento": "direita", "quebrarLinha": False},
+        {"id": "lat", "rotulo": "Lat. Inicial", "alinhamento": "direita", "quebrarLinha": False},
+        {"id": "lon", "rotulo": "Lon. Inicial", "alinhamento": "direita", "quebrarLinha": False},
+    ]
+
+    dados = []
     for s in segmentos:
         lat_f = _fmt_coord(s["ini_lat"])
         lon_f = _fmt_coord(s["ini_lon"])
@@ -296,45 +310,23 @@ def gerar_tabela_divisas_html(matricula_id: int, confrontante_id: int, segmentos
                 s.get("ini_alt"), s.get("fim_alt"),
             )
 
-        linhas_html += f"""
-        <tr class="border-b border-slate-200 text-[11px] text-slate-700 font-mono">
-            <td class="px-3 py-1 font-bold text-slate-900">{esc(s['ini_nome'])}</td>
-            <td class="px-3 py-1 font-bold text-slate-900">{esc(s['fim_nome'])}</td>
-            <td class="px-3 py-1 text-right font-bold text-slate-900">{esc(azimute_f)}</td>
-            <td class="px-3 py-1 text-right font-bold text-slate-900">{esc(dist_f)}</td>
-            <td class="px-3 py-1 text-right">{lat_f}</td>
-            <td class="px-3 py-1 text-right">{lon_f}</td>
-        </tr>
-        """
+        dados.append({
+            "de": s["ini_nome"],
+            "para": s["fim_nome"],
+            "azimute": azimute_f,
+            "distancia": dist_f,
+            "lat": lat_f,
+            "lon": lon_f,
+        })
 
     ultimo = segmentos[-1]
-    fim_lat_f = _fmt_coord(ultimo.get("fim_lat"))
-    fim_lon_f = _fmt_coord(ultimo.get("fim_lon"))
+    rodape = [{
+        "de": "Vértice Final",
+        "para": ultimo["fim_nome"],
+        "azimute": "",
+        "distancia": "",
+        "lat": _fmt_coord(ultimo.get("fim_lat")),
+        "lon": _fmt_coord(ultimo.get("fim_lon")),
+    }]
 
-    table_html = f"""
-    <div class="my-1.5 border border-slate-300 rounded-lg overflow-hidden print:overflow-visible print:rounded-none">
-        <table class="w-full text-left border-collapse bg-slate-50/50">
-            <thead>
-                <tr class="bg-slate-100 text-[10px] font-bold text-slate-600 uppercase border-b border-slate-300 tracking-wider">
-                    <th class="px-3 py-1">De</th>
-                    <th class="px-3 py-1">Para</th>
-                    <th class="px-3 py-1 text-right">Azimute</th>
-                    <th class="px-3 py-1 text-right">Distância</th>
-                    <th class="px-3 py-1 text-right">Lat. Inicial</th>
-                    <th class="px-3 py-1 text-right">Lon. Inicial</th>
-                </tr>
-            </thead>
-            <tbody>
-                {linhas_html}
-            </tbody>
-            <tfoot>
-                <tr class="bg-slate-100/80 border-t border-slate-300 text-[11px] text-slate-700 font-mono">
-                    <td colspan="4" class="px-3 py-1 font-bold text-slate-800">Vértice Final: {esc(ultimo['fim_nome'])}</td>
-                    <td class="px-3 py-1 text-right">{fim_lat_f}</td>
-                    <td class="px-3 py-1 text-right">{fim_lon_f}</td>
-                </tr>
-            </tfoot>
-        </table>
-    </div>
-    """
-    return Html(table_html)
+    return renderizar_tabela_documento(colunas, dados, rodape=rodape, classe_wrapper="my-1.5 w-full")

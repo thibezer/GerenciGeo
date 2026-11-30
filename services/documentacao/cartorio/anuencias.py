@@ -377,7 +377,7 @@ def gerar_anexo_grafico_html(
 
         map_id = f"map_confrontante_{int(confrontante_id)}"
         info_mat_requerente = (
-            f" | {esc(rotulo_matricula)}: <strong class=\"text-slate-900\">{esc(num_matricula)}</strong>" if num_matricula else ""
+            f" | {esc(rotulo_matricula)} <strong class=\"text-slate-900\">{esc(num_matricula)}</strong>" if num_matricula else ""
         )
 
         html = f"""
@@ -555,9 +555,9 @@ def gerar_declaracao_anuencia_html(
     num_matricula_exibicao = dados.get("numeros_matricula_str") or str(dados["mat"].get("numero_matricula") or "")
     rotulo_matricula = dados.get("rotulo_matricula") or "Matrícula nº"
     clausula_unificacao = dados.get("clausula_unificacao_html") or ""
-    plural_matriculas = "nºs" in rotulo_matricula
+    plural_matriculas = bool(dados.get("is_unificada")) or ("nºs" in rotulo_matricula)
     objeto_matricula_html = Html(
-        f"{'objeto das' if plural_matriculas else 'objeto da'} <strong>{esc(rotulo_matricula)} {esc(num_matricula_exibicao)}</strong>"
+        f"{'gleba contínua objeto das' if plural_matriculas else 'objeto da'} <strong>{esc(rotulo_matricula)} {esc(num_matricula_exibicao)}</strong>"
     )
 
     # Dados do Profissional para a Cláusula de Homologação (nunca "Não Informado" cravado: lacuna editável)

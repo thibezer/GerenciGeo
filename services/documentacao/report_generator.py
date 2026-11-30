@@ -251,7 +251,7 @@ def _carregar_contexto_fronteira(lev_id: int, matricula_id: int, campos_prof: st
 
     row_mat = execute_query(
         """
-        SELECT m.id, m.numero_matricula, pr.codigo_ccir as ccir, m.itr, m.area_ha, m.cri_comarca, m.cri_circunscricao, m.livro_registro, m.folha_registro,
+        SELECT m.id, m.desenho_id, m.matricula_origem_desenho_id, m.numero_matricula, pr.codigo_ccir as ccir, m.itr, m.area_ha, m.cri_comarca, m.cri_circunscricao, m.livro_registro, m.folha_registro,
                m.valor_itr, m.denominacao, m.georreferenciamento
         FROM matriculas m
         JOIN propriedades pr ON m.propriedade_id = pr.id
@@ -261,7 +261,55 @@ def _carregar_contexto_fronteira(lev_id: int, matricula_id: int, campos_prof: st
     )
     if not row_mat:
         raise NaoEncontrado(f"Matrícula com ID {matricula_id} não encontrada para a propriedade correspondente.")
-    return lev_data, prop_data, dict(row_mat)
+    mat_data = dict(row_mat)
+
+    desenho_id = mat_data.get("desenho_id")
+    if desenho_id is not None:
+        rows_grupo = execute_query(
+            """
+            SELECT m.id, m.desenho_id, m.numero_matricula, m.area_ha, m.denominacao, m.georreferenciamento,
+                   m.cri_comarca, m.itr, m.valor_itr
+            FROM matriculas m
+            WHERE m.propriedade_id = ? AND m.desenho_id = ?
+            ORDER BY m.id ASC
+            """,
+            params=(propriedade_id, desenho_id),
+            fetch_all=True,
+        )
+    else:
+        mat_desenho_id = mat_data.get("matricula_origem_desenho_id") or matricula_id
+        rows_grupo = execute_query(
+            """
+            SELECT m.id, m.desenho_id, m.numero_matricula, m.area_ha, m.denominacao, m.georreferenciamento,
+                   m.cri_comarca, m.itr, m.valor_itr
+            FROM matriculas m
+            WHERE m.propriedade_id = ? AND (m.id = ? OR m.matricula_origem_desenho_id = ?)
+            ORDER BY m.id ASC
+            """,
+            params=(propriedade_id, mat_desenho_id, mat_desenho_id),
+            fetch_all=True,
+        )
+    grupo = [dict(r) for r in rows_grupo] if rows_grupo else [mat_data]
+    if not any(m["id"] == mat_data["id"] for m in grupo):
+        grupo.insert(0, mat_data)
+    mat_data["_grupo_matriculas"] = grupo
+    return lev_data, prop_data, mat_data
+
+
+def _formatar_lista_matriculas(grupo: list[dict]) -> str:
+    nums = [(valor_preenchido(m.get("numero_matricula")) or "_____") for m in grupo]
+    if len(nums) <= 1:
+        return nums[0] if nums else "_____"
+    if len(nums) == 2:
+        return f"{nums[0]} e {nums[1]}"
+    return ", ".join(nums[:-1]) + f" e {nums[-1]}"
+
+
+def _area_total_grupo(grupo: list[dict], mat_fallback: dict) -> float:
+    areas = [float(m["area_ha"]) for m in grupo if m.get("area_ha") is not None]
+    if areas:
+        return sum(areas)
+    return float(mat_fallback.get("area_ha") or 0.0)
 
 
 def _proprietarios_da_propriedade(propriedade_id: int) -> list[dict]:
@@ -349,14 +397,28 @@ class BorderAreaReportGenerator:
             )
         texto_secao2 = Html(";<br>".join(partes) + ":")
 
-        nome_lote = mat_data.get("denominacao") or prop_data['nome_propriedade']
-        texto_secao3 = (
-            f"imóvel rural denominado <strong class=\"text-slate-900\">{esc(nome_lote)}</strong>, matrícula nº "
-            f"<strong class=\"text-slate-900\">{esc(valor_preenchido(mat_data.get('numero_matricula')) or '_____')}</strong>, "
-            f"localizado no município de <strong class=\"text-slate-900\">{esc(prop_data['municipio'])}/{esc(uf)}</strong>, "
-            f"Comarca de <strong class=\"text-slate-900\">{esc(municipio_cartorio)}</strong>, "
-            f"com área registrada de <strong class=\"text-slate-900\">{esc(formatar_area_ha(mat_data.get('area_ha')))} hectares</strong>."
-        )
+        grupo = mat_data.get("_grupo_matriculas") or [mat_data]
+        is_unificada = len(grupo) > 1
+        if is_unificada:
+            nome_lote = valor_preenchido(prop_data.get("nome_propriedade")) or valor_preenchido(mat_data.get("denominacao")) or "_____"
+            lista_mats = _formatar_lista_matriculas(grupo)
+            area_total = _area_total_grupo(grupo, mat_data)
+            texto_secao3 = (
+                f"gleba contínua denominada <strong class=\"text-slate-900\">{esc(nome_lote)}</strong>, formada pelas "
+                f"<strong class=\"text-slate-900\">Matrículas nºs {esc(lista_mats)}</strong> do Serviço de Registro de Imóveis da "
+                f"Comarca de <strong class=\"text-slate-900\">{esc(municipio_cartorio)}</strong>, localizada no município de "
+                f"<strong class=\"text-slate-900\">{esc(prop_data['municipio'])}/{esc(uf)}</strong>, "
+                f"com área registrada total de <strong class=\"text-slate-900\">{esc(formatar_area_ha(area_total))} hectares</strong>."
+            )
+        else:
+            nome_lote = mat_data.get("denominacao") or prop_data['nome_propriedade']
+            texto_secao3 = (
+                f"imóvel rural denominado <strong class=\"text-slate-900\">{esc(nome_lote)}</strong>, matrícula nº "
+                f"<strong class=\"text-slate-900\">{esc(valor_preenchido(mat_data.get('numero_matricula')) or '_____')}</strong>, "
+                f"localizado no município de <strong class=\"text-slate-900\">{esc(prop_data['municipio'])}/{esc(uf)}</strong>, "
+                f"Comarca de <strong class=\"text-slate-900\">{esc(municipio_cartorio)}</strong>, "
+                f"com área registrada de <strong class=\"text-slate-900\">{esc(formatar_area_ha(mat_data.get('area_ha')))} hectares</strong>."
+            )
 
         template = carregar_template("laudo_fronteira.html")
         return renderizar_template(template, {
@@ -405,15 +467,36 @@ class BorderAreaReportGenerator:
             qualificacoes.append(qualif)
             infos.append(info)
 
+        grupo = mat_data.get("_grupo_matriculas") or [mat_data]
+        is_unificada = len(grupo) > 1
         total_owners = len(owners)
         any_casado = any(i["casal"] for i in infos)
         uf = uf_exibicao(prop_data.get("uf"))
         municipio = prop_data.get("municipio") or "_____"
         comarca_exibicao = str(valor_preenchido(mat_data.get('cri_comarca')) or municipio).upper()
         ccir_exibicao = valor_preenchido(mat_data.get('ccir')) or valor_preenchido(prop_data.get('codigo_ccir')) or "_" * 20
-        nome_lote = mat_data.get("denominacao") or prop_data['nome_propriedade']
-        area_str = formatar_area_ha(mat_data.get("area_ha"))
-        num_mat = valor_preenchido(mat_data.get("numero_matricula")) or "_____"
+        area_total_num = _area_total_grupo(grupo, mat_data) if is_unificada else float(mat_data.get("area_ha") or 0.0)
+        area_str = formatar_area_ha(area_total_num if area_total_num > 0 else mat_data.get("area_ha"))
+        if is_unificada:
+            nome_lote = valor_preenchido(prop_data.get("nome_propriedade")) or valor_preenchido(mat_data.get("denominacao")) or "_____"
+            num_mat = _formatar_lista_matriculas(grupo)
+            trecho_imovel_rat = (
+                f"a ratificação da gleba situada em faixa de fronteira, denominada <strong class=\"text-slate-900\">{esc(nome_lote)}</strong>, "
+                f"com área registrada total de <strong class=\"text-slate-900\">{esc(area_str)} ha</strong>, localizada no município de {esc(municipio)}/{esc(uf)}, "
+                f"objeto das <strong class=\"text-slate-900\">Matrículas nºs {esc(num_mat)}</strong> do Registro de Imóveis da Comarca de {esc(comarca_exibicao)}, "
+                f"inscrita no CCIR/INCRA sob o nº <strong class=\"text-slate-900\">{esc(ccir_exibicao)}</strong>."
+            )
+            alvo_averbacao = "nas matrículas indicadas"
+        else:
+            nome_lote = mat_data.get("denominacao") or prop_data['nome_propriedade']
+            num_mat = valor_preenchido(mat_data.get("numero_matricula")) or "_____"
+            trecho_imovel_rat = (
+                f"a ratificação do imóvel situado em faixa de fronteira, denominado <strong class=\"text-slate-900\">{esc(nome_lote)}</strong>, "
+                f"com área registrada de <strong class=\"text-slate-900\">{esc(area_str)} ha</strong>, localizado no município de {esc(municipio)}/{esc(uf)}, "
+                f"objeto da matrícula nº <strong class=\"text-slate-900\">{esc(num_mat)}</strong> do Registro de Imóveis da Comarca de {esc(comarca_exibicao)}, "
+                f"inscrito no CCIR/INCRA sob o nº <strong class=\"text-slate-900\">{esc(ccir_exibicao)}</strong>."
+            )
+            alvo_averbacao = "na matrícula indicada"
 
         generos = []
         for i in infos:
@@ -438,10 +521,7 @@ class BorderAreaReportGenerator:
         texto_requerimento = (
             f"{qualificacao_completa}, na qualidade de {pron_prop_final}, {verbo} requerer e autorizar, nos termos da Lei nº 13.178/2015, "
             f"bem como nos arts. 656-BU e seguintes do Código de Normas da Corregedoria-Geral da Justiça do Estado do Paraná, "
-            f"a ratificação do imóvel situado em faixa de fronteira, denominado <strong class=\"text-slate-900\">{esc(nome_lote)}</strong>, "
-            f"com área registrada de <strong class=\"text-slate-900\">{esc(area_str)} ha</strong>, localizado no município de {esc(municipio)}/{esc(uf)}, "
-            f"objeto da matrícula nº <strong class=\"text-slate-900\">{esc(num_mat)}</strong> do Registro de Imóveis da Comarca de {esc(comarca_exibicao)}, "
-            f"inscrito no CCIR/INCRA sob o nº <strong class=\"text-slate-900\">{esc(ccir_exibicao)}</strong>."
+            f"{trecho_imovel_rat}"
         )
 
         # Assinaturas no rodapé
@@ -465,14 +545,18 @@ class BorderAreaReportGenerator:
             valor_venal_itr_str = valor_preenchido(mat_data.get("itr")) or "_" * 20
 
         # Injeção condicional do item X (SIGEF/INCRA) baseado em limite de 200 hectares
-        codigo_sigef_exibicao = valor_preenchido(mat_data.get("georreferenciamento")) or "_" * 20
-        exibir_sigef = (mat_data.get("area_ha") or 0.0) >= 200.0
+        cods_sigef = list(dict.fromkeys(
+            valor_preenchido(m.get("georreferenciamento"))
+            for m in grupo if valor_preenchido(m.get("georreferenciamento"))
+        ))
+        codigo_sigef_exibicao = ", ".join(cods_sigef) or "_" * 20
+        exibir_sigef = area_total_num >= 200.0
         bloco_sigef_html = ""
         if exibir_sigef:
             bloco_sigef_html = f"""
                     <div class="flex items-start gap-2">
                         <span class="font-bold text-slate-800 leading-none">X -</span>
-                        <span>Certificação obtida junto ao SIGEF/INCRA código nº <strong class="text-slate-800 font-mono">{esc(codigo_sigef_exibicao)}</strong>.</span>
+                        <span>Certificação obtida junto ao SIGEF/INCRA {'códigos nºs' if len(cods_sigef) > 1 else 'código nº'} <strong class="text-slate-800 font-mono">{esc(codigo_sigef_exibicao)}</strong>.</span>
                     </div>
             """
 
@@ -483,10 +567,11 @@ class BorderAreaReportGenerator:
                 _alerta_tela(
                     "Atenção: imóvel com área superior a 2.500 ha. Pela Lei 13.178/2015 (art. 2º) e art. 188, § 1º, da CF, "
                     "a ratificação depende de aprovação do Congresso Nacional: revise o requerimento antes de protocolar."
-                ) if (mat_data.get("area_ha") or 0.0) > 2500.0 else "")),
+                ) if area_total_num > 2500.0 else "")),
             "comarca_exibicao": comarca_exibicao,
             "estado_nome": (nome_estado(prop_data.get("uf")) or "UF NÃO INFORMADA").upper(),
             "texto_requerimento": Html(texto_requerimento),
+            "alvo_averbacao": alvo_averbacao,
             "valor_venal_itr_str": valor_venal_itr_str,
             "municipio": municipio,
             "uf": uf,

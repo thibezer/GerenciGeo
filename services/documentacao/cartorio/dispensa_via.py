@@ -185,11 +185,18 @@ def _secao_imovel(dados: dict, mats: list) -> str:
     if len(mats) > 1:
         lista = _lista_mats_str(dados, mats)
         rotulo = dados.get("rotulo_matricula") or "Matrículas nºs"
+        cods = list(dict.fromkeys(valor_preenchido(m.get("georreferenciamento")) for m in mats if valor_preenchido(m.get("georreferenciamento"))))
+        if len(cods) == 1:
+            trecho_sigef = f", certificada no SIGEF/INCRA sob o código {_forte(cods[0])}"
+        elif len(cods) > 1:
+            trecho_sigef = f", certificadas no SIGEF/INCRA sob os códigos {_forte(', '.join(cods))}"
+        else:
+            trecho_sigef = ""
         return (
             f"Imóveis rurais contíguos que formam a gleba denominada {_forte(dados['prop']['nome_propriedade'])}, "
             f"objeto das {esc(rotulo)} {_forte(lista)} do Serviço de Registro de Imóveis da Comarca de {_forte(comarca)}, "
             f"situados no município de {_forte(municipio_uf)}, com área registrada total de "
-            f"{_forte(formatar_area_ha(_area_total(mats)) + ' ha')}."
+            f"{_forte(formatar_area_ha(_area_total(mats)) + ' ha')}{trecho_sigef}."
         )
     mat = dados["mat"]
     nome_lote = mat.get("denominacao") or dados["prop"]["nome_propriedade"]
@@ -286,7 +293,7 @@ def gerar_declaracao_dispensa_via_html(
     requerimento = (
         f"Pelo exposto, requerem seja <strong>DISPENSADA a anuência</strong> {'dos confrontantes' if plural else 'do confrontante'} "
         f"{_lista_nomes(nomes_vias)}, por {'se tratar de vias públicas' if plural else 'tratar-se de via pública'}, "
-        f"cujas faixa de domínio e área <em>non aedificandi</em> foram respeitadas, no procedimento relativo à "
+        f"cujas faixa de domínio e área <em>non aedificandi</em> foram respeitadas, no procedimento relativo {'às' if len(mats) > 1 else 'à'} "
         f"{esc(rotulo_mat)} {_forte(lista_mats)}."
     )
 
@@ -304,10 +311,15 @@ def gerar_declaracao_dispensa_via_html(
             "Complete o cadastro antes de assinar digitalmente.</div>"
         )
 
+    nome_lote_doc = (
+        (dados["prop"].get("nome_propriedade") or dados["mat"].get("denominacao"))
+        if len(mats) > 1
+        else (dados["mat"].get("denominacao") or dados["prop"].get("nome_propriedade"))
+    )
     template = carregar_template("declaracao_dispensa_anuencia_via.html")
     return renderizar_template(template, {
         "aviso_html": Html(aviso_html),
-        "nome_lote": dados["mat"].get("denominacao") or dados["prop"]["nome_propriedade"],
+        "nome_lote": nome_lote_doc,
         "rotulo_vias": " · ".join(nomes_vias),
         "abertura_html": Html(abertura),
         "secao_rt_html": Html(_qualificacao_rt(dados) + "."),
