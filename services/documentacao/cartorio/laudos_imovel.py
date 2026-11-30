@@ -630,39 +630,45 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
             rows_pontos = execute_query(query_pontos, params=[lev_id] + mats_ids, fetch_all=True)
         pontos_list = [dict(p) for p in rows_pontos]
         total_pontos = len(pontos_list)
+        pontos_separados_por_matricula = len({p["matricula_id"] for p in pontos_list if p.get("matricula_id") is not None}) > 1
 
         dados_pontos = []
         for p in pontos_list:
-            denominacao_m = p["denominacao"] or prop_nome
-            num_mat = valor_preenchido(p["numero_matricula"])
-            lote_mat_str = f"{denominacao_m} ({num_mat})" if num_mat else "Perímetro Unificado"
-            dados_pontos.append({
+            item_ponto = {
                 "vertice": p["codigo_completo"],
                 "tipo": p["tipo_ponto"],
                 "este": _fmt2(p["este"]),
                 "norte": _fmt2(p["norte"]),
                 "altitude": _fmt2(p["altitude"]),
-                "lote": lote_mat_str,
-            })
+            }
+            if pontos_separados_por_matricula:
+                denominacao_m = p["denominacao"] or prop_nome
+                num_mat = valor_preenchido(p["numero_matricula"])
+                item_ponto["lote"] = f"{denominacao_m} ({num_mat})" if num_mat else "Perímetro Unificado"
+            dados_pontos.append(item_ponto)
+
+        colunas_pontos = [
+            {"id": "vertice", "rotulo": "Vértice", "quebrarLinha": False},
+            {"id": "tipo", "rotulo": "Tipo", "alinhamento": "centro", "quebrarLinha": False},
+            {"id": "este", "rotulo": "Este (X)", "alinhamento": "direita", "tipo": "numero", "quebrarLinha": False},
+            {"id": "norte", "rotulo": "Norte (Y)", "alinhamento": "direita", "tipo": "numero", "quebrarLinha": False},
+            {"id": "altitude", "rotulo": "Altitude (Z)", "alinhamento": "direita", "tipo": "numero", "quebrarLinha": False},
+        ]
+        rodape_pontos = {
+            "vertice": "Total",
+            "tipo": f"{total_pontos} vértice(s)",
+            "este": "",
+            "norte": "",
+            "altitude": "",
+        }
+        if pontos_separados_por_matricula:
+            colunas_pontos.append({"id": "lote", "rotulo": "Lote / Matrícula"})
+            rodape_pontos["lote"] = ""
 
         tabela_pontos_html = renderizar_tabela_documento(
-            [
-                {"id": "vertice", "rotulo": "Vértice", "quebrarLinha": False},
-                {"id": "tipo", "rotulo": "Tipo", "alinhamento": "centro", "quebrarLinha": False},
-                {"id": "este", "rotulo": "Este (X)", "alinhamento": "direita", "tipo": "numero", "quebrarLinha": False},
-                {"id": "norte", "rotulo": "Norte (Y)", "alinhamento": "direita", "tipo": "numero", "quebrarLinha": False},
-                {"id": "altitude", "rotulo": "Altitude (Z)", "alinhamento": "direita", "tipo": "numero", "quebrarLinha": False},
-                {"id": "lote", "rotulo": "Lote / Matrícula"},
-            ],
+            colunas_pontos,
             dados_pontos,
-            rodape=[{
-                "vertice": "Total",
-                "tipo": f"{total_pontos} vértice(s)",
-                "este": "",
-                "norte": "",
-                "altitude": "",
-                "lote": "",
-            }] if dados_pontos else None,
+            rodape=[rodape_pontos] if dados_pontos else None,
             texto_vazio="Nenhum ponto homologado registrado no banco deste levantamento.",
         )
 
