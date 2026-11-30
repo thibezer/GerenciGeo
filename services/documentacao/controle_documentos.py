@@ -1301,7 +1301,7 @@ def gerar_dossie_lote_html(
         rodape=[{
             "ordem": "",
             "documento": "Total da Remessa",
-            "status": f"{len(itens_incluidos)}/{len(itens_capa)} incl.",
+            "status": f"{len(itens_incluidos)}/{len(dados_capa)} incl.",
             "codigo": codigo_dossie,
         }] if dados_capa else None,
         classe_wrapper="w-full",
