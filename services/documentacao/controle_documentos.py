@@ -1081,6 +1081,36 @@ def _extrair_miolo_corpo(html: str) -> str:
     return html
 
 
+def _css_str(texto: str) -> str:
+    return str(texto or "").replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ").replace("\r", " ")
+
+
+def _css_pagina_nomeada(classe_secao: str, nome_pagina: str, esq: str, dir_cod: str) -> str:
+    return (
+        f".{classe_secao} {{ page: {nome_pagina}; }}\n"
+        f"@page {nome_pagina} {{\n"
+        f"    size: A4;\n"
+        f"    margin: 15mm 15mm 14mm 15mm;\n"
+        f"    @bottom-left {{\n"
+        f'        content: "{_css_str(esq)}";\n'
+        f"        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n"
+        f"        font-size: 7pt;\n"
+        f"        color: #94a3b8;\n"
+        f"        vertical-align: bottom;\n"
+        f"        padding-bottom: 4mm;\n"
+        f"    }}\n"
+        f"    @bottom-right {{\n"
+        f'        content: "{_css_str(dir_cod)}";\n'
+        f"        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n"
+        f"        font-size: 7pt;\n"
+        f"        color: #94a3b8;\n"
+        f"        vertical-align: bottom;\n"
+        f"        padding-bottom: 4mm;\n"
+        f"    }}\n"
+        f"}}\n"
+    )
+
+
 def gerar_dossie_lote_html(
     lev_id: int,
     matricula_id: int,
@@ -1107,6 +1137,7 @@ def gerar_dossie_lote_html(
     params = {"numero_trt": numero_trt, "data_trt": data_trt}
     blocos_pecas: list[str] = []
     itens_resumo: list[dict] = []
+    css_paginas_secoes: list[str] = []
 
     for tipo in tipos_alvo:
         if tipo == "manual_prop":
@@ -1132,13 +1163,17 @@ def gerar_dossie_lote_html(
             ctx["numero_matricula"], matricula_id, tipo, hash_peca, momento=agora
         )
         miolo = _extrair_miolo_corpo(html_peca)
+        esq_sec = " · ".join(filter(None, [ctx["nome_imovel"], rotulo_da_peca(tipo)]))
         rodape = _construir_rodape_controle_html(
-            " · ".join(filter(None, [ctx["nome_imovel"], rotulo_da_peca(tipo)])),
+            esq_sec,
             codigo_peca,
             eh_preview=True,
         )
+        idx_sec = len(blocos_pecas)
+        cls_sec = f"dossie-secao-{idx_sec}"
+        css_paginas_secoes.append(_css_pagina_nomeada(cls_sec, f"dossie_sec_{idx_sec}", esq_sec, codigo_peca))
         blocos_pecas.append(
-            f'<div class="dossie-secao" style="page-break-before: always; break-before: page;">'
+            f'<div class="dossie-secao {cls_sec}" style="page-break-before: always; break-before: page;">'
             f'<table class="folha-print-controle w-full max-w-[21cm] mx-auto print:max-w-none" style="border-collapse:collapse">'
             f'<tfoot><tr><td style="padding:0">{rodape}</td></tr></tfoot>'
             f'<tbody><tr><td style="padding:0;vertical-align:top">{miolo}</td></tr></tbody>'
@@ -1198,13 +1233,17 @@ def gerar_dossie_lote_html(
                         cod_c = montar_codigo_documento(
                             ctx["numero_matricula"], matricula_id, "anuencia_ind", hash_c, confrontante_id=cid, momento=agora
                         )
+                        esq_c_sec = " · ".join(filter(None, [ctx["nome_imovel"], f"Anuência ({nome_c})"]))
                         rodape_c = _construir_rodape_controle_html(
-                            " · ".join(filter(None, [ctx["nome_imovel"], f"Anuência ({nome_c})"])),
+                            esq_c_sec,
                             cod_c,
                             eh_preview=True,
                         )
+                        idx_sec = len(blocos_pecas)
+                        cls_sec = f"dossie-secao-{idx_sec}"
+                        css_paginas_secoes.append(_css_pagina_nomeada(cls_sec, f"dossie_sec_{idx_sec}", esq_c_sec, cod_c))
                         blocos_pecas.append(
-                            f'<div class="dossie-secao" style="page-break-before: always; break-before: page;">'
+                            f'<div class="dossie-secao {cls_sec}" style="page-break-before: always; break-before: page;">'
                             f'<table class="folha-print-controle w-full max-w-[21cm] mx-auto print:max-w-none" style="border-collapse:collapse">'
                             f'<tfoot><tr><td style="padding:0">{rodape_c}</td></tr></tfoot>'
                             f'<tbody><tr><td style="padding:0;vertical-align:top">{corpo_c}</td></tr></tbody>'
@@ -1315,7 +1354,9 @@ def gerar_dossie_lote_html(
             .no-print {{ display: none !important; }}
             body {{ background: #fff !important; padding: 0 !important; }}
             .page {{ box-shadow: none !important; border: none !important; border-radius: 0 !important; margin: 0 !important; padding: 0 !important; max-width: 100% !important; min-height: 0 !important; display: block !important; }}
+            .dossie-secao tfoot {{ display: none !important; }}
             .dossie-rodape-secao {{ max-width: 100% !important; margin: 6mm 0 0 0 !important; }}
+            {"".join(css_paginas_secoes)}
         }}
     </style>
     {_CSS_RODAPE_CONTROLE}
