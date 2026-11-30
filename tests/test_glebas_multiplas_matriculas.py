@@ -171,6 +171,9 @@ class TestDocumentosGlebaMultiplaMatricula(unittest.TestCase):
         self.assertNotIn("42,5000 ha", html)
         self.assertIn("Fazenda Unificada Teste", html)
         self.assertNotIn("Lote / Matrícula", html)
+        self.assertIn("Latitude", html)
+        self.assertIn("Longitude", html)
+        self.assertRegex(html, r"-?\d+°\d{2}'\d{2},\d{3}")
 
     def test_termo_sigef_unificado_coerente(self):
         r = self.client.get(f"/levantamentos/{self.lev_id}/matriculas/{self.mat1_id}/termo-responsabilidade-sigef-html")

@@ -11,6 +11,7 @@ from services.documentacao.cartorio.utils import (
     estado_com_artigo,
     extenso_parcelas,  # noqa: F401  (reexportado: usado por testes e rotas)
     formatar_area_ha,
+    formatar_coord_gms,
     formatar_cpf,
     formatar_data_br,
     formatar_documento_identidade,
@@ -608,69 +609,28 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
 
         des_id = dados.get("desenho_id")
         if des_id is not None:
-            query_pontos = """
-                SELECT bp.codigo_completo, bp.norte, bp.este, bp.altitude, bp.tipo_ponto, bp.numero, bp.matricula_id,
-                       m.numero_matricula, m.denominacao
-                FROM banco_pontos bp
-                LEFT JOIN matriculas m ON bp.matricula_id = m.id
-                WHERE bp.levantamento_id = ? AND bp.desenho_id = ?
-                ORDER BY bp.tipo_ponto, bp.numero
-            """
-            rows_pontos = execute_query(query_pontos, params=(lev_id, des_id), fetch_all=True)
+            rows_pontos = execute_query(
+                """
+                SELECT codigo_completo, norte, este, altitude, lat, lon, tipo_ponto, numero
+                FROM banco_pontos
+                WHERE levantamento_id = ? AND desenho_id = ?
+                ORDER BY tipo_ponto, numero
+                """,
+                params=(lev_id, des_id),
+                fetch_all=True
+            )
         else:
             placeholders = ",".join(["?"] * len(mats_ids))
-            query_pontos = f"""
-                SELECT bp.codigo_completo, bp.norte, bp.este, bp.altitude, bp.tipo_ponto, bp.numero, bp.matricula_id,
-                       m.numero_matricula, m.denominacao
-                FROM banco_pontos bp
-                LEFT JOIN matriculas m ON bp.matricula_id = m.id
-                WHERE bp.levantamento_id = ? AND bp.matricula_id IN ({placeholders})
-                ORDER BY bp.matricula_id, bp.tipo_ponto, bp.numero
-            """
-            rows_pontos = execute_query(query_pontos, params=[lev_id] + mats_ids, fetch_all=True)
-        pontos_list = [dict(p) for p in rows_pontos]
-        total_pontos = len(pontos_list)
-        pontos_separados_por_matricula = len({p["matricula_id"] for p in pontos_list if p.get("matricula_id") is not None}) > 1
-
-        dados_pontos = []
-        for p in pontos_list:
-            item_ponto = {
-                "vertice": p["codigo_completo"],
-                "tipo": p["tipo_ponto"],
-                "este": _fmt2(p["este"]),
-                "norte": _fmt2(p["norte"]),
-                "altitude": _fmt2(p["altitude"]),
-            }
-            if pontos_separados_por_matricula:
-                denominacao_m = p["denominacao"] or prop_nome
-                num_mat = valor_preenchido(p["numero_matricula"])
-                item_ponto["lote"] = f"{denominacao_m} ({num_mat})" if num_mat else "Perímetro Unificado"
-            dados_pontos.append(item_ponto)
-
-        colunas_pontos = [
-            {"id": "vertice", "rotulo": "Vértice", "quebrarLinha": False},
-            {"id": "tipo", "rotulo": "Tipo", "alinhamento": "centro", "quebrarLinha": False},
-            {"id": "este", "rotulo": "Este (X)", "alinhamento": "direita", "tipo": "numero", "quebrarLinha": False},
-            {"id": "norte", "rotulo": "Norte (Y)", "alinhamento": "direita", "tipo": "numero", "quebrarLinha": False},
-            {"id": "altitude", "rotulo": "Altitude (Z)", "alinhamento": "direita", "tipo": "numero", "quebrarLinha": False},
-        ]
-        rodape_pontos = {
-            "vertice": "Total",
-            "tipo": f"{total_pontos} vértice(s)",
-            "este": "",
-            "norte": "",
-            "altitude": "",
-        }
-        if pontos_separados_por_matricula:
-            colunas_pontos.append({"id": "lote", "rotulo": "Lote / Matrícula"})
-            rodape_pontos["lote"] = ""
-
-        tabela_pontos_html = renderizar_tabela_documento(
-            colunas_pontos,
-            dados_pontos,
-            rodape=[rodape_pontos] if dados_pontos else None,
-            texto_vazio="Nenhum ponto homologado registrado no banco deste levantamento.",
-        )
+            rows_pontos = execute_query(
+                f"""
+                SELECT codigo_completo, norte, este, altitude, lat, lon, tipo_ponto, numero
+                FROM banco_pontos
+                WHERE levantamento_id = ? AND matricula_id IN ({placeholders})
+                ORDER BY tipo_ponto, numero
+                """,
+                params=[lev_id] + mats_ids,
+                fetch_all=True
+            )
 
     else:
         nome_lote = dados["mat"].get("denominacao") or dados["prop"]["nome_propriedade"]
@@ -691,49 +651,19 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
         des_id = dados.get("desenho_id")
         if des_id is not None:
             rows_pontos = execute_query(
-                "SELECT codigo_completo, norte, este, altitude, tipo_ponto, numero FROM banco_pontos WHERE levantamento_id = ? AND desenho_id = ? ORDER BY tipo_ponto, numero",
+                "SELECT codigo_completo, norte, este, altitude, lat, lon, tipo_ponto, numero FROM banco_pontos WHERE levantamento_id = ? AND desenho_id = ? ORDER BY tipo_ponto, numero",
                 params=(lev_id, des_id),
                 fetch_all=True
             )
         else:
             rows_pontos = execute_query(
-                "SELECT codigo_completo, norte, este, altitude, tipo_ponto, numero FROM banco_pontos WHERE levantamento_id = ? AND matricula_id = ? ORDER BY tipo_ponto, numero",
+                "SELECT codigo_completo, norte, este, altitude, lat, lon, tipo_ponto, numero FROM banco_pontos WHERE levantamento_id = ? AND matricula_id = ? ORDER BY tipo_ponto, numero",
                 params=(lev_id, mat_desenho_id),
                 fetch_all=True
             )
-        pontos_list = [dict(p) for p in rows_pontos]
-        total_pontos = len(pontos_list)
-
-        dados_pontos = [
-            {
-                "vertice": p["codigo_completo"],
-                "tipo": p["tipo_ponto"],
-                "este": _fmt2(p["este"]),
-                "norte": _fmt2(p["norte"]),
-                "altitude": _fmt2(p["altitude"]),
-            }
-            for p in pontos_list
-        ]
-        tabela_pontos_html = renderizar_tabela_documento(
-            [
-                {"id": "vertice", "rotulo": "Vértice", "quebrarLinha": False},
-                {"id": "tipo", "rotulo": "Tipo", "alinhamento": "centro", "quebrarLinha": False},
-                {"id": "este", "rotulo": "Este (X)", "alinhamento": "direita", "tipo": "numero", "quebrarLinha": False},
-                {"id": "norte", "rotulo": "Norte (Y)", "alinhamento": "direita", "tipo": "numero", "quebrarLinha": False},
-                {"id": "altitude", "rotulo": "Altitude (Z)", "alinhamento": "direita", "tipo": "numero", "quebrarLinha": False},
-            ],
-            dados_pontos,
-            rodape=[{
-                "vertice": "Total",
-                "tipo": f"{total_pontos} vértice(s)",
-                "este": "",
-                "norte": "",
-                "altitude": "",
-            }] if dados_pontos else None,
-            texto_vazio="Nenhum ponto homologado registrado no banco deste levantamento.",
-        )
 
     from services.processamento.geoprocessamento import calcular_zona_utm_segura
+    from utils.transformer_cache import get_transformer
 
     zona_utm = 22
     row_lon = execute_query(
@@ -755,6 +685,52 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
 
     meridiano_central = abs(6 * zona_utm - 183)
     epsg_utm = 31960 + zona_utm
+    transformer_utm_sirgas = None
+
+    pontos_list = [dict(p) for p in rows_pontos]
+    total_pontos = len(pontos_list)
+    dados_pontos = []
+    for p in pontos_list:
+        lat_val, lon_val = p.get("lat"), p.get("lon")
+        if (lat_val is None or lon_val is None) and p.get("este") is not None and p.get("norte") is not None:
+            try:
+                if transformer_utm_sirgas is None:
+                    transformer_utm_sirgas = get_transformer(f"epsg:{epsg_utm}", "epsg:4674", always_xy=True)
+                lon_val, lat_val = transformer_utm_sirgas.transform(float(p["este"]), float(p["norte"]))
+            except Exception:
+                lat_val, lon_val = None, None
+        dados_pontos.append({
+            "vertice": p["codigo_completo"],
+            "tipo": p["tipo_ponto"],
+            "este": _fmt2(p["este"]),
+            "norte": _fmt2(p["norte"]),
+            "altitude": _fmt2(p["altitude"]),
+            "latitude": formatar_coord_gms(lat_val),
+            "longitude": formatar_coord_gms(lon_val),
+        })
+
+    tabela_pontos_html = renderizar_tabela_documento(
+        [
+            {"id": "vertice", "rotulo": "Vértice", "quebrarLinha": False},
+            {"id": "tipo", "rotulo": "Tipo", "alinhamento": "centro", "quebrarLinha": False},
+            {"id": "este", "rotulo": "Este (X)", "alinhamento": "direita", "tipo": "numero", "quebrarLinha": False},
+            {"id": "norte", "rotulo": "Norte (Y)", "alinhamento": "direita", "tipo": "numero", "quebrarLinha": False},
+            {"id": "altitude", "rotulo": "Altitude (Z)", "alinhamento": "direita", "tipo": "numero", "quebrarLinha": False},
+            {"id": "latitude", "rotulo": "Latitude", "alinhamento": "direita", "quebrarLinha": False},
+            {"id": "longitude", "rotulo": "Longitude", "alinhamento": "direita", "quebrarLinha": False},
+        ],
+        dados_pontos,
+        rodape=[{
+            "vertice": "Total",
+            "tipo": f"{total_pontos} vértice(s)",
+            "este": "",
+            "norte": "",
+            "altitude": "",
+            "latitude": "",
+            "longitude": "",
+        }] if dados_pontos else None,
+        texto_vazio="Nenhum ponto homologado registrado no banco deste levantamento.",
+    )
     formacao_prof = valor_preenchido(dados["lev"].get("formacao_profissional")) or "Responsável Técnico"
 
     rotulo_pontos = "ponto" if total_pontos == 1 else "pontos"
