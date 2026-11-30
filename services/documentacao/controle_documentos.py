@@ -547,9 +547,11 @@ def _construir_script_controle(
   }}
 
   function atualizarRodapeDom(codigo, statusTexto) {{
-    document.querySelectorAll('[data-controle-codigo]').forEach(function (el) {{
-      if (codigo) el.textContent = codigo;
-    }});
+    if (!META.itensLote || META.itensLote.length === 0) {{
+      document.querySelectorAll('[data-controle-codigo]').forEach(function (el) {{
+        if (codigo) el.textContent = codigo;
+      }});
+    }}
     document.querySelectorAll('[data-controle-status-texto]').forEach(function (el) {{
       el.textContent = statusTexto === 'Impresso agora' ? '' : (statusTexto || '');
     }});
@@ -721,6 +723,30 @@ _CSS_RODAPE_CONTROLE = """<style data-controle-impressao-css>
         padding: 2.5mm 1.6cm 0 1.6cm !important;
         vertical-align: top !important;
     }
+    .dossie-secao > .folha-print-controle {
+        height: 264mm !important;
+    }
+    .dossie-secao > .folha-print-controle > tbody {
+        height: 100% !important;
+    }
+    .dossie-secao > .folha-print-controle > tfoot > tr > td {
+        vertical-align: bottom !important;
+        padding: 3mm 0 0 0 !important;
+    }
+    body[data-doc-unico="1"] .rodape-controle-doc {
+        position: fixed !important;
+        bottom: 0 !important;
+        left: 0 !important;
+        right: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 2px 0 0 0 !important;
+        background: #ffffff !important;
+    }
+    body[data-doc-unico="1"] .folha-print .rodape-controle-doc {
+        padding: 2mm 1.6cm 5mm 1.6cm !important;
+    }
     .rodape-controle-doc {
         max-width: 100% !important;
         margin: 0 !important;
@@ -855,6 +881,8 @@ def aplicar_controle_em_html(
             saida = saida.replace("</body>", f'<div class="max-w-4xl mx-auto px-4 pb-4">{rodape_html}</div>\n</body>', 1)
 
     if "</body>" in saida:
+        if tipo_peca not in ("dossie_lote", "anuencia_lote") and "<body" in saida:
+            saida = saida.replace("<body", '<body data-doc-unico="1"', 1)
         saida = saida.replace("</body>", script_html + "\n</body>", 1)
     else:
         saida += script_html
