@@ -1285,6 +1285,11 @@ def gerar_dossie_lote_html(
             "codigo": cod,
         })
 
+    mat_exib = ctx["numero_matricula"] or str(matricula_id)
+    imovel_exib = ctx["nome_imovel"] or "Imóvel Rural"
+    hash_dossie = calcular_hash_conteudo_html("|".join(i["hash_conteudo"] or "" for i in itens_incluidos))
+    codigo_dossie = montar_codigo_documento(ctx["numero_matricula"], matricula_id, "dossie_lote", hash_dossie, momento=agora)
+
     tabela_capa_html = renderizar_tabela_documento(
         [
             {"id": "ordem", "rotulo": "#", "largura": "40px", "quebrarLinha": False},
@@ -1293,13 +1298,14 @@ def gerar_dossie_lote_html(
             {"id": "codigo", "rotulo": "Código de Controle", "alinhamento": "direita", "quebrarLinha": False},
         ],
         dados_capa,
+        rodape=[{
+            "ordem": "",
+            "documento": "Total da Remessa",
+            "status": f"{len(itens_incluidos)}/{len(itens_capa)} incl.",
+            "codigo": codigo_dossie,
+        }] if dados_capa else None,
         classe_wrapper="w-full",
     )
-
-    mat_exib = ctx["numero_matricula"] or str(matricula_id)
-    imovel_exib = ctx["nome_imovel"] or "Imóvel Rural"
-    hash_dossie = calcular_hash_conteudo_html("|".join(i["hash_conteudo"] or "" for i in itens_incluidos))
-    codigo_dossie = montar_codigo_documento(ctx["numero_matricula"], matricula_id, "dossie_lote", hash_dossie, momento=agora)
 
     capa_html = f"""
     <div class="page folha-a4 folha-a4--fluxo">

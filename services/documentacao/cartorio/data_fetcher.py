@@ -3,6 +3,7 @@ from services.documentacao.erros import NaoEncontrado
 from services.documentacao.cartorio.utils import (
     Html,
     calcular_azimute_e_distancia,
+    calcular_distancia_sgl,
     esc,
     formatar_coord_gms,
     formatar_numero_br,
@@ -297,6 +298,8 @@ def gerar_tabela_divisas_html(matricula_id: int, confrontante_id: int, segmentos
     ]
 
     dados = []
+    dist_total = 0.0
+    tem_dist = False
     for s in segmentos:
         lat_f = _fmt_coord(s["ini_lat"])
         lon_f = _fmt_coord(s["ini_lon"])
@@ -309,6 +312,12 @@ def gerar_tabela_divisas_html(matricula_id: int, confrontante_id: int, segmentos
                 s["ini_lat"], s["ini_lon"], s["fim_lat"], s["fim_lon"],
                 s.get("ini_alt"), s.get("fim_alt"),
             )
+            dist_seg = calcular_distancia_sgl(
+                s["ini_lat"], s["ini_lon"], s["fim_lat"], s["fim_lon"],
+                s.get("ini_alt"), s.get("fim_alt"),
+            )
+            dist_total += dist_seg
+            tem_dist = True
 
         dados.append({
             "de": s["ini_nome"],
@@ -323,8 +332,8 @@ def gerar_tabela_divisas_html(matricula_id: int, confrontante_id: int, segmentos
     rodape = [{
         "de": "Vértice Final",
         "para": ultimo["fim_nome"],
-        "azimute": "",
-        "distancia": "",
+        "azimute": f"{len(segmentos)} trecho(s)",
+        "distancia": f"{dist_total:.2f}".replace(".", ",") + " m" if tem_dist else "",
         "lat": _fmt_coord(ultimo.get("fim_lat")),
         "lon": _fmt_coord(ultimo.get("fim_lon")),
     }]

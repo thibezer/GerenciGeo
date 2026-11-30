@@ -98,6 +98,22 @@ def _area_sigef_ou_matricula(mat: dict):
     return mat.get("area_ha")
 
 
+def _area_sigef_eh_unificada(mats: list) -> bool:
+    """True quando múltiplas matrículas compartilham uma única certificação/área SIGEF unificada."""
+    if len(mats) <= 1 or len(_codigos_sigef(mats)) > 1:
+        return False
+    vals = []
+    for m in mats:
+        v = m.get("area_sigef_ha")
+        if v is not None:
+            try:
+                if float(v) > 0:
+                    vals.append(float(v))
+            except (TypeError, ValueError):
+                pass
+    return bool(vals) and (len(vals) == 1 or all(abs(x - vals[0]) < 1e-4 for x in vals))
+
+
 def _area_total_sigef(mats: list) -> float | None:
     """Área medida/certificada da gleba: evita duplicar ou somar área registrada com área SIGEF em glebas unificadas."""
     vals = []
@@ -111,14 +127,9 @@ def _area_total_sigef(mats: list) -> float | None:
                 pass
     if not vals:
         return _area_total(mats)
-    if len(mats) > 1:
-        cods = _codigos_sigef(mats)
-        if len(cods) <= 1:
-            if len(vals) == 1 or all(abs(x - vals[0]) < 1e-4 for x in vals):
-                return vals[0]
-            return sum(vals)
-        return sum(vals)
-    return vals[0]
+    if _area_sigef_eh_unificada(mats):
+        return vals[0]
+    return sum(vals)
 
 
 def _area_sigef_preenchida(mats: list) -> float | None:
@@ -265,6 +276,11 @@ def gerar_requerimento_cartorio_html(lev_id: int, matricula_id: int, numero_trt:
                 "sigef": sigef_m,
             })
 
+        area_total_str = formatar_area_ha(_area_total(mats))
+        sigef_rodape = (
+            codigos_sigef[0] if len(codigos_sigef) == 1
+            else (f"{len(codigos_sigef)} certificações" if len(codigos_sigef) > 1 else "—")
+        )
         tabela_glebas_html = renderizar_tabela_documento(
             [
                 {"id": "denominacao", "rotulo": "Denominação (Gleba)"},
@@ -273,10 +289,15 @@ def gerar_requerimento_cartorio_html(lev_id: int, matricula_id: int, numero_trt:
                 {"id": "sigef", "rotulo": "Certificação SIGEF (Código)", "alinhamento": "centro"},
             ],
             dados_glebas,
+            rodape=[{
+                "denominacao": "Total",
+                "matricula": f"{len(mats)} matrículas",
+                "area": f"{area_total_str} ha",
+                "sigef": sigef_rodape,
+            }],
             classe_wrapper="mt-3 w-full break-inside-avoid",
         )
 
-        area_total_str = formatar_area_ha(_area_total(mats))
         area_medida_sigef = _area_sigef_preenchida(mats)
         trecho_area_medida = (
             f", e área total georreferenciada/medida de <strong>{esc(formatar_area_ha(area_medida_sigef))} ha</strong>"
@@ -458,6 +479,12 @@ def gerar_declaracao_responsabilidade_html(lev_id: int, matricula_id: int) -> st
                 {"id": "comarca", "rotulo": "Comarca / CRI"},
             ],
             dados_glebas,
+            rodape=[{
+                "denominacao": "Total",
+                "matricula": f"{len(mats)} matrículas",
+                "area": f"{formatar_area_ha(_area_total(mats))} ha",
+                "comarca": "",
+            }],
             classe_wrapper="mt-3 w-full break-inside-avoid",
         )
 
@@ -526,12 +553,18 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
 
     if len(mats) > 1:
         prop_nome = valor_preenchido(dados["prop"].get("nome_propriedade")) or "_____"
+        sigef_unificada = _area_sigef_eh_unificada(mats)
+        area_total_medida_str = formatar_area_ha(_area_total_sigef(mats))
+        area_total_reg_str = formatar_area_ha(_area_total(mats))
         dados_resumo = []
         mats_ids = []
         for m in mats:
             mats_ids.append(m["id"])
-            area_sigef_m = m.get("area_sigef_ha")
-            area_sigef_str = f"{formatar_area_ha(area_sigef_m)} ha" if area_sigef_m is not None else "-"
+            if sigef_unificada:
+                area_sigef_str = "Unificada"
+            else:
+                area_sigef_m = m.get("area_sigef_ha")
+                area_sigef_str = f"{formatar_area_ha(area_sigef_m)} ha" if area_sigef_m is not None else "-"
             dados_resumo.append({
                 "denominacao": m.get("denominacao") or prop_nome,
                 "matricula": _num_mat(m),
@@ -549,12 +582,18 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
                 {"id": "comarca", "rotulo": "Comarca / CRI"},
             ],
             dados_resumo,
+            rodape=[{
+                "denominacao": "Total",
+                "matricula": f"{len(mats)} matrículas",
+                "area_reg": f"{area_total_reg_str} ha",
+                "area_sigef": f"{area_total_medida_str} ha",
+                "comarca": "",
+            }],
             classe_wrapper="mt-3 w-full break-inside-avoid",
         )
 
         lista_mats_str = _lista_mats_str(dados, mats)
         nome_lote = _nome_lote_unificado(dados, lista_mats_str)
-        area_total_medida_str = formatar_area_ha(_area_total_sigef(mats))
 
         texto_inicial_laudo_html = f"""
             <p>O presente Laudo Técnico tem por objetivo descrever e justificar as operações de campo e escritório
@@ -610,12 +649,20 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
             [
                 {"id": "vertice", "rotulo": "Vértice", "quebrarLinha": False},
                 {"id": "tipo", "rotulo": "Tipo", "alinhamento": "centro", "quebrarLinha": False},
-                {"id": "este", "rotulo": "Este (X)", "alinhamento": "direita", "quebrarLinha": False},
-                {"id": "norte", "rotulo": "Norte (Y)", "alinhamento": "direita", "quebrarLinha": False},
-                {"id": "altitude", "rotulo": "Altitude (Z)", "alinhamento": "direita", "quebrarLinha": False},
+                {"id": "este", "rotulo": "Este (X)", "alinhamento": "direita", "tipo": "numero", "quebrarLinha": False},
+                {"id": "norte", "rotulo": "Norte (Y)", "alinhamento": "direita", "tipo": "numero", "quebrarLinha": False},
+                {"id": "altitude", "rotulo": "Altitude (Z)", "alinhamento": "direita", "tipo": "numero", "quebrarLinha": False},
                 {"id": "lote", "rotulo": "Lote / Matrícula"},
             ],
             dados_pontos,
+            rodape=[{
+                "vertice": "Total",
+                "tipo": f"{total_pontos} vértice(s)",
+                "este": "",
+                "norte": "",
+                "altitude": "",
+                "lote": "",
+            }] if dados_pontos else None,
             texto_vazio="Nenhum ponto homologado registrado no banco deste levantamento.",
         )
 
@@ -665,11 +712,18 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
             [
                 {"id": "vertice", "rotulo": "Vértice", "quebrarLinha": False},
                 {"id": "tipo", "rotulo": "Tipo", "alinhamento": "centro", "quebrarLinha": False},
-                {"id": "este", "rotulo": "Este (X)", "alinhamento": "direita", "quebrarLinha": False},
-                {"id": "norte", "rotulo": "Norte (Y)", "alinhamento": "direita", "quebrarLinha": False},
-                {"id": "altitude", "rotulo": "Altitude (Z)", "alinhamento": "direita", "quebrarLinha": False},
+                {"id": "este", "rotulo": "Este (X)", "alinhamento": "direita", "tipo": "numero", "quebrarLinha": False},
+                {"id": "norte", "rotulo": "Norte (Y)", "alinhamento": "direita", "tipo": "numero", "quebrarLinha": False},
+                {"id": "altitude", "rotulo": "Altitude (Z)", "alinhamento": "direita", "tipo": "numero", "quebrarLinha": False},
             ],
             dados_pontos,
+            rodape=[{
+                "vertice": "Total",
+                "tipo": f"{total_pontos} vértice(s)",
+                "este": "",
+                "norte": "",
+                "altitude": "",
+            }] if dados_pontos else None,
             texto_vazio="Nenhum ponto homologado registrado no banco deste levantamento.",
         )
 
@@ -774,6 +828,11 @@ def gerar_termo_responsabilidade_sigef_html(lev_id: int, matricula_id: int, nume
                     {"id": "area", "rotulo": "Área Registrada", "alinhamento": "direita", "quebrarLinha": False},
                 ],
                 dados_glebas,
+                rodape=[{
+                    "denominacao": "Total",
+                    "matricula": f"{len(mats)} matrículas",
+                    "area": f"{formatar_area_ha(_area_total(mats), 2)} ha",
+                }],
                 classe_wrapper="mt-3 w-full break-inside-avoid",
             )
             texto_declaracao_imoveis_html = f"""
@@ -814,6 +873,12 @@ def gerar_termo_responsabilidade_sigef_html(lev_id: int, matricula_id: int, nume
                     {"id": "sigef", "rotulo": "Certificação SIGEF (Código)", "alinhamento": "centro"},
                 ],
                 dados_glebas,
+                rodape=[{
+                    "denominacao": "Total",
+                    "matricula": f"{len(mats)} matrículas",
+                    "area": f"{area_total_str} ha",
+                    "sigef": f"{len(codigos_sigef)} certificações",
+                }],
                 classe_wrapper="mt-3 w-full break-inside-avoid",
             )
             texto_declaracao_imoveis_html = f"""
