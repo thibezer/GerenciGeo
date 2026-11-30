@@ -89,7 +89,15 @@ def main() -> int:
     if levs:
         lev_id = levs[0]["id"]
     else:
-        prof_id = req("GET", "/profissionais")[0]["id"]
+        profs = req("GET", "/profissionais")
+        if not profs:
+            req("POST", "/profissionais", json={
+                "nome": "PROFISSIONAL TESTE GERENCIGEO",
+                "registro": "TESTE-0000",
+                "conselho": "CREA-PR",
+            })
+            profs = req("GET", "/profissionais")
+        prof_id = profs[0]["id"]
         lev_id = req("POST", "/levantamentos", json={
             "propriedade_id": prop_id, "profissional_id": prof_id, "data_inicio": date.today().isoformat(),
             "numero_trt": "TESTE-000"})["id"]

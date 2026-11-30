@@ -154,23 +154,27 @@ class RealtimeSyncClient {
         this.dispararEventoCustomizado('gerencigeo:sync_status', this.currentStatus);
         break;
 
-      case 'DATA_UPDATED':
-        // Notifica as views ativas que dados foram recebidos da Nuvem em tempo real
+      case 'DATA_UPDATED': {
+        const isLocal = (msg as any).direction === 'local';
+        const tabela = (msg as any).tabela || 'dados locais';
         this.adicionarEventoRecente({
           id: `evt_${Date.now()}`,
-          tipo: 'pull',
-          titulo: 'Download em Tempo Real',
-          detalhe: `${msg.total_recebidos || 0} registros recebidos`,
+          tipo: isLocal ? 'info' : 'pull',
+          titulo: isLocal ? 'Atualização Local (IA)' : 'Download em Tempo Real',
+          detalhe: isLocal ? `Tabela: ${tabela}` : `${msg.total_recebidos || 0} registros recebidos`,
           hora: new Date().toLocaleTimeString(),
           timestamp: Date.now() / 1000
         });
 
-        if (msg.total_recebidos && msg.total_recebidos > 0) {
+        if (isLocal) {
+          showToast(`✨ Cadastro atualizado automaticamente (${tabela}).`, 'info');
+        } else if (msg.total_recebidos && msg.total_recebidos > 0) {
           showToast(`⚡ ${msg.total_recebidos} registro(s) sincronizado(s) em tempo real da nuvem!`, 'info');
         }
 
         this.dispararEventoCustomizado('gerencigeo:data_updated', msg);
         break;
+      }
 
       case 'SYNC_COMPLETED':
         this.adicionarEventoRecente({

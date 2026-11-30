@@ -307,6 +307,40 @@ class TestArquivosEnviadosEPdfLimpo(unittest.TestCase):
         )
         self.assertTrue(destino.endswith("certidao_999_limpo.pdf"))
 
+    def test_rota_notificar_mutacao_e_pdf_digital_com_selo_pequeno(self):
+        # 1. Endpoint /nuvem/notificar-mutacao responde 200 localmente
+        res_not = self.client.post(
+            "/nuvem/notificar-mutacao",
+            json={"tabela": "clientes", "acao": "CRIADO", "entidade_id": 123},
+        )
+        self.assertEqual(res_not.status_code, 200, res_not.text)
+        self.assertTrue(res_not.json().get("sucesso"))
+
+        # 2. PDF digital com texto e apenas um selo pequeno (40x40) não descarta a folha
+        selo = Image.new("RGB", (40, 40), color=(20, 80, 140))
+        selo_buf = io.BytesIO()
+        selo.save(selo_buf, format="PNG")
+        doc = fitz.open()
+        page = doc.new_page(width=595, height=842)
+        page.insert_image(fitz.Rect(20, 20, 60, 60), stream=selo_buf.getvalue())
+        page.insert_text((70, 120), "MATRICULA 12345 - TEXTO DIGITAL INTEGRAL", fontsize=14)
+        pdf_bytes = doc.tobytes()
+        doc.close()
+
+        with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as f_orig:
+            f_orig.write(pdf_bytes)
+            orig_path = f_orig.name
+        limpo_path = orig_path.replace(".pdf", "_digital_limpo.pdf")
+        self.arquivos_temp.extend([orig_path, limpo_path])
+
+        res_pdf = gerar_pdf_sem_marca(orig_path, limpo_path)
+        self.assertTrue(res_pdf["sucesso"], res_pdf)
+        doc_out = fitz.open(limpo_path)
+        # Mantém proporção A4 rasterizada (~2479x3508 a 300 DPI), não encolhida para 40x40
+        self.assertGreater(doc_out[0].rect.width, 500)
+        self.assertGreater(doc_out[0].rect.height, 700)
+        doc_out.close()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -25,6 +25,7 @@ if BASE_DIR not in sys.path:
 
 from config import DB_PATH
 from database.connection import DatabaseManager, execute_query
+from database.models import create_tables
 from services.gestores.cliente_manager import (
     cadastrar_cliente,
     atualizar_cliente,
@@ -37,6 +38,7 @@ from services.gestores.historico_arquivos_service import (
     registrar_arquivo_enviado,
     verificar_arquivo_enviado,
 )
+from services.gestores.notificador_local import notificar_mutacao_api_local
 
 logger = logging.getLogger("cadastrar_cliente_ia")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -784,6 +786,7 @@ def processar_cadastro_ia(
         logger.warning(f"Aviso ao verificar dados de cônjuge: {ex_conj}")
 
     # Retorno estruturado
+    notificar_mutacao_api_local("clientes", acao=acao, entidade_id=cliente_id)
     msg = (
         f"Cliente '{nome}' cadastrado com sucesso (ID: {cliente_id})."
         if acao == "CRIADO"
@@ -846,6 +849,9 @@ def main():
             "erro": "Nenhum dado fornecido. Use --json, --file ou envie JSON via stdin."
         }, ensure_ascii=False))
         sys.exit(1)
+
+    with DatabaseManager() as conn:
+        create_tables(conn)
 
     resultado = processar_cadastro_ia(
         payload_dict,

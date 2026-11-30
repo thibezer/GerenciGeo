@@ -19,6 +19,8 @@ if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
 from config import MATRICULAS_INBOX_FOLDER
+from database.connection import DatabaseManager
+from database.models import create_tables
 from services.gestores.historico_arquivos_service import (
     listar_arquivos_enviados,
     verificar_arquivo_enviado,
@@ -73,6 +75,8 @@ def main() -> None:
         sys.exit(0 if res.get("sucesso") else 1)
 
     if args.listar:
+        with DatabaseManager() as conn:
+            create_tables(conn)
         itens = listar_arquivos_enviados(
             busca=args.busca,
             categoria=args.categoria,
@@ -82,6 +86,8 @@ def main() -> None:
         return
 
     if args.arquivo:
+        with DatabaseManager() as conn:
+            create_tables(conn)
         resultados = []
         for caminho in args.arquivo:
             info = verificar_arquivo_enviado(caminho=caminho)

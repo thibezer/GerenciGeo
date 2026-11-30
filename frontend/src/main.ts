@@ -399,8 +399,10 @@ const initApp = () => {
   };
 
   window.addEventListener('gerencigeo:data_updated', (e: any) => {
-    // Só redesenha quando algo realmente chegou de outro computador
-    if ((e?.detail?.total_recebidos ?? 0) > 0) atualizarTelaAtiva();
+    // Redesenha quando dados chegam de outro computador ou de mutação local via CLI/IA
+    if ((e?.detail?.total_recebidos ?? 0) > 0 || e?.detail?.direction === 'local') {
+      atualizarTelaAtiva();
+    }
   });
   window.addEventListener('focusout', () => {
     if (atualizacaoPendente) setTimeout(atualizarTelaAtiva, 400);

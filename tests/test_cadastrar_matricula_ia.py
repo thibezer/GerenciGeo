@@ -210,6 +210,97 @@ class TestCadastrarMatriculaIA(unittest.TestCase):
         finally:
             execute_query("DELETE FROM levantamentos WHERE id = ?", params=(lev_id,), commit=True)
 
+    def test_car_ccir_sem_matricula_confrontante_e_versionamento_pdf(self):
+        # 1. CAR/CCIR sem número de matrícula
+        with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as f_car:
+            f_car.write(b"%PDF-1.4 recibo car")
+            car_path = f_car.name
+
+        try:
+            res_car = processar_matricula_ia(
+                {
+                    "tipo_documento": "car_ccir",
+                    "nome_propriedade": "Sítio Recibo CAR IA",
+                    "municipio": "Umuarama",
+                    "uf": "PR",
+                    "codigo_car": "PR-4128104-CAR-TESTE-999",
+                },
+                caminho_pdf=car_path,
+            )
+            self.assertTrue(res_car["sucesso"], res_car)
+            self.assertEqual(res_car["acao_matricula"], "NAO_APLICAVEL_CAR_CCIR")
+            self.assertTrue(res_car["arquivo_car_salvo"] and os.path.exists(res_car["arquivo_car_salvo"]))
+            prop_car_id = res_car["propriedade_id"]
+            if os.path.exists(res_car["arquivo_car_salvo"]):
+                os.remove(res_car["arquivo_car_salvo"])
+            execute_query("DELETE FROM propriedades WHERE id = ?", params=(prop_car_id,), commit=True)
+        finally:
+            if os.path.exists(car_path):
+                os.remove(car_path)
+
+        # 2. Vínculo automático como confrontante + versionamento de PDF diferente
+        prof = execute_query("SELECT id FROM profissionais LIMIT 1", fetch_one=True)
+        prof_id = prof["id"] if prof else execute_query(
+            "INSERT INTO profissionais (nome, registro) VALUES ('Prof Conf', '456')",
+            commit=True,
+        )
+        prop_base = execute_query(
+            "INSERT INTO propriedades (nome_propriedade, municipio, uf) VALUES ('Prop Base Conf', 'Umuarama', 'PR')",
+            commit=True,
+        )
+        lev_id = execute_query(
+            "INSERT INTO levantamentos (propriedade_id, profissional_id, data_inicio, status) VALUES (?, ?, '2026-01-01', 'EM_ANDAMENTO')",
+            params=(prop_base, prof_id),
+            commit=True,
+        )
+
+        with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as f1, \
+             tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as f2:
+            f1.write(b"%PDF-1.4 certidao versao 1")
+            f2.write(b"%PDF-1.4 certidao versao 2 atualizada")
+            p1, p2 = f1.name, f2.name
+
+        try:
+            r1 = processar_matricula_ia(
+                {
+                    "numero_matricula": "445566",
+                    "nome_propriedade": "Imóvel Confrontante Vizinho",
+                    "municipio": "Umuarama",
+                    "uf": "PR",
+                    "proprietarios": [{"nome": "Vizinho Confrontante IA", "cpf": "52998224725"}],
+                },
+                caminho_pdf=p1,
+                tipo_vinculo="confrontante",
+                observacao="Confrontante Norte",
+                levantamento_id=lev_id,
+            )
+            self.assertTrue(r1["sucesso"], r1)
+            self.assertIsNotNone(r1["confrontante_vinculado"])
+            self.assertTrue(r1["confrontante_vinculado"]["sucesso"])
+
+            # Envia 2º PDF diferente: versiona sem sobrescrever o 1º
+            r2 = processar_matricula_ia(
+                {"propriedade_id": r1["propriedade_id"], "numero_matricula": "445566"},
+                caminho_pdf=p2,
+            )
+            self.assertTrue(r2["sucesso"], r2)
+            self.assertNotEqual(r1["arquivo_pdf_salvo"], r2["arquivo_pdf_salvo"])
+            self.assertTrue(os.path.exists(r1["arquivo_pdf_salvo"]))
+            self.assertTrue(os.path.exists(r2["arquivo_pdf_salvo"]))
+
+            for arq in (r1["arquivo_pdf_salvo"], r2["arquivo_pdf_salvo"], r1.get("arquivo_pdf_limpo_salvo"), r2.get("arquivo_pdf_limpo_salvo")):
+                if arq and os.path.exists(arq):
+                    os.remove(arq)
+            execute_query("DELETE FROM confrontantes WHERE levantamento_id = ?", params=(lev_id,), commit=True)
+            execute_query("DELETE FROM matriculas WHERE id = ?", params=(r1["matricula_id"],), commit=True)
+            execute_query("DELETE FROM propriedades WHERE id = ?", params=(r1["propriedade_id"],), commit=True)
+        finally:
+            execute_query("DELETE FROM levantamentos WHERE id = ?", params=(lev_id,), commit=True)
+            execute_query("DELETE FROM propriedades WHERE id = ?", params=(prop_base,), commit=True)
+            for tmp_p in (p1, p2):
+                if os.path.exists(tmp_p):
+                    os.remove(tmp_p)
+
 
 if __name__ == "__main__":
     unittest.main()

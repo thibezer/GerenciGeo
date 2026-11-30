@@ -145,15 +145,27 @@ def reconstruir_pdf_limpo(source_path: str, output_path: str) -> bool:
         novo_pdf = fitz.open()
         for page in doc_origem:
             images = page.get_images(full=True)
+            pix = None
             if images:
                 images.sort(key=lambda x: x[2] * x[3], reverse=True)
                 xref = images[0][0]
-                pix = fitz.Pixmap(doc_origem, xref)
-                if pix.colorspace and (pix.colorspace.n - pix.alpha > 3 or pix.alpha):
-                    pix = fitz.Pixmap(fitz.csRGB, pix)
-                elif not pix.colorspace:
-                    pix = page.get_pixmap(dpi=300, alpha=False)
-            else:
+                page_area = max(float(page.rect.width * page.rect.height), 1.0)
+                try:
+                    rects = page.get_image_rects(xref)
+                    img_area = max((r.width * r.height for r in rects), default=page_area)
+                except Exception:
+                    img_area = page_area
+
+                # Só extrai a imagem isolada quando ela representa a folha escaneada (>= 50% da página),
+                # evitando descartar texto de PDFs digitais que tenham apenas um selo/brasão pequeno.
+                if img_area >= 0.50 * page_area:
+                    pix = fitz.Pixmap(doc_origem, xref)
+                    if pix.colorspace and (pix.colorspace.n - pix.alpha > 3 or pix.alpha):
+                        pix = fitz.Pixmap(fitz.csRGB, pix)
+                    elif not pix.colorspace:
+                        pix = page.get_pixmap(dpi=300, alpha=False)
+
+            if pix is None:
                 pix = page.get_pixmap(dpi=300, alpha=False)
 
             new_page = novo_pdf.new_page(width=pix.width, height=pix.height)

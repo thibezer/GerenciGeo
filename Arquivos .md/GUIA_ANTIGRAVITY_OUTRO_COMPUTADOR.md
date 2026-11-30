@@ -68,46 +68,25 @@ Como o arquivo `gerencigeo.db` é protegido pelo `.gitignore`, o banco local ini
 Sempre que o usuário solicitar no outro computador comandos como:
 - *"Atualize o sistema"*
 - *"Baixe as atualizações"*
-- *"Puxe os dados novos"*
+- *"Baixe o sistema"*
+- *"Sincronize os dados"*
 - Ou executar `/atualizar-sistema`
 
-O Antigravity deve executar **obrigatoriamente e de forma autônoma** a seguinte sequência de 4 etapas:
+Seguindo a **Regra Zero** do [`GEMINI.md`](file:///d:/Programação/GerenciGeo/GEMINI.md), o Antigravity deve executar **imediatamente e apenas** (sem investigar código nem rodar a suíte completa de testes):
 
-### Etapa 1: Atualização do Código-Fonte (Git Pull)
-```bash
-git pull origin main
-```
-*Se houver conflitos locais, priorize as implementações mais recentes da branch remota.*
-
-### Etapa 2: Recompilação do Frontend (se houver mudanças em `frontend/src/`)
-```bash
-cd frontend
-npm run build
-cd ..
+```powershell
+python atualizar.py
 ```
 
-### Etapa 3: Sincronização Bidirecional do Banco de Dados
-Disparar a sincronização dos dados com o Hub na Nuvem para receber tudo o que foi cadastrado em outros computadores e subir o que este computador fez:
+O script `atualizar.py` executa automaticamente:
+1. `git pull origin main` (atualização do código-fonte)
+2. Recompilação condicional do frontend (`npm run build`) + limpeza do cache do WebView2
+3. Sincronização bidirecional (`sincronizar_tudo()`) do SQLite local com o Hub na Nuvem Hostinger
 
-**Opção A — Via script Python autônomo:**
-```python
-import asyncio
-from services.gestores.nuvem_sync import sincronizar_tudo
-
-resultado = asyncio.run(sincronizar_tudo())
-print(resultado)
-```
-
-**Opção B — Via endpoint da API local (se o servidor estiver rodando):**
-```bash
-curl -X POST http://127.0.0.1:8000/nuvem/sincronizar
-```
-
-### Etapa 4: Validação de Estabilidade
-Executar a suíte completa de testes para certificar que o ambiente está 100% operacional:
-```bash
-python -m unittest discover -s tests -p "test_*.py"
-```
+> **Manutenção manual / diagnóstico avançado (somente se `atualizar.py` falhar ou for solicitado explicitamente)**:
+> - Forçar rebuild do frontend: `python atualizar.py --build`
+> - Sincronizar via API com app aberto: `POST http://127.0.0.1:8000/nuvem/sincronizar`
+> - Validar suíte isolada de testes: `python -m unittest discover -s tests -p "test_*.py"`
 
 ---
 

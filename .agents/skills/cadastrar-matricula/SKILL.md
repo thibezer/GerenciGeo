@@ -18,10 +18,11 @@ Esta skill orienta o agente a realizar a leitura visual minuciosa (OCR Multimoda
 ## 📋 Protocolo de Execução Passo a Passo
 
 ### 0. Pasta de Entrada (`Documentos_Entrada_IA`) & Conferência Anti-Repetição
-Quando o usuário pedir para **"analisar as matrículas da pasta"**, **"analisar os arquivos da pasta"**, **"processar a pasta de entrada"** ou similar, liste primeiro os arquivos pendentes na pasta oficial (`D:\Programação\Geo\Documentos_Entrada_IA`):
+Quando o usuário pedir para **"analisar as matrículas da pasta"**, **"analisar os arquivos da pasta"**, **"processar a pasta de entrada"** ou similar, liste primeiro os arquivos pendentes na pasta configurada em `MATRICULAS_INBOX_FOLDER` (`config.py`, padrão `Documentos_Entrada_IA`):
 ```powershell
 python scripts/cadastrar_matricula_ia.py --listar-entrada
 ```
+Esse comando também retorna `tipo_vinculo` (`apenas_cadastrar`, `proprietario`, `confrontante`), `tipo_documento` (`auto`, `matricula`, `memorial_sigef`, `mapa_sigef`, `car_ccir`) e `observacao` preenchidos pelo usuário na fila de triagem.
 Sempre que receber um arquivo PDF de matrícula (da pasta de entrada ou enviado no chat), verifique também se ele já consta no histórico:
 ```powershell
 python scripts/verificar_arquivo_ia.py --arquivo "<CAMINHO_DO_PDF>"
@@ -116,7 +117,9 @@ Execute o utilitário oficial passando o JSON (gravado temporariamente fora do r
 ```powershell
 python scripts/cadastrar_matricula_ia.py --file '<CAMINHO_JSON_TEMP>' --pdf '<CAMINHO_DO_PDF>' --memorial-sigef '<CAMINHO_MEMORIAL_SIGEF>' --mapa-sigef '<CAMINHO_MAPA_SIGEF>' --remover-origem
 ```
-> Também é possível enviar apenas `--memorial-sigef` e/ou `--mapa-sigef` (sem `--pdf`) para anexar os documentos oficiais do SIGEF a uma matrícula já cadastrada (localizada por `numero_matricula`, `matricula_id` ou `georreferenciamento` / UUID da parcela SIGEF) e gravar `area_sigef_ha` e `georreferenciamento`.
+> - Também é possível enviar apenas `--memorial-sigef` e/ou `--mapa-sigef` (sem `--pdf`) para anexar os documentos oficiais do SIGEF a uma matrícula já cadastrada (localizada por `numero_matricula`, `matricula_id` ou `georreferenciamento` / UUID da parcela SIGEF) e gravar `area_sigef_ha` e `georreferenciamento`.
+> - Para documentos marcados como **`car_ccir`** (sem número de matrícula), informe `tipo_documento: "car_ccir"` e `codigo_car`/`codigo_ccir` — o script cria/atualiza a propriedade e arquiva o documento em `caminho_arquivo_car`/`caminho_arquivo_ccir`.
+> - Quando o item da triagem tiver `tipo_vinculo: "confrontante"`, passe `--tipo-vinculo confrontante --levantamento-id <ID>` (ou deixe o script ler da fila de triagem) para vincular automaticamente o imóvel e proprietário como confrontante no levantamento.
 
 O script executa de forma atômica:
 1. Encontra ou cadastra a `propriedade`.

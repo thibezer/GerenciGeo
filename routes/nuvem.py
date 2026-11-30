@@ -3,6 +3,8 @@ routes/nuvem.py — Rotas de API para integração com a Nuvem Hostinger.
 Gerencia autenticação do operador e sincronização de dados entre múltiplos computadores.
 """
 
+from datetime import datetime
+from typing import Optional
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 from routes.deps import verificar_ambiente_local
@@ -25,6 +27,12 @@ class LoginRequest(BaseModel):
 
 class ToggleRealtimeRequest(BaseModel):
     enabled: bool
+
+
+class NotificarMutacaoRequest(BaseModel):
+    tabela: str = "geral"
+    acao: Optional[str] = None
+    entidade_id: Optional[int] = None
 
 
 @router.get("/status")
@@ -101,4 +109,20 @@ async def rota_sincronizar_nuvem():
     if not res.get("sucesso"):
         raise HTTPException(status_code=400, detail=res.get("mensagem"))
     return res
+
+
+@router.post("/notificar-mutacao", dependencies=[Depends(verificar_ambiente_local)])
+async def rota_notificar_mutacao(req: NotificarMutacaoRequest):
+    """Recebe sinal de scripts locais (ex.: IA CLI) para atualizar abas abertas e agendar push."""
+    realtime_sync_engine.marcar_mutacao_local(req.tabela)
+    await realtime_sync_engine._broadcast({
+        "type": "DATA_UPDATED",
+        "direction": "local",
+        "tabela": req.tabela,
+        "acao": req.acao,
+        "entidade_id": req.entidade_id,
+        "total_recebidos": 0,
+        "timestamp": datetime.now().isoformat(),
+    })
+    return {"sucesso": True, "tabela": req.tabela}
 
