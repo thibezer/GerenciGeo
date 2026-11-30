@@ -494,7 +494,7 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
         texto_inicial_laudo_html = f"""
             <p>O presente Laudo Técnico tem por objetivo descrever e justificar as operações de campo e escritório
                 realizadas para o Georreferenciamento e Retificação Territorial do perímetro unificado dos imóveis rurais pertencentes a
-                <strong>{esc(proprietarios_str)}</strong>, localizados no município de {municipio_uf}, perfazendo a área total medida (georreferenciada) de <strong>{esc(area_total_medida_str)} ha</strong>, conforme detalhado a seguir:</p>
+                <strong>{esc(proprietarios_str)}</strong>, localizados no município de {municipio_uf}, perfazendo a área total medida de <strong>{esc(area_total_medida_str)} ha</strong>, conforme detalhado a seguir:</p>
 
             <div class="overflow-x-auto mt-3 border border-slate-200 rounded-lg shadow-sm w-full break-inside-avoid">
                 <table class="w-full text-left border-collapse">
@@ -580,7 +580,7 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
         texto_inicial_laudo_html = f"""
             <p>O presente Laudo Técnico tem por objetivo descrever e justificar as operações de campo e escritório
                 realizadas para o Georreferenciamento e Retificação Territorial do imóvel rural
-                <strong>{esc(nome_lote)}</strong>, com área total medida (georreferenciada) de <strong>{esc(area_m_str)} ha</strong>, pertencente a
+                <strong>{esc(nome_lote)}</strong>, com área total medida de <strong>{esc(area_m_str)} ha</strong>, pertencente a
                 <strong>{esc(proprietarios_str)}</strong>, localizado no município de {municipio_uf}, sob a Matrícula nº
                 <strong>{esc(num_mat)}</strong>.
             </p>
@@ -752,7 +752,7 @@ def gerar_termo_responsabilidade_sigef_html(lev_id: int, matricula_id: int, nume
             </div>
 
             <p class="mt-4">
-                A área total medida e certificada sob responsabilidade técnica deste levantamento georreferenciado perfaz a extensão total de <strong class="text-slate-900">{esc(area_total_str)} ha</strong>.
+                A área total certificada sob responsabilidade técnica deste levantamento perfaz <strong class="text-slate-900">{esc(area_total_str)} ha</strong>.
             </p>
         """
     else:
