@@ -380,24 +380,23 @@ def gerar_declaracao_responsabilidade_html(lev_id: int, matricula_id: int) -> st
         nome_lote = _nome_lote_unificado(dados, lista_mats_str)
 
         texto_inicial_declaracao_html = f"""
-            <p>Os abaixo assinados, {qualificacao_completa}, na qualidade de legítimos proprietários dos imóveis rurais contíguos situados no município de <strong class="text-slate-900">{municipio_uf}</strong>, declaram sob as penas da lei, em especial as sanções previstas no art. 299 do Código Penal Brasileiro, ser de sua inteira responsabilidade as divisas físicas e a posse pacífica da gleba contínua e unificada constituída pelas seguintes matrículas descritas abaixo:
+            <p>Os abaixo assinados, {qualificacao_completa}, na qualidade de legítimos proprietários dos imóveis rurais contíguos situados no município de <strong class="text-slate-900">{municipio_uf}</strong>, declaram sob as penas da lei, em especial as sanções previstas no art. 299 do Código Penal Brasileiro, ser de sua inteira responsabilidade as divisas físicas e a posse pacífica da gleba contínua e unificada constituída pelas seguintes matrículas descritas abaixo:</p>
 
-                <div class="overflow-x-auto mt-3 border border-slate-200 rounded-lg shadow-sm w-full break-inside-avoid">
-                    <table class="w-full text-left border-collapse">
-                        <thead>
-                            <tr class="bg-slate-50 border-b border-slate-200 text-slate-700 text-[10px] font-bold uppercase tracking-wider">
-                                <th class="px-3 py-2">Denominação (Gleba)</th>
-                                <th class="px-3 py-2 text-center">Matrícula</th>
-                                <th class="px-3 py-2 text-right">Área</th>
-                                <th class="px-3 py-2">Comarca / CRI</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-100">
-                            {linhas_tabela}
-                        </tbody>
-                    </table>
-                </div>
-            </p>
+            <div class="overflow-x-auto mt-3 border border-slate-200 rounded-lg shadow-sm w-full break-inside-avoid">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50 border-b border-slate-200 text-slate-700 text-[10px] font-bold uppercase tracking-wider">
+                            <th class="px-3 py-2">Denominação (Gleba)</th>
+                            <th class="px-3 py-2 text-center">Matrícula</th>
+                            <th class="px-3 py-2 text-right">Área</th>
+                            <th class="px-3 py-2">Comarca / CRI</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        {linhas_tabela}
+                    </tbody>
+                </table>
+            </div>
             <p class="mt-4">Declaramos, para todos os fins de direito e sob as penas da lei, que:</p>
         """
 

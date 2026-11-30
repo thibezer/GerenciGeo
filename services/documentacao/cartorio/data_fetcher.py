@@ -312,7 +312,7 @@ def gerar_tabela_divisas_html(matricula_id: int, confrontante_id: int, segmentos
     fim_lon_f = _fmt_coord(ultimo.get("fim_lon"))
 
     table_html = f"""
-    <div class="my-1.5 border border-slate-300 rounded-lg overflow-hidden break-inside-avoid">
+    <div class="my-1.5 border border-slate-300 rounded-lg overflow-hidden print:overflow-visible print:rounded-none">
         <table class="w-full text-left border-collapse bg-slate-50/50">
             <thead>
                 <tr class="bg-slate-100 text-[10px] font-bold text-slate-600 uppercase border-b border-slate-300 tracking-wider">
