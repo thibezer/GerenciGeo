@@ -27,7 +27,32 @@
             : 'http://127.0.0.1:8000';
         import(`${_baseUiKit}/ui-kit/tabela.js`).catch(() =>
             import('https://cdn.jsdelivr.net/npm/@thibezer/ui-components-kit@2.28.0/dist/tabela.js')
-        );
+        ).then(() => customElements.whenDefined('ui-tabela')).then(() => {
+            const cssPrint = `@media print{
+                .ui-tabela-container{max-height:none!important;overflow:visible!important;border:none!important;border-radius:0!important;background:transparent!important}
+                .ui-tabela{border-collapse:collapse!important;width:100%!important}
+                .ui-tabela thead{display:table-header-group!important}
+                .ui-tabela tfoot{display:table-row-group!important}
+                .ui-tabela tr{break-inside:avoid!important;page-break-inside:avoid!important}
+                .ui-tabela th{position:static!important;border-top:1px solid #cbd5e1!important;border-bottom:1.5px solid #94a3b8!important}
+                .ui-tabela th:first-child,.ui-tabela td:first-child{border-left:1px solid #cbd5e1!important}
+                .ui-tabela th:last-child,.ui-tabela td:last-child{border-right:1px solid #cbd5e1!important}
+                .ui-tabela td{border-bottom:1px solid #cbd5e1!important}
+                .ui-tabela tfoot td{border-top:1.5px solid #94a3b8!important;border-bottom:1px solid #cbd5e1!important}
+            }`;
+            const aplicarPrintTabelas = () => {
+                document.querySelectorAll('ui-tabela[modo="documento"]').forEach((el) => {
+                    const sr = el.shadowRoot;
+                    if (!sr || sr.querySelector('style[data-doc-print]')) return;
+                    const st = document.createElement('style');
+                    st.setAttribute('data-doc-print', '1');
+                    st.textContent = cssPrint;
+                    sr.appendChild(st);
+                });
+            };
+            aplicarPrintTabelas();
+            window.addEventListener('beforeprint', aplicarPrintTabelas);
+        });
     </script>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
