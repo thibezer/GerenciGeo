@@ -2070,34 +2070,58 @@ fluent-dropdown.rl1-select {
 .form-linha > * { flex: 1 1 180px; min-width: 0; }
 .form-linha > .fg-largo { flex: 2 1 380px; }
 
-.doc-group { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.doc-group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--geo-border-subtle);
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(255,255,255,0.015);
+}
+.doc-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  background: rgba(255,255,255,0.03);
+  border-bottom: 1px solid var(--geo-border-subtle);
+}
 .doc-group-title {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--geo-text-tertiary);
-  padding: 0 4px 4px;
+}
+.doc-group-count {
+  font-size: 10.5px;
+  font-family: var(--geo-font-mono);
+  color: var(--geo-text-tertiary);
+  opacity: 0.75;
 }
 
 .doc-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   width: 100%;
-  min-height: 44px;
-  padding: 7px 10px;
+  min-height: 46px;
+  padding: 8px 12px;
   text-align: left;
-  background: rgba(255,255,255,0.03);
-  border: 1px solid var(--geo-border-subtle);
-  border-radius: 8px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--geo-border-subtle);
+  border-radius: 0;
   color: var(--geo-text-primary);
   cursor: pointer;
-  transition: background var(--geo-transition-fast), border-color var(--geo-transition-fast), transform var(--geo-transition-fast);
+  transition: background var(--geo-transition-fast), color var(--geo-transition-fast);
 }
-.doc-row:hover { background: var(--geo-accent-bg-hover); border-color: var(--geo-accent-border-hover); }
-.doc-row:active { transform: scale(0.99); }
-.doc-row:focus-visible { outline: 2px solid var(--geo-accent); outline-offset: 2px; }
+.doc-row:last-child { border-bottom: none; }
+.doc-row:hover { background: var(--geo-accent-bg-hover); }
+.doc-row:active { background: rgba(255,255,255,0.06); }
+.doc-row:focus-visible { outline: 2px solid var(--geo-accent); outline-offset: -2px; }
 .doc-row-icon {
   display: flex; align-items: center; justify-content: center;
   width: 28px; height: 28px; flex-shrink: 0;
@@ -2105,17 +2129,18 @@ fluent-dropdown.rl1-select {
   background: var(--geo-accent-bg-strong);
   color: var(--geo-accent);
 }
-.doc-row-icon i, .doc-row-icon svg { width: 16px; height: 16px; }
-.doc-row-text { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 2px; }
-/* Títulos/descrições quebram em até 2 linhas (o title="" do botão traz o texto completo) */
+.doc-row-icon i, .doc-row-icon svg { width: 15px; height: 15px; }
+.doc-row-text { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 1px; }
+/* Em coluna única, título e descrição ficam em linha limpa com reticências se necessário */
 .doc-row-title, .doc-row-desc {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
-  overflow: hidden; overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.doc-row-title { font-size: 13px; font-weight: 600; line-height: 1.25; }
+.doc-row-title { font-size: 13px; font-weight: 600; line-height: 1.3; }
 .doc-row-desc { font-size: 11px; color: var(--geo-text-tertiary); line-height: 1.3; }
-.doc-row-go { width: 16px; height: 16px; flex-shrink: 0; color: var(--geo-text-tertiary); transition: color var(--geo-transition-fast); }
-.doc-row:hover .doc-row-go { color: var(--geo-accent); }
+.doc-row-go { width: 16px; height: 16px; flex-shrink: 0; color: var(--geo-text-tertiary); transition: color var(--geo-transition-fast), transform var(--geo-transition-fast); }
+.doc-row:hover .doc-row-go { color: var(--geo-accent); transform: translateY(1px); }
 
 /* Botões da barra flutuante do mapa (todos com o MESMO estilo; o estado ativo vem de
    .ativo, [aria-pressed="true"] ou das classes que a ferramenta caneta ainda alterna em TS) */

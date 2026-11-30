@@ -408,9 +408,12 @@ export const renderMesaTrabalho = (): string => {
                          <tbody id="tbody-historico-docs"></tbody>
                        </table>
                      </div>
-                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-x-5 gap-y-4">
+                     <div class="flex flex-col gap-3">
                      <div class="doc-group">
-                       <div class="doc-group-title">Retificação e registro</div>
+                       <div class="doc-group-header">
+                         <span class="doc-group-title">Retificação e registro</span>
+                         <span class="doc-group-count">3 peças</span>
+                       </div>
                        <button class="doc-row" id="btn-emitir-req-cartorio" type="button" title="Requerimento de Retificação">
                          <span class="doc-row-icon"><i data-lucide="file-edit"></i></span>
                          <span class="doc-row-text">
@@ -437,7 +440,10 @@ export const renderMesaTrabalho = (): string => {
                        </button>
                      </div>
                      <div class="doc-group">
-                       <div class="doc-group-title">SIGEF / INCRA</div>
+                       <div class="doc-group-header">
+                         <span class="doc-group-title">SIGEF / INCRA</span>
+                         <span class="doc-group-count">2 peças</span>
+                       </div>
                        <button class="doc-row" id="btn-emitir-termo-sigef" type="button" title="Termo Resp. SIGEF">
                          <span class="doc-row-icon"><i data-lucide="file-check"></i></span>
                          <span class="doc-row-text">
@@ -456,7 +462,10 @@ export const renderMesaTrabalho = (): string => {
                        </button>
                      </div>
                      <div class="doc-group">
-                       <div class="doc-group-title">Averbações e desmembramento</div>
+                       <div class="doc-group-header">
+                         <span class="doc-group-title">Averbações e desmembramento</span>
+                         <span class="doc-group-count">2 peças</span>
+                       </div>
                        <button class="doc-row" id="btn-emitir-anuencia-desmembramento" type="button" title="Anuência de Desmembramento">
                          <span class="doc-row-icon"><i data-lucide="scissors"></i></span>
                          <span class="doc-row-text">
@@ -475,7 +484,10 @@ export const renderMesaTrabalho = (): string => {
                        </button>
                      </div>
                      <div class="doc-group">
-                       <div class="doc-group-title">Estradas e vias públicas</div>
+                       <div class="doc-group-header">
+                         <span class="doc-group-title">Estradas e vias públicas</span>
+                         <span class="doc-group-count">1 peça</span>
+                       </div>
                        <button class="doc-row" id="btn-emitir-dispensa-via" type="button" title="Dispensa de Anuência de Estrada">
                          <span class="doc-row-icon"><i data-lucide="route"></i></span>
                          <span class="doc-row-text">
