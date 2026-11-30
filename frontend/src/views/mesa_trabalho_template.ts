@@ -376,6 +376,38 @@ export const renderMesaTrabalho = (): string => {
                  <div class="grade-docs-conf grid grid-cols-1 gap-4">
                    <details class="doc-card doc-collapsible" data-persist="cartorio-docs" open>
                      <summary class="doc-card-title doc-summary"><i data-lucide="files"></i> Peças técnicas <span class="doc-summary-count">8 documentos</span><i data-lucide="chevron-down" class="doc-chevron"></i></summary>
+                     <div id="barra-controle-dossie" class="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2.5 border-b border-white/10">
+                       <div class="flex items-center gap-2">
+                         <span id="resumo-controle-dossie" class="geo-badge whitespace-nowrap">Verificando…</span>
+                       </div>
+                       <div class="flex flex-wrap items-center gap-1.5">
+                         <button type="button" id="btn-imprimir-dossie-pendentes" class="btn-secondary py-1.5 px-2.5 text-[11px] font-bold flex items-center gap-1.5 border-amber-400/35 bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 rounded-lg whitespace-nowrap hidden" title="Imprimir apenas as peças pendentes ou desatualizadas">
+                           <i data-lucide="refresh-cw" class="w-3.5 h-3.5 shrink-0"></i>
+                           <span data-qtd-pendentes>Só pendentes</span>
+                         </button>
+                         <button type="button" id="btn-imprimir-dossie-completo" class="btn-primary py-1.5 px-3 text-[11px] font-bold flex items-center gap-1.5 whitespace-nowrap" title="Abrir Dossiê Completo (Folha de Conferência + peças + anuências) para impressão em lote">
+                           <i data-lucide="printer" class="w-3.5 h-3.5 shrink-0"></i>
+                           <span>Imprimir Dossiê</span>
+                         </button>
+                         <button type="button" id="btn-toggle-historico-docs" aria-expanded="false" class="btn-secondary py-1.5 px-2.5 text-[11px] font-semibold flex items-center gap-1 border-white/10 hover:border-white/25 text-white/75 rounded-lg whitespace-nowrap" title="Ver últimas impressões e códigos gerados">
+                           <i data-lucide="history" class="w-3.5 h-3.5 shrink-0"></i>
+                           <span>Histórico</span>
+                         </button>
+                       </div>
+                     </div>
+                     <div id="painel-historico-docs" class="hidden mb-3 rounded-lg border border-white/10 bg-black/25 p-2.5 overflow-x-auto">
+                       <table class="w-full text-left border-collapse">
+                         <thead>
+                           <tr class="text-[10px] uppercase tracking-wider text-white/40 border-b border-white/10">
+                             <th class="py-1 px-2">Peça</th>
+                             <th class="py-1 px-2">Código impresso</th>
+                             <th class="py-1 px-2">Quando</th>
+                             <th class="py-1 px-2 text-right">Ação</th>
+                           </tr>
+                         </thead>
+                         <tbody id="tbody-historico-docs"></tbody>
+                       </table>
+                     </div>
                      <div class="grid grid-cols-1 lg:grid-cols-2 gap-x-5 gap-y-4">
                      <div class="doc-group">
                        <div class="doc-group-title">Retificação e registro</div>

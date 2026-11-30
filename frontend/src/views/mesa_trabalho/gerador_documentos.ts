@@ -6,6 +6,7 @@ import { CamadaConfrontantes } from './camada_confrontantes';
 import { criarListaConfrontantes, type ResumoConfrontantes, type ListaConfrontantes } from './lista_confrontantes';
 import { estadoDe, type ConfrontanteResumo } from './lista_confrontantes_tipos';
 import { criarPassosCartorio } from './passos_cartorio';
+import { criarControleDocumentosUI } from './controle_documentos_ui';
 import { homologadosDaMatricula } from './pontos_visiveis';
 import { configurarSplitterCartorio } from './splitter_cartorio';
 import {
@@ -94,8 +95,9 @@ export function setupGeradorDocumentos(ctx: MesaTrabalhoContext) {
   let listaConfrontantes: ListaConfrontantes | null = null;
   const listaConfAbort = new AbortController();
 
-  // Fluxo em 4 passos + splitter mapa | painel
+  // Fluxo em 4 passos + splitter mapa | painel + controle de versão/impressão
   const passos = criarPassosCartorio();
+  const controleDocs = criarControleDocumentosUI(ctx);
   configurarSplitterCartorio(() => ctx.triagemMap?.invalidateSize?.());
   // Matrícula para a qual o passo inicial já foi escolhido (trocar de matrícula reabre no passo com pendência)
   let matriculaDosPassos: unknown = undefined;
@@ -172,6 +174,7 @@ export function setupGeradorDocumentos(ctx: MesaTrabalhoContext) {
     ctx.atualizarPolilinhaMapaTemp?.();
     matriculaDosPassos = undefined;
     reiniciarPassosSeTrocouMatricula();
+    controleDocs.atualizar();
     // O mapa muda de tamanho ao entrar na etapa: espera o layout assentar antes de enquadrar
     enquadrarPendente = true;
     setTimeout(() => {
@@ -315,6 +318,7 @@ export function setupGeradorDocumentos(ctx: MesaTrabalhoContext) {
             });
           }
           atualizarCamadaMapa();
+          controleDocs.reaplicarConfrontantes();
         },
       });
     }
@@ -324,6 +328,7 @@ export function setupGeradorDocumentos(ctx: MesaTrabalhoContext) {
   const carregarResumoConfrontantes = async () => {
     const inst = garantirListaConfrontantes();
     if (inst) await inst.carregar();
+    await controleDocs.atualizar();
   };
 
   /** O formulário abre como painel sobre os passos: começa do topo e leva o foco ao primeiro campo */
@@ -3383,6 +3388,7 @@ export function setupGeradorDocumentos(ctx: MesaTrabalhoContext) {
     if (eventosCartorioInicializados) return;
     eventosCartorioInicializados = true;
     inicializarEventosCartorio();
+    controleDocs.vincularEventos();
     inicializarHomologacaoIncra();
     inicializarAuditoriaBancoPontos();
   };

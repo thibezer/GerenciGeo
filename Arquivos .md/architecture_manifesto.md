@@ -431,3 +431,15 @@ Para mitigar duplicidades causadas por caracteres acentuados (como "João da Sil
     `unicodedata.normalize('NFKD', texto).encode('ASCII', 'ignore').decode().upper().strip()`
 2.  **Passo Único com Cache:** Carrega em dicionários de memória todos os confrontantes do levantamento [73]. A amarração de novas divisas consome o dicionário na memória de forma direta, garantindo desempenho constante de complexidade temporal $O(1)$ sem redundância de I/O em SQL [73].
 3.  **Isolamento por Matrícula:** Se a matrícula confrontante for diferente (ex: "Matrícula 1234" e "Matrícula 5678"), mantém registros separados de confrontante no banco, evitando fusão incorreta de proprietários limítrofes lindeiros distintos que compartilhem o mesmo nome fonético [137].
+
+---
+
+## 7. Controle de Versão, Hash de Conteúdo e Dossiê de Impressão
+
+Para garantir rastreabilidade física das peças impressas sem expor contadores sequenciais (`vXX`) a terceiros e evitar impressão de documentos obsoletos após edições no projeto:
+
+*   **Tabela SQLite `documentos_emitidos`:** Registra cada impressão efetiva (`levantamento_id`, `matricula_id`, `confrontante_id`, `tipo_peca`, `sigla_peca`, `codigo_documento`, `hash_conteudo`, `lote_id`, `status`, `emitido_por`, `emitido_em`), indexada por `idx_docs_emitidos_lookup`.
+*   **Regra de Pré-visualização vs. Impressão:** Abrir um documento em tela (`GET ...-html`) calcula apenas o `hash_conteudo` determinístico (SHA-256 normalizado sem barras de UI e com a data por extenso do dia normalizada), **sem gravar registro**. O registro é gravado exclusivamente no disparo da impressão via `POST /levantamentos/{id}/matriculas/{matricula_id}/documentos/registrar-impressao` (ou `navigator.sendBeacon` no evento `beforeprint` para `Ctrl+P`), podendo ser desfeito via `DELETE .../registros/{registro_id}`.
+*   **Código Composto Separado por Traços:** `<MATRICULA>-<SIGLA>-<AAMMDD>-<HHMMSS>-<HASH6>` (ex.: `99999-LAU-261130-084512-A3F9C2`, e `ANU04` para anuência do confrontante #4). O carimbo é injetado em rodapé repetível (`<tfoot>` de `.folha-print` / `.folha-print-controle`) em todas as folhas impressas.
+*   **Detecção Automática de Desatualização e Dossiê em Lote:** `GET .../documentos/status-controle` compara o último hash impresso com o hash atual dos dados (`nunca_impresso`, `atualizado`, `desatualizado`). O endpoint `GET /levantamentos/{id}/matriculas/{matricula_id}/dossie-lote-html` gera uma Folha de Conferência seguida das peças e anuências selecionadas em sequência.
+

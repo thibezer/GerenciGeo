@@ -887,7 +887,9 @@ def gerar_declaracao_anuencia_lote_html(lev_id: int, matricula_id: int, confront
                 lev_id, matricula_id, c_id, apenas_corpo=True, dados_comuns=dados, retornar_map_data=True,
                 precarregado=precarregado, contexto_mapa=contexto_mapa, validar_dispensa=False,
             )
-            corpos_paginas.append(corpo)
+            corpos_paginas.append(
+                f"<!-- CONFRONTANTE_LOTE_INICIO:{c_id} -->\n{corpo}\n<!-- CONFRONTANTE_LOTE_FIM:{c_id} -->"
+            )
             if map_data:
                 lista_mapas_data.append(map_data)
         except ErroDocumento as e:
@@ -920,7 +922,7 @@ def gerar_declaracao_anuencia_lote_html(lev_id: int, matricula_id: int, confront
                 <polyline points="14 2 14 8 20 8" />
             </svg>
         </div>
-        <div>
+        <div data-barra-info>
             <h4 class="text-sm font-bold text-white uppercase tracking-wider">Lote de Anuências do Confrontante</h4>
             <p class="text-[10px] text-white/40 mt-0.5">Múltiplos Termos de Respeito de Divisas ({esc(rotulo_mat)} {esc(num_mat)}) — {len(corpos_paginas)} termo(s)</p>
         </div>

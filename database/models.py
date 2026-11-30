@@ -530,6 +530,28 @@ def create_tables(conn):
         CREATE INDEX IF NOT EXISTS idx_alteracoes_sigef_lev ON alteracoes_sigef(levantamento_id, status);
         """,
         """
+        CREATE TABLE IF NOT EXISTS documentos_emitidos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            levantamento_id INTEGER NOT NULL,
+            matricula_id INTEGER NOT NULL,
+            confrontante_id INTEGER,
+            tipo_peca TEXT NOT NULL,
+            sigla_peca TEXT NOT NULL,
+            codigo_documento TEXT NOT NULL,
+            hash_conteudo TEXT NOT NULL,
+            lote_id TEXT,
+            status TEXT NOT NULL DEFAULT 'IMPRESSO' CHECK(status IN ('IMPRESSO', 'CANCELADO')),
+            emitido_por TEXT DEFAULT 'Operador',
+            emitido_em DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (levantamento_id) REFERENCES levantamentos(id) ON DELETE CASCADE,
+            FOREIGN KEY (matricula_id) REFERENCES matriculas(id) ON DELETE CASCADE
+        );
+        """,
+        """
+        CREATE INDEX IF NOT EXISTS idx_docs_emitidos_lookup
+            ON documentos_emitidos(levantamento_id, matricula_id, tipo_peca, confrontante_id, emitido_em DESC);
+        """,
+        """
         CREATE TABLE IF NOT EXISTS ccir_cadastros (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             codigo_imovel TEXT NOT NULL,

@@ -2306,7 +2306,7 @@ details.doc-collapsible > summary:hover .doc-chevron { color: var(--geo-accent);
 }
 
 /* Prontidão de cada peça técnica (badge injetado em TS antes do ícone de download) */
-.doc-row-status { flex-shrink: 0; font-family: var(--geo-font-sans); font-weight: 600; }
+.doc-row-status { flex-shrink: 0; font-family: var(--geo-font-sans); font-weight: 600; white-space: nowrap; }
 
 /* Etapa Peças de Cartório: ribbon sem a linha de ferramentas (só havia um atalho duplicado) */
 .workspace-wrapper.ribbon-compacto { --ribbon-h: 80px; }

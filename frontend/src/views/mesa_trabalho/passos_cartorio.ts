@@ -98,8 +98,13 @@ export function criarPassosCartorio(): PassosCartorio {
         if (falta) { texto = falta; estado = 'aviso'; } else { texto = 'pronta'; estado = 'ok'; prontas++; }
       }
       if (badge) {
+        const controleAtivo = badge.dataset.controleEstado;
+        if (controleAtivo && (p.opcional || !(faltaBase || (p.precisaVertices && status.vertices === 0)))) {
+          if (estado === 'ok') prontas++;
+          return;
+        }
         badge.textContent = texto;
-        badge.className = `doc-row-status geo-badge ${CLASSE_BADGE[estado]}`;
+        badge.className = `doc-row-status geo-badge ${CLASSE_BADGE[estado]} whitespace-nowrap`;
       }
     });
 

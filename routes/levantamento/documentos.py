@@ -137,13 +137,15 @@ def get_laudo_fronteira_html(id: int, matricula_id: int, numero_trt: str, data_t
     """Gera o laudo de fronteira em HTML estruturado de forma independente"""
     try:
         from services.documentacao.report_generator import BorderAreaReportGenerator
+        from services.documentacao.controle_documentos import aplicar_controle_em_html
         html = BorderAreaReportGenerator.gerar_laudo_fronteira_html(
             lev_id=id,
             matricula_id=matricula_id,
             numero_trt=numero_trt,
             data_trt=data_trt
         )
-        return HTMLResponse(content=html)
+        html_ctrl, _ = aplicar_controle_em_html(html, id, matricula_id, "laudo_fronteira")
+        return HTMLResponse(content=html_ctrl)
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve))
     except Exception as e:
@@ -154,11 +156,13 @@ def get_requerimento_ratificacao_html(id: int, matricula_id: int):
     """Gera o requerimento de ratificação de fronteira em HTML estruturado de forma independente"""
     try:
         from services.documentacao.report_generator import BorderAreaReportGenerator
+        from services.documentacao.controle_documentos import aplicar_controle_em_html
         html = BorderAreaReportGenerator.gerar_requerimento_ratificacao_html(
             lev_id=id,
             matricula_id=matricula_id
         )
-        return HTMLResponse(content=html)
+        html_ctrl, _ = aplicar_controle_em_html(html, id, matricula_id, "req_ratificacao")
+        return HTMLResponse(content=html_ctrl)
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve))
     except Exception as e:
@@ -300,13 +304,15 @@ def post_atualizar_dados_fronteira(prop_id: int, payload: PayloadAtualizarDadosF
 def get_requerimento_cartorio_html(id: int, matricula_id: int, numero_trt: Optional[str] = None, data_trt: Optional[str] = ""):
     try:
         from services.documentacao.cartorio_generator import CartorioReportGenerator
+        from services.documentacao.controle_documentos import aplicar_controle_em_html
         html = CartorioReportGenerator.gerar_requerimento_cartorio_html(
             lev_id=id,
             matricula_id=matricula_id,
             numero_trt=numero_trt,
             data_trt=data_trt
         )
-        return HTMLResponse(content=html)
+        html_ctrl, _ = aplicar_controle_em_html(html, id, matricula_id, "req_cartorio")
+        return HTMLResponse(content=html_ctrl)
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve))
     except Exception as e:
@@ -316,11 +322,13 @@ def get_requerimento_cartorio_html(id: int, matricula_id: int, numero_trt: Optio
 def get_declaracao_responsabilidade_html(id: int, matricula_id: int):
     try:
         from services.documentacao.cartorio_generator import CartorioReportGenerator
+        from services.documentacao.controle_documentos import aplicar_controle_em_html
         html = CartorioReportGenerator.gerar_declaracao_responsabilidade_html(
             lev_id=id,
             matricula_id=matricula_id
         )
-        return HTMLResponse(content=html)
+        html_ctrl, _ = aplicar_controle_em_html(html, id, matricula_id, "decl_resp")
+        return HTMLResponse(content=html_ctrl)
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve))
     except Exception as e:
@@ -330,6 +338,7 @@ def get_declaracao_responsabilidade_html(id: int, matricula_id: int):
 def get_laudo_tecnico_html(id: int, matricula_id: int, numero_trt: Optional[str] = None, data_trt: Optional[str] = "", equipamento: Optional[str] = ""):
     try:
         from services.documentacao.cartorio_generator import CartorioReportGenerator
+        from services.documentacao.controle_documentos import aplicar_controle_em_html
         html = CartorioReportGenerator.gerar_laudo_tecnico_html(
             lev_id=id,
             matricula_id=matricula_id,
@@ -337,7 +346,8 @@ def get_laudo_tecnico_html(id: int, matricula_id: int, numero_trt: Optional[str]
             data_trt=data_trt,
             equipamento=equipamento
         )
-        return HTMLResponse(content=html)
+        html_ctrl, _ = aplicar_controle_em_html(html, id, matricula_id, "laudo_tec")
+        return HTMLResponse(content=html_ctrl)
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve))
     except Exception as e:
@@ -347,13 +357,15 @@ def get_laudo_tecnico_html(id: int, matricula_id: int, numero_trt: Optional[str]
 def get_termo_responsabilidade_sigef_html(id: int, matricula_id: int, numero_trt: Optional[str] = None, data_trt: Optional[str] = ""):
     try:
         from services.documentacao.cartorio_generator import CartorioReportGenerator
+        from services.documentacao.controle_documentos import aplicar_controle_em_html
         html = CartorioReportGenerator.gerar_termo_responsabilidade_sigef_html(
             lev_id=id,
             matricula_id=matricula_id,
             numero_trt=numero_trt,
             data_trt=data_trt
         )
-        return HTMLResponse(content=html)
+        html_ctrl, _ = aplicar_controle_em_html(html, id, matricula_id, "termo_sigef")
+        return HTMLResponse(content=html_ctrl)
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve))
     except Exception as e:
@@ -363,11 +375,13 @@ def get_termo_responsabilidade_sigef_html(id: int, matricula_id: int, numero_trt
 def get_manual_proprietario_html(id: int, matricula_id: int):
     try:
         from services.documentacao.cartorio_generator import CartorioReportGenerator
+        from services.documentacao.controle_documentos import aplicar_controle_em_html
         html = CartorioReportGenerator.gerar_manual_proprietario_html(
             lev_id=id,
             matricula_id=matricula_id
         )
-        return HTMLResponse(content=html)
+        html_ctrl, _ = aplicar_controle_em_html(html, id, matricula_id, "manual_prop")
+        return HTMLResponse(content=html_ctrl)
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve))
     except Exception as e:
@@ -377,13 +391,15 @@ def get_manual_proprietario_html(id: int, matricula_id: int):
 def get_declaracao_dispensa_via_html(id: int, matricula_id: int, numero_trt: Optional[str] = None, data_trt: Optional[str] = "", confrontante_id: Optional[int] = None, faixa_dominio_m: Optional[str] = "", faixa_nao_edificante_m: Optional[str] = ""):
     """Declaração/laudo de dispensa de anuência de estrada(s) confrontante(s), para assinatura digital."""
     from services.documentacao.cartorio_generator import CartorioReportGenerator
+    from services.documentacao.controle_documentos import aplicar_controle_em_html
     from services.documentacao.erros import ErroDocumento, NaoEncontrado
     try:
         html = CartorioReportGenerator.gerar_declaracao_dispensa_via_html(
             lev_id=id, matricula_id=matricula_id, numero_trt=numero_trt, data_trt=data_trt, confrontante_id=confrontante_id,
             faixa_dominio_m=faixa_dominio_m, faixa_nao_edificante_m=faixa_nao_edificante_m,
         )
-        return HTMLResponse(content=html)
+        html_ctrl, _ = aplicar_controle_em_html(html, id, matricula_id, "dispensa_via")
+        return HTMLResponse(content=html_ctrl)
     except NaoEncontrado as ne:
         raise HTTPException(status_code=404, detail=str(ne))
     except ErroDocumento as ed:
@@ -397,13 +413,15 @@ def get_declaracao_dispensa_via_html(id: int, matricula_id: int, numero_trt: Opt
 def get_declaracao_anuencia_desmembramento_html(id: int, matricula_id: int, codigo_cns: Optional[str] = Query(None), qtd_parcelas: int = Query(3)):
     try:
         from services.documentacao.cartorio_generator import CartorioReportGenerator
+        from services.documentacao.controle_documentos import aplicar_controle_em_html
         html = CartorioReportGenerator.gerar_declaracao_anuencia_desmembramento_html(
             lev_id=id,
             matricula_id=matricula_id,
             codigo_cns=codigo_cns,
             qtd_parcelas=qtd_parcelas
         )
-        return HTMLResponse(content=html)
+        html_ctrl, _ = aplicar_controle_em_html(html, id, matricula_id, "anuencia_desmembramento")
+        return HTMLResponse(content=html_ctrl)
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve))
     except Exception as e:
@@ -465,7 +483,9 @@ def get_requerimento_averbacao_casamento_html(
             cliente_id=cliente_id,
             params=params_dict
         )
-        return HTMLResponse(content=html)
+        from services.documentacao.controle_documentos import aplicar_controle_em_html
+        html_ctrl, _ = aplicar_controle_em_html(html, id, matricula_id, "averbacao_casamento")
+        return HTMLResponse(content=html_ctrl)
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve))
     except Exception as e:
@@ -539,12 +559,14 @@ def get_requerimento_averbacao_casamento_matricula_direta_html(
 def get_declaracao_anuencia_html(id: int, matricula_id: int, confrontante_id: int):
     try:
         from services.documentacao.cartorio_generator import CartorioReportGenerator
+        from services.documentacao.controle_documentos import aplicar_controle_em_html
         html = CartorioReportGenerator.gerar_declaracao_anuencia_html(
             lev_id=id,
             matricula_id=matricula_id,
             confrontante_id=confrontante_id
         )
-        return HTMLResponse(content=html)
+        html_ctrl, _ = aplicar_controle_em_html(html, id, matricula_id, "anuencia_ind", confrontante_id=confrontante_id)
+        return HTMLResponse(content=html_ctrl)
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve))
     except Exception as e:
@@ -554,6 +576,7 @@ def get_declaracao_anuencia_html(id: int, matricula_id: int, confrontante_id: in
 @router.get("/levantamentos/{id}/matriculas/{matricula_id}/confrontantes/{confrontante_id}/anuencia-usufruto-html", response_class=HTMLResponse)
 def get_declaracao_anuencia_usufruto_html(id: int, matricula_id: int, confrontante_id: int):
     from services.documentacao.cartorio.usufruto_anuencia import gerar_anexo_usufruto_drl_html
+    from services.documentacao.controle_documentos import aplicar_controle_em_html
     from services.documentacao.erros import ErroDocumento, NaoEncontrado
     try:
         html = gerar_anexo_usufruto_drl_html(
@@ -561,7 +584,8 @@ def get_declaracao_anuencia_usufruto_html(id: int, matricula_id: int, confrontan
             matricula_id=matricula_id,
             confrontante_id=confrontante_id,
         )
-        return HTMLResponse(content=html)
+        html_ctrl, _ = aplicar_controle_em_html(html, id, matricula_id, "anuencia_usufruto", confrontante_id=confrontante_id)
+        return HTMLResponse(content=html_ctrl)
     except NaoEncontrado as ne:
         raise HTTPException(status_code=404, detail=str(ne))
     except ErroDocumento as ed:
@@ -587,12 +611,14 @@ def get_preview_divisa_confrontante(id: int, matricula_id: int, confrontante_id:
 def get_declaracao_anuencia_lote_html(id: int, matricula_id: int, confrontantes_ids: Optional[str] = Query(None)):
     try:
         from services.documentacao.cartorio_generator import CartorioReportGenerator
+        from services.documentacao.controle_documentos import aplicar_controle_em_html
         html = CartorioReportGenerator.gerar_declaracao_anuencia_lote_html(
             lev_id=id,
             matricula_id=matricula_id,
             confrontantes_ids=confrontantes_ids
         )
-        return HTMLResponse(content=html)
+        html_ctrl, _ = aplicar_controle_em_html(html, id, matricula_id, "anuencia_lote")
+        return HTMLResponse(content=html_ctrl)
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve))
     except Exception as e:
@@ -602,8 +628,10 @@ def get_declaracao_anuencia_lote_html(id: int, matricula_id: int, confrontantes_
 def gerar_requerimento(id: int, matricula_id: int):
     try:
         from services.documentacao.cartorio_generator import CartorioReportGenerator
+        from services.documentacao.controle_documentos import aplicar_controle_em_html
         html = CartorioReportGenerator.gerar_requerimento_cartorio_html(id, matricula_id)
-        return HTMLResponse(content=html)
+        html_ctrl, _ = aplicar_controle_em_html(html, id, matricula_id, "req_cartorio")
+        return HTMLResponse(content=html_ctrl)
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve))
     except Exception as e:
@@ -613,6 +641,7 @@ def gerar_requerimento(id: int, matricula_id: int):
 def gerar_termo_anuencia_na_matricula(id: int, confrontante_id: int):
     try:
         from services.documentacao.cartorio_generator import CartorioReportGenerator
+        from services.documentacao.controle_documentos import aplicar_controle_em_html
         row_mat = execute_query(
             "SELECT matricula_id FROM segmentos WHERE levantamento_id = ? AND confrontante_id = ? LIMIT 1",
             params=(id, confrontante_id),
@@ -621,7 +650,8 @@ def gerar_termo_anuencia_na_matricula(id: int, confrontante_id: int):
         if not row_mat or not row_mat["matricula_id"]:
             raise HTTPException(status_code=404, detail="Nenhum segmento vinculado a este confrontante para gerar a anuência.")
         html = CartorioReportGenerator.gerar_declaracao_anuencia_html(id, row_mat["matricula_id"], confrontante_id)
-        return HTMLResponse(content=html)
+        html_ctrl, _ = aplicar_controle_em_html(html, id, row_mat["matricula_id"], "anuencia_ind", confrontante_id=confrontante_id)
+        return HTMLResponse(content=html_ctrl)
     except HTTPException:
         raise
     except ValueError as ve:
@@ -909,3 +939,97 @@ def exportar_shapefile_endpoint(id: int, matricula_id: int):
     except Exception as e:
         logging.getLogger(__name__).error(f"Erro ao exportar Shapefile: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Erro interno ao gerar o Shapefile: {str(e)}")
+
+
+# ── Controle de Versão, Hash e Dossiê em Lote ──────────────────────────────────
+
+class PayloadRegistrarImpressao(BaseModel):
+    tipo_peca: str
+    hash_conteudo: str
+    confrontante_id: Optional[int] = None
+    codigo_documento: Optional[str] = None
+    lote_id: Optional[str] = None
+    itens_lote: Optional[List[dict]] = None
+    emitido_por: Optional[str] = "Operador"
+
+
+@router.get("/levantamentos/{id}/matriculas/{matricula_id}/documentos/status-controle")
+def get_status_controle_documentos(id: int, matricula_id: int):
+    """Retorna o status de impressão e integridade (atualizado vs. desatualizado vs. nunca impresso) por matrícula."""
+    try:
+        from services.documentacao.controle_documentos import obter_painel_controle_matricula
+        return obter_painel_controle_matricula(id, matricula_id)
+    except Exception as e:
+        logging.getLogger(__name__).error(f"Erro ao obter controle de documentos: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Erro interno ao consultar o controle de versão dos documentos.")
+
+
+@router.post("/levantamentos/{id}/matriculas/{matricula_id}/documentos/registrar-impressao")
+def post_registrar_impressao(id: int, matricula_id: int, payload: PayloadRegistrarImpressao):
+    """Registra a impressão efetiva de uma peça (ou lote/dossiê). Visualizar em preview não chama esta rota."""
+    try:
+        from services.documentacao.controle_documentos import registrar_impressao_ou_lote
+        return registrar_impressao_ou_lote(
+            lev_id=id,
+            matricula_id=matricula_id,
+            tipo_peca=payload.tipo_peca,
+            hash_conteudo=payload.hash_conteudo,
+            confrontante_id=payload.confrontante_id,
+            codigo_documento=payload.codigo_documento,
+            lote_id=payload.lote_id,
+            itens_lote=payload.itens_lote,
+            emitido_por=payload.emitido_por or "Operador",
+        )
+    except ValueError as ve:
+        raise HTTPException(status_code=422, detail=str(ve))
+    except Exception as e:
+        logging.getLogger(__name__).error(f"Erro ao registrar impressão: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Erro interno ao registrar impressão do documento.")
+
+
+@router.delete("/levantamentos/{id}/matriculas/{matricula_id}/documentos/registros/{registro_id}")
+def delete_cancelar_registro_impressao(id: int, matricula_id: int, registro_id: int):
+    """Desfaz/cancela um registro de impressão caso o usuário tenha cancelado no diálogo do navegador."""
+    try:
+        from services.documentacao.controle_documentos import cancelar_registro_impressao
+        ok = cancelar_registro_impressao(registro_id)
+        if not ok:
+            raise HTTPException(status_code=404, detail="Registro de impressão não encontrado.")
+        return {"success": True, "id": registro_id, "status": "CANCELADO"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logging.getLogger(__name__).error(f"Erro ao cancelar registro de impressão: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Erro interno ao cancelar registro de impressão.")
+
+
+@router.get("/levantamentos/{id}/matriculas/{matricula_id}/dossie-lote-html", response_class=HTMLResponse)
+def get_dossie_lote_html(
+    id: int,
+    matricula_id: int,
+    pecas: Optional[str] = Query(None, description="Lista separada por vírgula de tipos de peças"),
+    incluir_anuencias: bool = Query(True),
+    numero_trt: Optional[str] = Query(None),
+    data_trt: Optional[str] = Query(""),
+):
+    """Gera o Dossiê Completo / Seletivo (Folha de Conferência + peças em sequência) pronto para impressão."""
+    from services.documentacao.erros import ErroDocumento, NaoEncontrado
+    from services.documentacao.controle_documentos import gerar_dossie_lote_html
+    try:
+        pecas_list = [p.strip() for p in pecas.split(",") if p.strip()] if pecas else None
+        html = gerar_dossie_lote_html(
+            lev_id=id,
+            matricula_id=matricula_id,
+            pecas_tipos=pecas_list,
+            incluir_anuencias=incluir_anuencias,
+            numero_trt=numero_trt,
+            data_trt=data_trt or "",
+        )
+        return HTMLResponse(content=html)
+    except NaoEncontrado as ne:
+        raise HTTPException(status_code=404, detail=str(ne))
+    except ErroDocumento as ed:
+        raise HTTPException(status_code=422, detail=str(ed))
+    except Exception as e:
+        logging.getLogger(__name__).error(f"Erro ao gerar dossiê em lote: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Erro interno ao montar o dossiê de impressão.")
