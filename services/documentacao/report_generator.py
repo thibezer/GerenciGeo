@@ -355,7 +355,7 @@ class BorderAreaReportGenerator:
             f"<strong class=\"text-slate-900\">{esc(valor_preenchido(mat_data.get('numero_matricula')) or '_____')}</strong>, "
             f"localizado no município de <strong class=\"text-slate-900\">{esc(prop_data['municipio'])}/{esc(uf)}</strong>, "
             f"Comarca de <strong class=\"text-slate-900\">{esc(municipio_cartorio)}</strong>, "
-            f"com área de <strong class=\"text-slate-900\">{esc(formatar_area_ha(mat_data.get('area_ha')))} hectares</strong>."
+            f"com área registrada de <strong class=\"text-slate-900\">{esc(formatar_area_ha(mat_data.get('area_ha')))} hectares</strong>."
         )
 
         template = carregar_template("laudo_fronteira.html")
@@ -439,7 +439,7 @@ class BorderAreaReportGenerator:
             f"{qualificacao_completa}, na qualidade de {pron_prop_final}, {verbo} requerer e autorizar, nos termos da Lei nº 13.178/2015, "
             f"bem como nos arts. 656-BU e seguintes do Código de Normas da Corregedoria-Geral da Justiça do Estado do Paraná, "
             f"a ratificação do imóvel situado em faixa de fronteira, denominado <strong class=\"text-slate-900\">{esc(nome_lote)}</strong>, "
-            f"com área de <strong class=\"text-slate-900\">{esc(area_str)} ha</strong>, localizado no município de {esc(municipio)}/{esc(uf)}, "
+            f"com área registrada de <strong class=\"text-slate-900\">{esc(area_str)} ha</strong>, localizado no município de {esc(municipio)}/{esc(uf)}, "
             f"objeto da matrícula nº <strong class=\"text-slate-900\">{esc(num_mat)}</strong> do Registro de Imóveis da Comarca de {esc(comarca_exibicao)}, "
             f"inscrito no CCIR/INCRA sob o nº <strong class=\"text-slate-900\">{esc(ccir_exibicao)}</strong>."
         )

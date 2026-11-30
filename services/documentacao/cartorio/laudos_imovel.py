@@ -405,7 +405,7 @@ def gerar_declaracao_responsabilidade_html(lev_id: int, matricula_id: int) -> st
                         <tr class="bg-slate-50 border-b border-slate-200 text-slate-700 text-[10px] font-bold uppercase tracking-wider">
                             <th class="px-3 py-2">Denominação (Gleba)</th>
                             <th class="px-3 py-2 text-center">Matrícula</th>
-                            <th class="px-3 py-2 text-right">Área</th>
+                            <th class="px-3 py-2 text-right">Área Registrada</th>
                             <th class="px-3 py-2">Comarca / CRI</th>
                         </tr>
                     </thead>
@@ -424,7 +424,7 @@ def gerar_declaracao_responsabilidade_html(lev_id: int, matricula_id: int) -> st
 
         texto_inicial_declaracao_html = f"""
             <p>Os abaixo assinados, {qualificacao_completa}, na qualidade de legítimos proprietários do imóvel rural
-                denominado <strong>{esc(nome_lote)}</strong>, com área de <strong>{esc(area_m_str)} ha</strong>, localizado no
+                denominado <strong>{esc(nome_lote)}</strong>, com área registrada de <strong>{esc(area_m_str)} ha</strong>, localizado no
                 município de {municipio_uf}, objeto da Matrícula nº <strong>{esc(num_mat)}</strong> do
                 Registro de Imóveis da Comarca de {esc(comarca)}, declaram sob as penas da lei, em especial as sanções
                 previstas no art. 299 do Código Penal Brasileiro, que:</p>
@@ -475,22 +475,26 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
             mats_ids.append(m["id"])
             denominacao_m = m.get("denominacao") or dados["prop"]["nome_propriedade"]
             cri_comarca_m = m.get("cri_comarca") or dados["prop"]["municipio"]
+            area_sigef_m = m.get("area_sigef_ha")
+            area_sigef_str = f"{esc(formatar_area_ha(area_sigef_m))} ha" if area_sigef_m is not None else "-"
             linhas_resumo += f"""
             <tr class="border-b border-slate-100 font-mono text-[10px] text-slate-700 hover:bg-slate-50/50 transition-colors">
                 <td class="px-3 py-2 font-bold text-slate-900">{esc(denominacao_m)}</td>
                 <td class="px-3 py-2 text-center font-semibold">{esc(_num_mat(m))}</td>
                 <td class="px-3 py-2 text-right">{esc(formatar_area_ha(m.get("area_ha")))} ha</td>
+                <td class="px-3 py-2 text-right">{area_sigef_str}</td>
                 <td class="px-3 py-2">{esc(cri_comarca_m)}</td>
             </tr>
             """
 
         lista_mats_str = _lista_mats_str(dados, mats)
         nome_lote = _nome_lote_unificado(dados, lista_mats_str)
+        area_total_medida_str = formatar_area_ha(_area_total_sigef(mats))
 
         texto_inicial_laudo_html = f"""
             <p>O presente Laudo Técnico tem por objetivo descrever e justificar as operações de campo e escritório
                 realizadas para o Georreferenciamento e Retificação Territorial do perímetro unificado dos imóveis rurais pertencentes a
-                <strong>{esc(proprietarios_str)}</strong>, localizados no município de {municipio_uf}, caracterizados e denominados conforme detalhado a seguir:</p>
+                <strong>{esc(proprietarios_str)}</strong>, localizados no município de {municipio_uf}, perfazendo a área total medida (georreferenciada) de <strong>{esc(area_total_medida_str)} ha</strong>, conforme detalhado a seguir:</p>
 
             <div class="overflow-x-auto mt-3 border border-slate-200 rounded-lg shadow-sm w-full break-inside-avoid">
                 <table class="w-full text-left border-collapse">
@@ -498,7 +502,8 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
                         <tr class="bg-slate-50 border-b border-slate-200 text-slate-700 text-[10px] font-bold uppercase tracking-wider">
                             <th class="px-3 py-2">Denominação (Gleba)</th>
                             <th class="px-3 py-2 text-center">Matrícula</th>
-                            <th class="px-3 py-2 text-right">Área</th>
+                            <th class="px-3 py-2 text-right">Área Registrada</th>
+                            <th class="px-3 py-2 text-right">Área Medida (SIGEF)</th>
                             <th class="px-3 py-2">Comarca / CRI</th>
                         </tr>
                     </thead>
@@ -575,7 +580,7 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
         texto_inicial_laudo_html = f"""
             <p>O presente Laudo Técnico tem por objetivo descrever e justificar as operações de campo e escritório
                 realizadas para o Georreferenciamento e Retificação Territorial do imóvel rural
-                <strong>{esc(nome_lote)}</strong>, com área total medida de <strong>{esc(area_m_str)} ha</strong>, pertencente a
+                <strong>{esc(nome_lote)}</strong>, com área total medida (georreferenciada) de <strong>{esc(area_m_str)} ha</strong>, pertencente a
                 <strong>{esc(proprietarios_str)}</strong>, localizado no município de {municipio_uf}, sob a Matrícula nº
                 <strong>{esc(num_mat)}</strong>.
             </p>
@@ -747,7 +752,7 @@ def gerar_termo_responsabilidade_sigef_html(lev_id: int, matricula_id: int, nume
             </div>
 
             <p class="mt-4">
-                A área total consolidada sob responsabilidade técnica deste levantamento georreferenciado perfaz a extensão total de <strong class="text-slate-900">{esc(area_total_str)} ha</strong>.
+                A área total medida e certificada sob responsabilidade técnica deste levantamento georreferenciado perfaz a extensão total de <strong class="text-slate-900">{esc(area_total_str)} ha</strong>.
             </p>
         """
     else:

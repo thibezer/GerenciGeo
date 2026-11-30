@@ -198,7 +198,7 @@ def _secao_imovel(dados: dict, mats: list) -> str:
     return (
         f"Imóvel rural denominado {_forte(nome_lote)}, objeto da Matrícula nº {_forte(_num_mat(mat))} do Serviço de "
         f"Registro de Imóveis da Comarca de {_forte(comarca)}, situado no município de {_forte(municipio_uf)}, "
-        f"com área de {_forte(formatar_area_ha(mat.get('area_ha')) + ' ha')}{trecho_sigef}."
+        f"com área registrada de {_forte(formatar_area_ha(mat.get('area_ha')) + ' ha')}{trecho_sigef}."
     )
 
 
