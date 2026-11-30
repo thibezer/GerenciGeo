@@ -10,7 +10,7 @@ export * from './dialogos_base';
 // ── Parâmetros das peças técnicas (TRT/ART, equipamento GNSS, desmembramento) ───────────────────────────────
 
 const CHAVE_EQUIPAMENTO = 'gerencigeo_cartorio_equipamento_gnss';
-export const EQUIPAMENTO_PADRAO = 'Receptor GNSS Hi-Target V30 / RTK de Dupla Frequência (L1/L2)';
+export const EQUIPAMENTO_PADRAO = 'Receptor GNSS Hi-Target V60 / RTK de Dupla Frequência (L1/L2)';
 
 export const lerEquipamentoLembrado = (): string => {
   try { return localStorage.getItem(CHAVE_EQUIPAMENTO) || EQUIPAMENTO_PADRAO; } catch { return EQUIPAMENTO_PADRAO; }

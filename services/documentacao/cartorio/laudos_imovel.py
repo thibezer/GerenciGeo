@@ -545,7 +545,7 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
     proprietarios_str = " e ".join(o["nome_completo"] for o in dados["owners"]) or "_" * 30
     credencial_incra = valor_preenchido(dados["lev"].get("codigo_credenciado")) or "_" * 15
     endereco_prof = valor_preenchido(dados["lev"].get("endereco_profissional")) or "_" * 30
-    equipamento_f = valor_preenchido(equipamento) or "Receptor GNSS Hi-Target V30 / RTK de Dupla Frequência (L1/L2)"
+    equipamento_f = valor_preenchido(equipamento) or "Receptor GNSS Hi-Target V60 / RTK de Dupla Frequência (L1/L2)"
     municipio_uf = f"{esc(_municipio(dados))}/{esc(_uf(dados))}"
 
     mats = _mats(dados)

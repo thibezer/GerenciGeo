@@ -1245,7 +1245,7 @@ export function setupGeradorDocumentos(ctx: MesaTrabalhoContext) {
           }
         }
         
-        const equip = prompt("Informe o Equipamento GNSS Utilizado:", "Receptor GNSS Hi-Target V30 / RTK de Dupla Frequência (L1/L2)");
+        const equip = prompt("Informe o Equipamento GNSS Utilizado:", "Receptor GNSS Hi-Target V60 / RTK de Dupla Frequência (L1/L2)");
         if (equip === null) return;
         
         const url = `${API_BASE}/levantamentos/${ctx.currentLevId}/matriculas/${ctx.currentMatriculaId}/laudo-tecnico-html?numero_trt=${encodeURIComponent(trt)}&data_trt=${encodeURIComponent(data)}&equipamento=${encodeURIComponent(equip)}`;
