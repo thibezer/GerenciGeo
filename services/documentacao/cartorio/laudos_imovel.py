@@ -474,28 +474,27 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
         texto_inicial_laudo_html = f"""
             <p>O presente Laudo Técnico tem por objetivo descrever e justificar as operações de campo e escritório
                 realizadas para o Georreferenciamento e Retificação Territorial do perímetro unificado dos imóveis rurais pertencentes a
-                <strong>{esc(proprietarios_str)}</strong>, localizados no município de {municipio_uf}, caracterizados e denominados conforme detalhado a seguir:
+                <strong>{esc(proprietarios_str)}</strong>, localizados no município de {municipio_uf}, caracterizados e denominados conforme detalhado a seguir:</p>
 
-                <div class="overflow-x-auto mt-3 border border-slate-200 rounded-lg shadow-sm w-full break-inside-avoid">
-                    <table class="w-full text-left border-collapse">
-                        <thead>
-                            <tr class="bg-slate-50 border-b border-slate-200 text-slate-700 text-[10px] font-bold uppercase tracking-wider">
-                                <th class="px-3 py-2">Denominação (Gleba)</th>
-                                <th class="px-3 py-2 text-center">Matrícula</th>
-                                <th class="px-3 py-2 text-right">Área</th>
-                                <th class="px-3 py-2">Comarca / CRI</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-100">
-                            {linhas_resumo}
-                        </tbody>
-                    </table>
-                </div>
-            </p>
+            <div class="overflow-x-auto mt-3 border border-slate-200 rounded-lg shadow-sm w-full break-inside-avoid">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50 border-b border-slate-200 text-slate-700 text-[10px] font-bold uppercase tracking-wider">
+                            <th class="px-3 py-2">Denominação (Gleba)</th>
+                            <th class="px-3 py-2 text-center">Matrícula</th>
+                            <th class="px-3 py-2 text-right">Área</th>
+                            <th class="px-3 py-2">Comarca / CRI</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        {linhas_resumo}
+                    </tbody>
+                </table>
+            </div>
         """
 
         cabecalho_tabela_html = """
-            <tr class="bg-slate-50 text-[9px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200">
+            <tr class="bg-slate-50 text-[9px] font-bold text-slate-600 uppercase tracking-wider border-b border-slate-200">
                 <th class="px-2 py-1.5">Vértice</th>
                 <th class="px-2 py-1.5 text-center">Tipo</th>
                 <th class="px-2 py-1.5 text-right">Este (X)</th>
@@ -567,7 +566,7 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
         """
 
         cabecalho_tabela_html = """
-            <tr class="bg-slate-50 text-[9px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200">
+            <tr class="bg-slate-50 text-[9px] font-bold text-slate-600 uppercase tracking-wider border-b border-slate-200">
                 <th class="px-2 py-1.5">Vértice</th>
                 <th class="px-2 py-1.5 text-center">Tipo</th>
                 <th class="px-2 py-1.5 text-right">Este (X)</th>
@@ -635,6 +634,8 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
     epsg_utm = 31960 + zona_utm
     formacao_prof = valor_preenchido(dados["lev"].get("formacao_profissional")) or "Responsável Técnico"
 
+    rotulo_pontos = "ponto" if total_pontos == 1 else "pontos"
+
     template = carregar_template("laudo_tecnico.html")
     return renderizar_template(template, {
         "nome_lote": nome_lote,
@@ -645,6 +646,7 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
         "uf": _uf(dados),
         "equipamento_f": equipamento_f,
         "total_pontos": total_pontos,
+        "rotulo_pontos": rotulo_pontos,
         "tabela_pontos_html": Html(tabela_pontos_html),
         "credencial_incra": credencial_incra,
         "final_trt": final_trt,
