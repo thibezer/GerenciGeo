@@ -380,13 +380,21 @@ export const propriedadesRoute: RouteDef = {
                 </div>
 
                 <div id="conteudo-tab-matriculas" class="space-y-2">
-                   <!-- Cadastro de Matrícula Compacto -->
-                   <div class="space-y-2">
+                   <!-- Barra de Ações da Aba -->
+                   <div class="flex items-center justify-between gap-2">
+                      <button type="button" id="btn-toggle-form-matricula" class="px-2.5 py-1 rounded border border-mint-vibrant/35 bg-mint-vibrant/15 hover:bg-mint-vibrant/25 text-[10px] font-bold text-mint-vibrant flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0">
+                         <i data-lucide="plus" class="w-3 h-3"></i> Nova Matrícula
+                      </button>
+                      <button type="button" id="btn-gerenciar-desenhos-prop" class="px-2.5 py-1 rounded border border-mint-vibrant/30 bg-mint-vibrant/10 hover:bg-mint-vibrant/20 text-[10px] font-bold text-mint-vibrant flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0">
+                         <i data-lucide="link-2" class="w-3 h-3"></i> Ligar / Gerenciar Desenhos
+                      </button>
+                   </div>
+
+                   <!-- Cadastro de Matrícula Compacto (recolhido por padrão quando já há matrículas) -->
+                   <div id="wrapper-form-matricula" class="hidden rounded-lg border border-white/10 bg-white/[0.02] p-3 space-y-2">
                       <div class="flex items-center justify-between gap-2">
                          <h5 class="text-[10px] font-bold text-mint-vibrant uppercase tracking-wider leading-none" id="form-matricula-titulo">Cadastrar Gleba / Matrícula</h5>
-                         <button type="button" id="btn-gerenciar-desenhos-prop" class="px-2.5 py-1 rounded border border-mint-vibrant/30 bg-mint-vibrant/10 hover:bg-mint-vibrant/20 text-[10px] font-bold text-mint-vibrant flex items-center gap-1 cursor-pointer">
-                            <i data-lucide="link-2" class="w-3 h-3"></i> Ligar / Gerenciar Desenhos
-                         </button>
+                         <button type="button" id="btn-fechar-form-matricula" class="text-[10px] text-white/45 hover:text-white cursor-pointer whitespace-nowrap shrink-0">Recolher</button>
                       </div>
                       <form id="form-cadastrar-matricula-prop" class="grid grid-cols-2 md:grid-cols-4 gap-x-[10px] gap-y-2 items-end">
                          <div>
@@ -431,16 +439,13 @@ export const propriedadesRoute: RouteDef = {
                             </select>
                          </div>
                          <div class="col-span-2 md:col-span-4 flex justify-end gap-2">
-                            <button type="button" class="btn-secondary h-[26px] text-xs font-bold px-4 hidden cursor-pointer" id="btn-cancelar-edicao-mat">Cancelar</button>
-                            <button type="submit" class="btn-primary h-[26px] text-xs font-bold px-6 cursor-pointer" id="btn-submit-mat">Salvar Matrícula</button>
+                            <button type="button" class="btn-secondary h-[26px] text-xs font-bold px-4 hidden cursor-pointer whitespace-nowrap shrink-0" id="btn-cancelar-edicao-mat">Cancelar</button>
+                            <button type="submit" class="btn-primary h-[26px] text-xs font-bold px-6 cursor-pointer whitespace-nowrap shrink-0" id="btn-submit-mat">Salvar Matrícula</button>
                          </div>
                       </form>
                    </div>
 
-                   <!-- Painel Único de Dados SIGEF por Gleba / Desenho Unificado -->
-                   <div id="painel-glebas-sigef" class="hidden space-y-2"></div>
-
-                   <!-- Tabela de Matrículas -->
+                   <!-- Tabela de Matrículas (com agrupamento por Gleba Unificada) -->
                    <div class="rounded border border-white/5 overflow-hidden">
                       <table class="w-full text-left text-xs border-collapse">
                          <thead>
@@ -1681,93 +1686,229 @@ export const propriedadesRoute: RouteDef = {
        }
     };
 
-    // --- CARREGAR MATRÍCULAS ---
-    const renderPainelGlebasSigef = (mats: any[]) => {
-       const painel = document.getElementById('painel-glebas-sigef');
-       if (!painel) return;
+    // --- HELPER: VISIBILIDADE DO FORMULÁRIO DE MATRÍCULA ---
+    const definirVisibilidadeFormMatricula = (visivel: boolean) => {
+       const wrapper = document.getElementById('wrapper-form-matricula');
+       const btnToggle = document.getElementById('btn-toggle-form-matricula');
+       if (wrapper) wrapper.classList.toggle('hidden', !visivel);
+       if (btnToggle) btnToggle.classList.toggle('hidden', visivel);
+    };
 
-       const porDesenho = new Map<string, any[]>();
-       mats.forEach(m => {
-          if (m.desenho_id == null) return;
-          const k = String(m.desenho_id);
-          if (!porDesenho.has(k)) porDesenho.set(k, []);
-          porDesenho.get(k)!.push(m);
+    document.getElementById('btn-toggle-form-matricula')?.addEventListener('click', () => {
+       resetaFormularioMatricula();
+       definirVisibilidadeFormMatricula(true);
+       (document.getElementById('input-new-mat-numero') as HTMLInputElement | null)?.focus();
+    });
+
+    document.getElementById('btn-fechar-form-matricula')?.addEventListener('click', () => {
+       resetaFormularioMatricula();
+       definirVisibilidadeFormMatricula(false);
+    });
+
+    // --- HELPER: RENDERIZAR LINHA INDIVIDUAL DE MATRÍCULA ---
+    const renderizarLinhaMatricula = (m: any, emGlebaUnificada: boolean): string => {
+       const areaFormatada = (m.area_ha || 0).toLocaleString('pt-BR', {
+          minimumFractionDigits: 4,
+          maximumFractionDigits: 4
        });
 
-       const compartilhados = Array.from(porDesenho.entries()).filter(([, g]) => g.length > 1);
-       if (compartilhados.length === 0) {
-          painel.innerHTML = '';
-          painel.classList.add('hidden');
-          return;
-       }
+       let pdfHtml = '';
+       if (m.caminho_arquivo_pdf) {
+          const parts = m.caminho_arquivo_pdf.split(/[\\/]/);
+          const pdfName = parts[parts.length - 1];
+          const temLimpo = Boolean(m.caminho_arquivo_pdf_limpo);
+          const local = ehAmbienteLocal();
 
-       const local = ehAmbienteLocal();
-       painel.innerHTML = compartilhados.map(([did, grupo]) => {
-          const ref = grupo[0];
-          const nomeDes = ref.desenho_nome ? escapeHtml(String(ref.desenho_nome)) : `Gleba Unificada #${did}`;
-          const listaNums = grupo.map(x => escapeHtml(String(x.numero_matricula))).join(', ');
-          const codSigef = ref.desenho_codigo_sigef || grupo.find(x => x.georreferenciamento)?.georreferenciamento || '';
-          const areaSigefVal = ref.desenho_area_sigef_ha ?? grupo.find(x => Number(x.area_sigef_ha) > 0)?.area_sigef_ha ?? null;
-          const areaSigefStr = areaSigefVal != null && Number(areaSigefVal) > 0 ? String(areaSigefVal).replace('.', ',') : '';
-          const temMem = Boolean(ref.desenho_memorial_sigef || grupo.some(x => x.caminho_arquivo_memorial_sigef));
-          const temMap = Boolean(ref.desenho_mapa_sigef || grupo.some(x => x.caminho_arquivo_mapa_sigef));
+          const btnSemMarca = temLimpo
+            ? `<a href="${API_BASE}/matriculas/${m.id}/download-pdf?versao=limpo" target="_blank" class="text-[11px] font-semibold text-mint-vibrant hover:underline transition-colors whitespace-nowrap shrink-0" title="Abrir PDF sem marca d'água">Sem marca</a>`
+            : (local
+                ? `<button type="button" onclick="window.limparPdfMatricula(${m.id})" class="text-[11px] font-semibold text-amber-300 hover:text-amber-200 hover:underline transition-colors cursor-pointer whitespace-nowrap shrink-0" title="Remover marca d'água deste PDF">Tirar marca</button>`
+                : '');
 
-          const docsDesenhoHtml = local ? `
-             <div class="flex items-center gap-3 text-[10px] pt-1">
-                ${temMem
-                   ? `<span class="inline-flex items-center gap-1"><a href="${API_BASE}/desenhos/${did}/sigef/memorial" target="_blank" class="text-sky-300 hover:underline font-semibold">Memorial SIGEF</a><button type="button" class="btn-del-doc-desenho text-white/40 hover:text-red-400 cursor-pointer" data-did="${did}" data-tipo="memorial" title="Remover Memorial"><i data-lucide="trash-2" class="w-3 h-3"></i></button></span>`
-                   : `<label class="text-white/50 hover:text-sky-300 cursor-pointer font-semibold">+ Memorial SIGEF<input type="file" class="hidden inp-doc-desenho" data-did="${did}" data-tipo="memorial" accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff" /></label>`
-                }
-                ${temMap
-                   ? `<span class="inline-flex items-center gap-1"><a href="${API_BASE}/desenhos/${did}/sigef/mapa" target="_blank" class="text-purple-300 hover:underline font-semibold">Mapa SIGEF</a><button type="button" class="btn-del-doc-desenho text-white/40 hover:text-red-400 cursor-pointer" data-did="${did}" data-tipo="mapa" title="Remover Mapa"><i data-lucide="trash-2" class="w-3 h-3"></i></button></span>`
-                   : `<label class="text-white/50 hover:text-purple-300 cursor-pointer font-semibold">+ Mapa SIGEF<input type="file" class="hidden inp-doc-desenho" data-did="${did}" data-tipo="mapa" accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff" /></label>`
-                }
-             </div>
-          ` : '';
+          const btnOriginal = `<a href="${API_BASE}/matriculas/${m.id}/download-pdf?versao=original" target="_blank" class="text-[11px] font-semibold text-white/75 hover:text-white hover:underline transition-colors whitespace-nowrap shrink-0" title="Ver PDF original (${escapeHtml(pdfName)})">Original</a>`;
 
-          return `
-             <div class="rounded-lg border border-blue-400/25 bg-blue-500/[0.06] p-2.5 space-y-2">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                   <div>
-                      <span class="text-[10px] font-bold uppercase tracking-wider text-blue-300">🔗 ${nomeDes} — Dados SIGEF da Gleba</span>
-                      <span class="block text-[10px] text-white/50">Matrículas ligadas: ${listaNums} (editado aqui uma única vez para todas)</span>
-                   </div>
-                   ${docsDesenhoHtml}
-                </div>
-                <div class="grid grid-cols-1 md:grid-cols-5 gap-2 items-end">
-                   <div class="md:col-span-2">
-                      <label class="block text-[9px] text-white/45 uppercase font-bold mb-1">Código SIGEF (UUID da Gleba)</label>
-                      <input type="text" class="inp-des-codigo-sigef glass-input w-full text-xs h-[26px] font-mono" data-did="${did}" value="${escapeHtml(codSigef)}" placeholder="a5b4c3d2-...">
-                   </div>
-                   <div class="md:col-span-2">
-                      <label class="block text-[9px] text-white/45 uppercase font-bold mb-1">Área SIGEF da Gleba (Ha)</label>
-                      <input type="text" class="inp-des-area-sigef glass-input w-full text-xs h-[26px] font-mono" data-did="${did}" value="${escapeHtml(areaSigefStr)}" placeholder="Ex: 278,3000">
-                   </div>
-                   <div class="md:col-span-1 flex justify-end">
-                      <button type="button" class="btn-salvar-sigef-desenho btn-primary h-[26px] px-3 text-[11px] font-bold w-full cursor-pointer" data-did="${did}">Salvar Gleba</button>
-                   </div>
-                </div>
+          pdfHtml = `
+             <div class="flex items-center justify-center gap-2 whitespace-nowrap">
+                ${btnSemMarca}
+                ${btnOriginal}
+                <button type="button" onclick="window.excluirPdfMatricula(${m.id})" class="text-white/40 hover:text-red-400 p-0.5 -ml-1 cursor-pointer shrink-0" title="Remover PDFs">
+                   <i data-lucide="trash-2" class="w-3 h-3"></i>
+                </button>
              </div>
           `;
-       }).join('');
-       painel.classList.remove('hidden');
-       initIcons();
+       } else {
+          pdfHtml = `
+             <div class="flex items-center justify-center">
+                <button type="button" onclick="document.getElementById('input-pdf-mat-${m.id}').click()" class="text-[11px] font-semibold text-white/45 hover:text-mint-vibrant hover:underline transition-colors cursor-pointer whitespace-nowrap shrink-0" title="Enviar Certidão PDF (gera automaticamente versão sem marca d'água)">
+                   Certidão
+                </button>
+                <input type="file" id="input-pdf-mat-${m.id}" class="hidden" accept=".pdf" onchange="window.uploadPdfMatricula(event, ${m.id})" />
+             </div>
+          `;
+       }
 
-       painel.querySelectorAll('.inp-des-codigo-sigef').forEach(el => {
+       // Documentos Oficiais SIGEF: em gleba unificada, documentos herdados do desenho ficam no cabeçalho do grupo
+       const temMemorialProprio = Boolean(m.caminho_arquivo_memorial_sigef);
+       const temMapaProprio = Boolean(m.caminho_arquivo_mapa_sigef);
+       const temMemorialSigef = Boolean(temMemorialProprio || (!emGlebaUnificada && m.desenho_memorial_sigef));
+       const temMapaSigef = Boolean(temMapaProprio || (!emGlebaUnificada && m.desenho_mapa_sigef));
+
+       const btnMemorialSigef = temMemorialSigef
+         ? `<div class="inline-flex items-center gap-0.5 whitespace-nowrap shrink-0">
+              <a href="${API_BASE}/matriculas/${m.id}/sigef/memorial" target="_blank" class="text-[11px] font-semibold text-sky-300 hover:text-sky-200 hover:underline transition-colors whitespace-nowrap shrink-0" title="Abrir Memorial Descritivo Oficial (SIGEF)">
+                 Memorial
+              </a>
+              <button type="button" onclick="window.excluirDocSigefMatricula(${m.id}, 'memorial')" class="text-white/35 hover:text-red-400 p-0.5 cursor-pointer shrink-0" title="Remover Memorial SIGEF">
+                 <i data-lucide="trash-2" class="w-3 h-3"></i>
+              </button>
+            </div>`
+         : (!emGlebaUnificada ? `<div class="inline-flex items-center shrink-0">
+              <button type="button" onclick="document.getElementById('input-memorial-sigef-${m.id}').click()" class="text-[11px] font-semibold text-white/40 hover:text-sky-300 hover:underline transition-colors cursor-pointer whitespace-nowrap shrink-0" title="Anexar Memorial Descritivo Oficial (SIGEF)">
+                 Memorial
+              </button>
+              <input type="file" id="input-memorial-sigef-${m.id}" class="hidden" accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff" onchange="window.uploadDocSigefMatricula(event, ${m.id}, 'memorial')" />
+            </div>` : '');
+
+       const btnMapaSigef = temMapaSigef
+         ? `<div class="inline-flex items-center gap-0.5 whitespace-nowrap shrink-0">
+              <a href="${API_BASE}/matriculas/${m.id}/sigef/mapa" target="_blank" class="text-[11px] font-semibold text-purple-300 hover:text-purple-200 hover:underline transition-colors whitespace-nowrap shrink-0" title="Abrir Mapa / Planta Oficial (SIGEF)">
+                 Mapa
+              </a>
+              <button type="button" onclick="window.excluirDocSigefMatricula(${m.id}, 'mapa')" class="text-white/35 hover:text-red-400 p-0.5 cursor-pointer shrink-0" title="Remover Mapa SIGEF">
+                 <i data-lucide="trash-2" class="w-3 h-3"></i>
+              </button>
+            </div>`
+         : (!emGlebaUnificada ? `<div class="inline-flex items-center shrink-0">
+              <button type="button" onclick="document.getElementById('input-mapa-sigef-${m.id}').click()" class="text-[11px] font-semibold text-white/40 hover:text-purple-300 hover:underline transition-colors cursor-pointer whitespace-nowrap shrink-0" title="Anexar Mapa / Planta Oficial (SIGEF)">
+                 Mapa
+              </button>
+              <input type="file" id="input-mapa-sigef-${m.id}" class="hidden" accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff" onchange="window.uploadDocSigefMatricula(event, ${m.id}, 'mapa')" />
+            </div>` : '');
+
+       const linhaSigefDocsHtml = (btnMemorialSigef || btnMapaSigef) ? `
+          <div class="flex items-center justify-center gap-2.5 whitespace-nowrap">
+             ${btnMemorialSigef}
+             ${btnMapaSigef}
+          </div>
+       ` : '';
+
+       const docsHtml = `
+          <div class="flex flex-col items-center gap-0.5">
+             ${pdfHtml}
+             ${linhaSigefDocsHtml}
+          </div>
+       `;
+
+       const pAtual = todasPropriedades.find(x => String(x.id) === String(propriedadeSelecionadaId));
+       const fallbackCcir = pAtual ? pAtual.codigo_ccir : null;
+       const displayCcir = m.ccir ? escapeHtml(formatarCCIR(m.ccir)) : (fallbackCcir ? escapeHtml(formatarCCIR(fallbackCcir)) : 'N/A');
+
+       const areaSigefExib = (!emGlebaUnificada && m.desenho_area_sigef_ha != null && Number(m.desenho_area_sigef_ha) > 0)
+          ? Number(m.desenho_area_sigef_ha)
+          : (!emGlebaUnificada && m.area_sigef_ha != null && m.area_sigef_ha !== '' && Number(m.area_sigef_ha) > 0 ? Number(m.area_sigef_ha) : null);
+       const codSigefExib = m.georreferenciamento || m.desenho_codigo_sigef || '';
+
+       const classeIndent = emGlebaUnificada ? 'border-l-2 border-l-blue-400/40 bg-blue-500/[0.015]' : '';
+
+       return `
+          <tr class="hover:bg-white/[0.02] border-b border-white/5 text-xs text-white/80 ${classeIndent}">
+             <td class="px-3 py-1.5 text-white">
+                <span class="block font-bold">Matrícula nº ${escapeHtml(String(m.numero_matricula))}</span>
+                <span class="block text-[9px] text-white/40">${escapeHtml(m.denominacao) || 'Lote sem nome'}</span>
+             </td>
+             <td class="px-3 py-1.5 text-right font-sans tabular-nums text-xs text-white/95 font-semibold whitespace-nowrap">
+                <span class="block">${areaFormatada} ha</span>
+                ${areaSigefExib != null ? `<span class="block text-[9px] font-normal text-mint-vibrant" title="Área exata vinda do SIGEF">SIGEF: ${areaSigefExib.toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })} ha</span>` : ''}
+             </td>
+             <td class="px-3 py-1.5 text-[10px] leading-snug text-white/60 whitespace-nowrap">
+                <span class="block"><span class="text-white/35">CCIR</span> <span class="text-white/75 tabular-nums">${displayCcir}</span></span>
+                <span class="block"><span class="text-white/35">ITR</span> <span class="text-white/75 tabular-nums">${escapeHtml(m.itr) || 'N/A'}</span>${m.valor_itr ? ` <span class="text-white/40">(R$ ${m.valor_itr.toLocaleString('pt-BR', {minimumFractionDigits: 2})})</span>` : ''}${!emGlebaUnificada ? ` <span class="mx-1 text-white/20">•</span> <span class="${codSigefExib ? 'text-mint-vibrant' : 'text-white/35'}" title="${escapeHtml(codSigefExib)}">SIGEF: ${codSigefExib ? 'Sim' : 'Não'}</span>` : ''}</span>
+             </td>
+             <td class="px-3 py-1.5 text-center">${docsHtml}</td>
+             <td class="px-3 py-1.5 text-right">
+                <div class="flex items-center justify-end gap-0.5">
+                   <button class="p-1 text-white/40 hover:text-mint-vibrant rounded hover:bg-white/5 transition-colors cursor-pointer" onclick="window.abrirHistoricoMatricula(${m.id})" title="Histórico de Auditoria">
+                      <i data-lucide="history" class="w-3.5 h-3.5"></i>
+                   </button>
+                   <button class="p-1 text-white/40 hover:text-mint-vibrant rounded hover:bg-white/5 transition-colors cursor-pointer" onclick="window.abrirEdicaoMatricula(${m.id})" title="Editar">
+                      <i data-lucide="edit" class="w-3.5 h-3.5"></i>
+                   </button>
+                   <button class="p-1 text-white/40 hover:text-red-400 rounded hover:bg-white/5 transition-colors cursor-pointer" onclick="window.excluirMatriculaIndividual(${m.id})" title="Excluir">
+                      <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                   </button>
+                </div>
+             </td>
+          </tr>
+       `;
+    };
+
+    // --- HELPER: EVENTOS DE EDIÇÃO INLINE DAS GLEBAS UNIFICADAS ---
+    const vincularEventosGlebasInline = (corpo: HTMLElement) => {
+       corpo.querySelectorAll('.btn-toggle-editar-gleba').forEach(btn => {
+          btn.addEventListener('click', () => {
+             const did = (btn as HTMLElement).dataset.did;
+             if (!did) return;
+             const rowEdit = corpo.querySelector(`.row-edit-gleba[data-did="${did}"]`);
+             if (!rowEdit) return;
+             const abriu = rowEdit.classList.toggle('hidden');
+             if (!abriu) {
+                (rowEdit.querySelector('.inp-des-codigo-sigef') as HTMLInputElement | null)?.focus();
+             }
+          });
+       });
+
+       corpo.querySelectorAll('.btn-fechar-edit-gleba').forEach(btn => {
+          btn.addEventListener('click', () => {
+             const did = (btn as HTMLElement).dataset.did;
+             if (!did) return;
+             corpo.querySelector(`.row-edit-gleba[data-did="${did}"]`)?.classList.add('hidden');
+          });
+       });
+
+       corpo.querySelectorAll('.btn-copiar-uuid-gleba').forEach(btn => {
+          btn.addEventListener('click', async () => {
+             const uuid = (btn as HTMLElement).dataset.uuid;
+             if (!uuid) return;
+             try {
+                await navigator.clipboard.writeText(uuid);
+                showToast('Código SIGEF copiado!', 'success');
+             } catch {
+                showToast('Não foi possível copiar o código.', 'error');
+             }
+          });
+       });
+
+       corpo.querySelectorAll('.inp-des-codigo-sigef').forEach(el => {
           el.addEventListener('input', (ev) => {
              const t = ev.target as HTMLInputElement;
              t.value = aplicarMascaraUUIDMat(t.value);
           });
+          el.addEventListener('keydown', (ev) => {
+             if ((ev as KeyboardEvent).key === 'Enter') {
+                ev.preventDefault();
+                const did = (el as HTMLElement).dataset.did;
+                if (did) (corpo.querySelector(`.btn-salvar-sigef-desenho[data-did="${did}"]`) as HTMLButtonElement | null)?.click();
+             }
+          });
        });
-       painel.querySelectorAll('.inp-des-area-sigef').forEach(el => {
+
+       corpo.querySelectorAll('.inp-des-area-sigef').forEach(el => {
           el.addEventListener('input', aplicarMascaraAreaDecimal);
+          el.addEventListener('keydown', (ev) => {
+             if ((ev as KeyboardEvent).key === 'Enter') {
+                ev.preventDefault();
+                const did = (el as HTMLElement).dataset.did;
+                if (did) (corpo.querySelector(`.btn-salvar-sigef-desenho[data-did="${did}"]`) as HTMLButtonElement | null)?.click();
+             }
+          });
        });
-       painel.querySelectorAll('.btn-salvar-sigef-desenho').forEach(btn => {
+
+       corpo.querySelectorAll('.btn-salvar-sigef-desenho').forEach(btn => {
           btn.addEventListener('click', async () => {
              const did = (btn as HTMLElement).dataset.did;
              if (!did) return;
-             const codEl = painel.querySelector(`.inp-des-codigo-sigef[data-did="${did}"]`) as HTMLInputElement | null;
-             const areaEl = painel.querySelector(`.inp-des-area-sigef[data-did="${did}"]`) as HTMLInputElement | null;
+             const codEl = corpo.querySelector(`.inp-des-codigo-sigef[data-did="${did}"]`) as HTMLInputElement | null;
+             const areaEl = corpo.querySelector(`.inp-des-area-sigef[data-did="${did}"]`) as HTMLInputElement | null;
              const cod = (codEl?.value || '').trim() || null;
              const areaRaw = (areaEl?.value || '').trim();
              let areaNum: number | null = null;
@@ -1793,7 +1934,8 @@ export const propriedadesRoute: RouteDef = {
              }
           });
        });
-       painel.querySelectorAll('.inp-doc-desenho').forEach(inp => {
+
+       corpo.querySelectorAll('.inp-doc-desenho').forEach(inp => {
           inp.addEventListener('change', async (ev) => {
              const el = ev.target as HTMLInputElement;
              const file = el.files?.[0];
@@ -1811,7 +1953,8 @@ export const propriedadesRoute: RouteDef = {
              }
           });
        });
-       painel.querySelectorAll('.btn-del-doc-desenho').forEach(btn => {
+
+       corpo.querySelectorAll('.btn-del-doc-desenho').forEach(btn => {
           btn.addEventListener('click', async () => {
              const did = (btn as HTMLElement).dataset.did;
              const tipo = (btn as HTMLElement).dataset.tipo;
@@ -1845,9 +1988,9 @@ export const propriedadesRoute: RouteDef = {
 
           matriculasCache = ordenarMatriculas(Array.isArray(matriculas) ? matriculas : []);
           atualizarSelectOrigemDesenho(matriculaSendoEditadaId);
-          renderPainelGlebasSigef(matriculasCache);
 
           if (matriculasCache.length === 0) {
+             definirVisibilidadeFormMatricula(true);
              corpo.innerHTML = `
                 <tr>
                    <td colspan="5" class="text-center py-5 text-white/30 italic">Nenhuma matrícula cadastrada.</td>
@@ -1856,147 +1999,114 @@ export const propriedadesRoute: RouteDef = {
              return;
           }
 
-          corpo.innerHTML = matriculasCache.map(m => {
-             // Formatação da área com ponto de milhar e vírgula
-             const areaFormatada = (m.area_ha || 0).toLocaleString('pt-BR', {
-                minimumFractionDigits: 4,
-                maximumFractionDigits: 4
-             });
+          if (!matriculaSendoEditadaId) {
+             definirVisibilidadeFormMatricula(false);
+          }
 
-             // Bloco PDF (Original + Sem Marca d'Água)
-             let pdfHtml = '';
-             if (m.caminho_arquivo_pdf) {
-                const parts = m.caminho_arquivo_pdf.split(/[\\/]/);
-                const pdfName = parts[parts.length - 1];
-                const temLimpo = Boolean(m.caminho_arquivo_pdf_limpo);
-                const local = ehAmbienteLocal();
+          // Agrupar matrículas que compartilham desenho_id (2+ matrículas = Gleba Unificada)
+          const porDesenho = new Map<string, any[]>();
+          matriculasCache.forEach(m => {
+             if (m.desenho_id == null) return;
+             const k = String(m.desenho_id);
+             if (!porDesenho.has(k)) porDesenho.set(k, []);
+             porDesenho.get(k)!.push(m);
+          });
 
-                const btnSemMarca = temLimpo
-                  ? `<a href="${API_BASE}/matriculas/${m.id}/download-pdf?versao=limpo" target="_blank" class="text-[11px] font-semibold text-mint-vibrant hover:underline transition-colors whitespace-nowrap shrink-0" title="Abrir PDF sem marca d'água">Sem marca</a>`
-                  : (local
-                      ? `<button type="button" onclick="window.limparPdfMatricula(${m.id})" class="text-[11px] font-semibold text-amber-300 hover:text-amber-200 hover:underline transition-colors cursor-pointer whitespace-nowrap shrink-0" title="Remover marca d'água deste PDF">Tirar marca</button>`
-                      : '');
+          const gruposUnificados = Array.from(porDesenho.entries()).filter(([, g]) => g.length > 1);
+          const idsEmGrupos = new Set<string>();
+          gruposUnificados.forEach(([, g]) => g.forEach(m => idsEmGrupos.add(String(m.id))));
+          const individuais = matriculasCache.filter(m => !idsEmGrupos.has(String(m.id)));
 
-                const btnOriginal = `<a href="${API_BASE}/matriculas/${m.id}/download-pdf?versao=original" target="_blank" class="text-[11px] font-semibold text-white/75 hover:text-white hover:underline transition-colors whitespace-nowrap shrink-0" title="Ver PDF original (${escapeHtml(pdfName)})">Original</a>`;
+          const local = ehAmbienteLocal();
+          let htmlFinal = '';
 
-                pdfHtml = `
-                   <div class="flex items-center justify-center gap-2 whitespace-nowrap">
-                      ${btnSemMarca}
-                      ${btnOriginal}
-                      <button type="button" onclick="window.excluirPdfMatricula(${m.id})" class="text-white/40 hover:text-red-400 p-0.5 -ml-1 cursor-pointer shrink-0" title="Remover PDFs">
-                         <i data-lucide="trash-2" class="w-3 h-3"></i>
-                      </button>
-                   </div>
-                `;
-             } else {
-                pdfHtml = `
-                   <div class="flex items-center justify-center">
-                      <button type="button" onclick="document.getElementById('input-pdf-mat-${m.id}').click()" class="text-[11px] font-semibold text-white/45 hover:text-mint-vibrant hover:underline transition-colors cursor-pointer whitespace-nowrap shrink-0" title="Enviar Certidão PDF (gera automaticamente versão sem marca d'água)">
-                         Certidão
-                      </button>
-                      <input type="file" id="input-pdf-mat-${m.id}" class="hidden" accept=".pdf" onchange="window.uploadPdfMatricula(event, ${m.id})" />
-                   </div>
-                `;
-             }
+          gruposUnificados.forEach(([did, grupo]) => {
+             const ref = grupo[0];
+             const nomeDes = ref.desenho_nome ? escapeHtml(String(ref.desenho_nome)) : `Gleba Unificada #${did}`;
+             const codSigef = ref.desenho_codigo_sigef || grupo.find(x => x.georreferenciamento)?.georreferenciamento || '';
+             const areaSigefVal = ref.desenho_area_sigef_ha ?? grupo.find(x => Number(x.area_sigef_ha) > 0)?.area_sigef_ha ?? null;
+             const areaSigefStr = areaSigefVal != null && Number(areaSigefVal) > 0 ? String(areaSigefVal).replace('.', ',') : '';
+             const areaSigefDisplay = areaSigefVal != null && Number(areaSigefVal) > 0
+                ? Number(areaSigefVal).toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 }) + ' ha'
+                : null;
+             const temMem = Boolean(ref.desenho_memorial_sigef || grupo.some(x => x.caminho_arquivo_memorial_sigef));
+             const temMap = Boolean(ref.desenho_mapa_sigef || grupo.some(x => x.caminho_arquivo_mapa_sigef));
 
-             // Documentos Oficiais SIGEF (Memorial Descritivo + Mapa/Planta; herda do desenho se unificada)
-             const temMemorialSigef = Boolean(m.caminho_arquivo_memorial_sigef || m.desenho_memorial_sigef);
-             const temMapaSigef = Boolean(m.caminho_arquivo_mapa_sigef || m.desenho_mapa_sigef);
+             const uuidResumo = codSigef
+                ? `<button type="button" class="btn-copiar-uuid-gleba inline-flex items-center gap-1 text-[10px] font-mono text-white/60 hover:text-mint-vibrant cursor-pointer whitespace-nowrap" data-uuid="${escapeHtml(codSigef)}" title="Copiar Código SIGEF: ${escapeHtml(codSigef)}"><i data-lucide="copy" class="w-2.5 h-2.5"></i> ${escapeHtml(codSigef.slice(0, 8))}…</button>`
+                : `<span class="text-[10px] text-white/35 italic">Sem UUID SIGEF</span>`;
 
-             const btnMemorialSigef = temMemorialSigef
-               ? `<div class="inline-flex items-center gap-0.5 whitespace-nowrap shrink-0">
-                    <a href="${API_BASE}/matriculas/${m.id}/sigef/memorial" target="_blank" class="text-[11px] font-semibold text-sky-300 hover:text-sky-200 hover:underline transition-colors whitespace-nowrap shrink-0" title="Abrir Memorial Descritivo Oficial (SIGEF)">
-                       Memorial
-                    </a>
-                    <button type="button" onclick="window.excluirDocSigefMatricula(${m.id}, 'memorial')" class="text-white/35 hover:text-red-400 p-0.5 cursor-pointer shrink-0" title="Remover Memorial SIGEF">
-                       <i data-lucide="trash-2" class="w-3 h-3"></i>
-                    </button>
-                  </div>`
-               : `<div class="inline-flex items-center shrink-0">
-                    <button type="button" onclick="document.getElementById('input-memorial-sigef-${m.id}').click()" class="text-[11px] font-semibold text-white/40 hover:text-sky-300 hover:underline transition-colors cursor-pointer whitespace-nowrap shrink-0" title="Anexar Memorial Descritivo Oficial (SIGEF)">
-                       Memorial
-                    </button>
-                    <input type="file" id="input-memorial-sigef-${m.id}" class="hidden" accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff" onchange="window.uploadDocSigefMatricula(event, ${m.id}, 'memorial')" />
-                  </div>`;
-
-             const btnMapaSigef = temMapaSigef
-               ? `<div class="inline-flex items-center gap-0.5 whitespace-nowrap shrink-0">
-                    <a href="${API_BASE}/matriculas/${m.id}/sigef/mapa" target="_blank" class="text-[11px] font-semibold text-purple-300 hover:text-purple-200 hover:underline transition-colors whitespace-nowrap shrink-0" title="Abrir Mapa / Planta Oficial (SIGEF)">
-                       Mapa
-                    </a>
-                    <button type="button" onclick="window.excluirDocSigefMatricula(${m.id}, 'mapa')" class="text-white/35 hover:text-red-400 p-0.5 cursor-pointer shrink-0" title="Remover Mapa SIGEF">
-                       <i data-lucide="trash-2" class="w-3 h-3"></i>
-                    </button>
-                  </div>`
-               : `<div class="inline-flex items-center shrink-0">
-                    <button type="button" onclick="document.getElementById('input-mapa-sigef-${m.id}').click()" class="text-[11px] font-semibold text-white/40 hover:text-purple-300 hover:underline transition-colors cursor-pointer whitespace-nowrap shrink-0" title="Anexar Mapa / Planta Oficial (SIGEF)">
-                       Mapa
-                    </button>
-                    <input type="file" id="input-mapa-sigef-${m.id}" class="hidden" accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff" onchange="window.uploadDocSigefMatricula(event, ${m.id}, 'mapa')" />
-                  </div>`;
-
-             const docsHtml = `
-                <div class="flex flex-col items-center gap-0.5">
-                   ${pdfHtml}
-                   <div class="flex items-center justify-center gap-2.5 whitespace-nowrap">
-                      ${btnMemorialSigef}
-                      ${btnMapaSigef}
-                   </div>
+             const docsDesenhoHtml = local ? `
+                <div class="flex items-center gap-2.5 text-[10px] whitespace-nowrap shrink-0">
+                   ${temMem
+                      ? `<span class="inline-flex items-center gap-1"><a href="${API_BASE}/desenhos/${did}/sigef/memorial" target="_blank" class="text-sky-300 hover:underline font-semibold">Memorial</a><button type="button" class="btn-del-doc-desenho text-white/40 hover:text-red-400 cursor-pointer" data-did="${did}" data-tipo="memorial" title="Remover Memorial"><i data-lucide="trash-2" class="w-3 h-3"></i></button></span>`
+                      : `<label class="text-white/45 hover:text-sky-300 cursor-pointer font-semibold whitespace-nowrap">+ Memorial<input type="file" class="hidden inp-doc-desenho" data-did="${did}" data-tipo="memorial" accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff" /></label>`
+                   }
+                   ${temMap
+                      ? `<span class="inline-flex items-center gap-1"><a href="${API_BASE}/desenhos/${did}/sigef/mapa" target="_blank" class="text-purple-300 hover:underline font-semibold">Mapa</a><button type="button" class="btn-del-doc-desenho text-white/40 hover:text-red-400 cursor-pointer" data-did="${did}" data-tipo="mapa" title="Remover Mapa"><i data-lucide="trash-2" class="w-3 h-3"></i></button></span>`
+                      : `<label class="text-white/45 hover:text-purple-300 cursor-pointer font-semibold whitespace-nowrap">+ Mapa<input type="file" class="hidden inp-doc-desenho" data-did="${did}" data-tipo="mapa" accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff" /></label>`
+                   }
                 </div>
-             `;
+             ` : '';
 
-             // Gleba unificada: indica simetricamente todas as matrículas que compartilham o mesmo desenho_id
-             let desenhoHtml = '';
-             if (m.desenho_id != null) {
-                const irmas = matriculasCache.filter(x => x.desenho_id != null && String(x.desenho_id) === String(m.desenho_id) && String(x.id) !== String(m.id));
-                if (irmas.length > 0) {
-                   const nomeDes = m.desenho_nome ? ` (${escapeHtml(String(m.desenho_nome))})` : '';
-                   desenhoHtml = `<span class="block text-[9px] text-blue-400">🔗 Mesmo desenho${nomeDes}: Mat. ${irmas.map(d => escapeHtml(String(d.numero_matricula))).join(', ')}</span>`;
-                }
-             }
-
-             const pAtual = todasPropriedades.find(x => String(x.id) === String(propriedadeSelecionadaId));
-             const fallbackCcir = pAtual ? pAtual.codigo_ccir : null;
-             const displayCcir = m.ccir ? escapeHtml(formatarCCIR(m.ccir)) : (fallbackCcir ? escapeHtml(formatarCCIR(fallbackCcir)) : 'N/A');
-
-             const areaSigefExib = (m.desenho_area_sigef_ha != null && Number(m.desenho_area_sigef_ha) > 0)
-                ? Number(m.desenho_area_sigef_ha)
-                : (m.area_sigef_ha != null && m.area_sigef_ha !== '' && Number(m.area_sigef_ha) > 0 ? Number(m.area_sigef_ha) : null);
-             const codSigefExib = m.georreferenciamento || m.desenho_codigo_sigef || '';
-
-             return `
-                <tr class="hover:bg-white/[0.01] border-b border-white/5 text-xs text-white/80">
-                   <td class="px-3 py-1.5 text-white">
-                      <span class="block font-bold">Matrícula nº ${escapeHtml(String(m.numero_matricula))}</span>
-                      <span class="block text-[9px] text-white/40">${escapeHtml(m.denominacao) || 'Lote sem nome'}</span>
-                      ${desenhoHtml}
+             htmlFinal += `
+                <tr class="bg-blue-500/[0.08] border-b border-blue-400/20">
+                   <td colspan="5" class="px-3 py-2">
+                      <div class="flex items-center justify-between gap-3">
+                         <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
+                            <span class="text-[11px] font-bold text-blue-300 whitespace-nowrap">🔗 ${nomeDes}</span>
+                            <span class="px-1.5 py-0.5 rounded bg-blue-400/15 text-blue-200 text-[9px] font-bold whitespace-nowrap">${grupo.length} matrículas</span>
+                            ${areaSigefDisplay ? `<span class="text-[10px] text-mint-vibrant font-semibold tabular-nums whitespace-nowrap">SIGEF: ${areaSigefDisplay}</span>` : ''}
+                            <span class="text-white/20">•</span>
+                            ${uuidResumo}
+                         </div>
+                         <div class="flex items-center gap-3 shrink-0">
+                            ${docsDesenhoHtml}
+                            <button type="button" class="btn-toggle-editar-gleba px-2 py-0.5 rounded border border-blue-400/30 bg-blue-500/15 hover:bg-blue-500/25 text-[10px] font-bold text-blue-200 cursor-pointer whitespace-nowrap shrink-0" data-did="${did}">
+                               Editar Gleba
+                            </button>
+                         </div>
+                      </div>
                    </td>
-                   <td class="px-3 py-1.5 text-right font-sans tabular-nums text-xs text-white/95 font-semibold whitespace-nowrap">
-                      <span class="block">${areaFormatada} ha</span>
-                      ${areaSigefExib != null ? `<span class="block text-[9px] font-normal text-mint-vibrant" title="Área exata vinda do SIGEF">SIGEF: ${areaSigefExib.toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })} ha</span>` : ''}
-                   </td>
-                   <td class="px-3 py-1.5 text-[10px] leading-snug text-white/60 whitespace-nowrap">
-                      <span class="block"><span class="text-white/35">CCIR</span> <span class="text-white/75 tabular-nums">${displayCcir}</span></span>
-                      <span class="block"><span class="text-white/35">ITR</span> <span class="text-white/75 tabular-nums">${escapeHtml(m.itr) || 'N/A'}</span>${m.valor_itr ? ` <span class="text-white/40">(R$ ${m.valor_itr.toLocaleString('pt-BR', {minimumFractionDigits: 2})})</span>` : ''} <span class="mx-1 text-white/20">•</span> <span class="${codSigefExib ? 'text-mint-vibrant' : 'text-white/35'}" title="${escapeHtml(codSigefExib)}">SIGEF: ${codSigefExib ? 'Sim' : 'Não'}</span></span>
-                   </td>
-                   <td class="px-3 py-1.5 text-center">${docsHtml}</td>
-                   <td class="px-3 py-1.5 text-right">
-                      <div class="flex items-center justify-end gap-0.5">
-                         <button class="p-1 text-white/40 hover:text-mint-vibrant rounded hover:bg-white/5 transition-colors cursor-pointer" onclick="window.abrirHistoricoMatricula(${m.id})" title="Histórico de Auditoria">
-                            <i data-lucide="history" class="w-3.5 h-3.5"></i>
-                         </button>
-                         <button class="p-1 text-white/40 hover:text-mint-vibrant rounded hover:bg-white/5 transition-colors cursor-pointer" onclick="window.abrirEdicaoMatricula(${m.id})" title="Editar">
-                            <i data-lucide="edit" class="w-3.5 h-3.5"></i>
-                         </button>
-                         <button class="p-1 text-white/40 hover:text-red-400 rounded hover:bg-white/5 transition-colors cursor-pointer" onclick="window.excluirMatriculaIndividual(${m.id})" title="Excluir">
-                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                         </button>
+                </tr>
+                <tr class="row-edit-gleba hidden bg-blue-500/[0.04] border-b border-blue-400/20" data-did="${did}">
+                   <td colspan="5" class="px-3 py-2.5">
+                      <div class="grid grid-cols-1 md:grid-cols-6 gap-2 items-end">
+                         <div class="md:col-span-3">
+                            <label class="block text-[9px] text-white/45 uppercase font-bold mb-1">Código SIGEF (UUID da Gleba)</label>
+                            <input type="text" class="inp-des-codigo-sigef glass-input w-full text-xs h-[26px] font-mono" data-did="${did}" value="${escapeHtml(codSigef)}" placeholder="a5b4c3d2-...">
+                         </div>
+                         <div class="md:col-span-1">
+                            <label class="block text-[9px] text-white/45 uppercase font-bold mb-1">Área SIGEF (Ha)</label>
+                            <input type="text" class="inp-des-area-sigef glass-input w-full text-xs h-[26px] font-mono" data-did="${did}" value="${escapeHtml(areaSigefStr)}" placeholder="Ex: 278,3000">
+                         </div>
+                         <div class="md:col-span-2 flex items-center justify-end gap-1.5">
+                            <button type="button" class="btn-fechar-edit-gleba btn-secondary h-[26px] px-3 text-[11px] font-bold cursor-pointer whitespace-nowrap shrink-0" data-did="${did}">Fechar</button>
+                            <button type="button" class="btn-salvar-sigef-desenho btn-primary h-[26px] px-3 text-[11px] font-bold cursor-pointer whitespace-nowrap shrink-0" data-did="${did}">Salvar Gleba</button>
+                         </div>
                       </div>
                    </td>
                 </tr>
              `;
-          }).join('');
 
+             htmlFinal += grupo.map(m => renderizarLinhaMatricula(m, true)).join('');
+          });
+
+          if (individuais.length > 0) {
+             if (gruposUnificados.length > 0) {
+                htmlFinal += `
+                   <tr class="bg-white/[0.03] border-b border-white/10">
+                      <td colspan="5" class="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white/45">
+                         Matrículas Individuais (${individuais.length})
+                      </td>
+                   </tr>
+                `;
+             }
+             htmlFinal += individuais.map(m => renderizarLinhaMatricula(m, false)).join('');
+          }
+
+          corpo.innerHTML = htmlFinal;
+          vincularEventosGlebasInline(corpo);
           initIcons();
        } catch (err) {
           console.error("Erro ao carregar matrículas:", err);
@@ -2252,6 +2362,9 @@ export const propriedadesRoute: RouteDef = {
        if (btnSub) btnSub.innerText = "Salvar Matrícula";
 
        document.getElementById('btn-cancelar-edicao-mat')?.classList.add('hidden');
+       if (matriculasCache.length > 0) {
+          definirVisibilidadeFormMatricula(false);
+       }
     };
 
     const btnCancel = document.getElementById('btn-cancelar-edicao-mat');
@@ -2264,6 +2377,7 @@ export const propriedadesRoute: RouteDef = {
        const m = matriculasCache.find(x => String(x.id) === String(mid));
        if (!m) return;
 
+       definirVisibilidadeFormMatricula(true);
        matriculaSendoEditadaId = mid;
 
        (document.getElementById('input-new-mat-numero') as HTMLInputElement).value = m.numero_matricula || '';
