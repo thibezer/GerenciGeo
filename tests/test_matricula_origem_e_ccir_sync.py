@@ -111,6 +111,19 @@ class TestMatriculaOrigemDesenho(unittest.TestCase):
         self.assertIsNotNone(_uma("SELECT desenho_id FROM matriculas WHERE id = ?", (a["id"],))["desenho_id"])
         self.assertIsNotNone(_uma("SELECT desenho_id FROM matriculas WHERE id = ?", (b["id"],))["desenho_id"])
 
+    def test_listagem_matriculas_propriedade_ordem_crescente(self):
+        pid = self._prop()
+        for num in ["14455", "19.798", "19.799", "19940", "4978", "4979", "7.719", "7720", "8.535", "4978-A"]:
+            res, _ = self._mat(pid, num)
+            self.assertEqual(res.status_code, 200)
+        resp = self.client.get(f"/propriedades/{pid}/matriculas")
+        self.assertEqual(resp.status_code, 200)
+        numeros = [m["numero_matricula"] for m in resp.json()]
+        self.assertEqual(
+            numeros,
+            ["4978", "4978-A", "4979", "7.719", "7720", "8.535", "14455", "19.798", "19.799", "19940"],
+        )
+
 
 class TestSincronizacaoCcir(unittest.TestCase):
     ARQUIVO = "teste_regressao_sync_ccir.csv"

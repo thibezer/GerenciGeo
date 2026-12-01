@@ -98,6 +98,56 @@ export const ordenarPropriedades = <T extends Propriedade>(lista: T[], campo: Ca
   });
 };
 
+const RE_MILHAR_MAT = /(\d)\.(?=\d{3}(?:\D|$))/g;
+const RE_TOKENS_MAT = /\d+|\D+/g;
+
+const tokenizarMatricula = (bruto: string): Array<{ num: boolean; vNum: number; vTxt: string }> => {
+  const norm = bruto.replace(RE_MILHAR_MAT, '$1');
+  const matches = norm.match(RE_TOKENS_MAT) || [];
+  return matches.map((tok) =>
+    /^\d+$/.test(tok)
+      ? { num: true, vNum: Number(tok), vTxt: '' }
+      : { num: false, vNum: 0, vTxt: tok.toLocaleLowerCase('pt-BR') }
+  );
+};
+
+/** Compara dois números de matrícula em ordem natural crescente (ex.: 4978 < 7.719 < 7720 < 14455 < 19.798). */
+export const compararNumeroMatricula = (a?: string | null, b?: string | null): number => {
+  const strA = String(a ?? '').trim();
+  const strB = String(b ?? '').trim();
+  if (!strA && strB) return 1;
+  if (strA && !strB) return -1;
+  if (!strA && !strB) return 0;
+
+  const toksA = tokenizarMatricula(strA);
+  const toksB = tokenizarMatricula(strB);
+  const len = Math.min(toksA.length, toksB.length);
+  for (let i = 0; i < len; i++) {
+    const ta = toksA[i];
+    const tb = toksB[i];
+    if (ta.num && tb.num) {
+      if (ta.vNum !== tb.vNum) return ta.vNum - tb.vNum;
+    } else if (ta.num !== tb.num) {
+      return ta.num ? -1 : 1;
+    } else {
+      const cmp = ta.vTxt.localeCompare(tb.vTxt, 'pt-BR', { sensitivity: 'base' });
+      if (cmp !== 0) return cmp;
+    }
+  }
+  if (toksA.length !== toksB.length) return toksA.length - toksB.length;
+  return strA.localeCompare(strB, 'pt-BR', { sensitivity: 'base' });
+};
+
+/** Retorna nova lista de matrículas ordenada em ordem crescente por `numero_matricula`. */
+export const ordenarMatriculas = <T extends { id?: number; numero_matricula?: string | null; numero?: string | null }>(
+  lista: T[]
+): T[] => {
+  return [...lista].sort((a, b) => {
+    const cmp = compararNumeroMatricula(a.numero_matricula ?? a.numero, b.numero_matricula ?? b.numero);
+    return cmp !== 0 ? cmp : (Number(a.id) || 0) - (Number(b.id) || 0);
+  });
+};
+
 /** Proprietário de maior participação (empate: nome A-Z); mostra só os 2 primeiros nomes + "e mais N". */
 export const resumirProprietarios = (clientes?: PropriedadeCliente[] | null): { nome: string; extras: number } | null => {
   if (!clientes || clientes.length === 0) return null;

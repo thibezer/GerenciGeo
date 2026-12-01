@@ -6,6 +6,7 @@ import {
   contarSegmentosProp,
   filtrarPropriedades,
   ordenarPropriedades,
+  ordenarMatriculas,
   resumirProprietarios,
   renderLinhasPropHtml
 } from '../src/views/propriedades/propriedades_helpers';
@@ -85,4 +86,42 @@ test('paginação compartilhada: some com 1 página e destaca a atual', () => {
   assert.ok(html.includes('is-active'));
   assert.ok(html.includes('aria-current="page"'));
   assert.ok(html.includes('data-page="1"') && html.includes('data-page="5"'));
+});
+
+test('ordenarMatriculas: ordem crescente natural considerando pontos de milhar e sufixos', () => {
+  const entrada = [
+    { id: 1, numero_matricula: '14455' },
+    { id: 2, numero_matricula: '19.798' },
+    { id: 3, numero_matricula: '19.799' },
+    { id: 4, numero_matricula: '19940' },
+    { id: 5, numero_matricula: '4978' },
+    { id: 6, numero_matricula: '4979' },
+    { id: 7, numero_matricula: '4980' },
+    { id: 8, numero_matricula: '7.719' },
+    { id: 9, numero_matricula: '7720' },
+    { id: 10, numero_matricula: '8.535' },
+    { id: 11, numero_matricula: '4978-A' },
+    { id: 12, numero_matricula: 'MAT-100' },
+    { id: 13, numero_matricula: 'MAT-20' },
+    { id: 14, numero_matricula: '' },
+  ];
+  const nums = ordenarMatriculas(entrada).map(m => m.numero_matricula);
+  assert.deepEqual(nums, [
+    '4978',
+    '4978-A',
+    '4979',
+    '4980',
+    '7.719',
+    '7720',
+    '8.535',
+    '14455',
+    '19.798',
+    '19.799',
+    '19940',
+    'MAT-20',
+    'MAT-100',
+    '',
+  ]);
+  // Não muta a lista original
+  assert.equal(entrada[0].numero_matricula, '14455');
 });

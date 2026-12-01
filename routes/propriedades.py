@@ -13,6 +13,7 @@ from services.gestores.cliente_manager import vincular_cliente_propriedade, vali
 from services.gestores.matricula_manager import (
     MatriculaErro,
     criar_matricula_propriedade,
+    ordenar_matriculas,
 )
 from config import EXPORT_BASE_FOLDER
 from routes.deps import verificar_propriedade_arquivada
@@ -606,12 +607,11 @@ def get_matriculas_da_propriedade(prop_id: int):
             FROM matriculas m
             LEFT JOIN desenhos d ON m.desenho_id = d.id
             WHERE m.propriedade_id = ?
-            ORDER BY m.numero_matricula ASC
             """,
             params=(prop_id,),
             fetch_all=True,
         )
-        return [dict(r) for r in rows]
+        return ordenar_matriculas([dict(r) for r in rows])
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

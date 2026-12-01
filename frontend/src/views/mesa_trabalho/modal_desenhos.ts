@@ -1,5 +1,6 @@
 import { API_BASE } from '../../config';
 import { customAlert, escapeHtml, initIcons, showToast } from '../../utils';
+import { ordenarMatriculas } from '../propriedades/propriedades_helpers';
 
 const isLocal = typeof window !== 'undefined' && (
   window.location.origin.includes('localhost') ||
@@ -70,7 +71,7 @@ export async function abrirModalGerenciarDesenhos(opts: AbrirModalDesenhosOpts):
   let selecionadasIds = new Set<number>();
   let conflitoAtual: any[] | null = null;
 
-  const todasMatriculas = () => desenhos.flatMap(d => d.matriculas || []);
+  const todasMatriculas = () => ordenarMatriculas(desenhos.flatMap(d => d.matriculas || []));
 
   const inicializarSelecao = () => {
     selecionadasIds = new Set<number>();
@@ -89,7 +90,7 @@ export async function abrirModalGerenciarDesenhos(opts: AbrirModalDesenhosOpts):
     const gruposHtml = desenhos.length === 0
       ? `<div class="p-4 rounded border border-white/10 bg-white/[0.02] text-white/50 text-center">Nenhum desenho cadastrado nesta propriedade.</div>`
       : desenhos.map((d) => {
-          const matsD = d.matriculas || [];
+          const matsD = ordenarMatriculas(d.matriculas || []);
           const compartilhado = matsD.length > 1;
           const totalGeo = (d.qtd_pontos || 0) + (d.qtd_segmentos || 0) + (d.qtd_banco_pontos || 0);
           const tituloDesenho = d.nome
