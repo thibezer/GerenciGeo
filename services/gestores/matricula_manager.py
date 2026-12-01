@@ -2,6 +2,7 @@
 Regras de domínio para os campos editáveis de uma matrícula.
 """
 import json
+import re
 from database.connection import execute_query
 
 # Coluna gravada -> chaves aceitas no payload, em ordem de prioridade
@@ -68,10 +69,14 @@ def resolver_campos_matricula(enviados: dict, atual: dict | None = None) -> dict
     else:
         resolvidos["area_ha"] = atual.get("area_ha")
 
-    # Área exata vinda do SIGEF (opcional)
+    # Área exata vinda do SIGEF (opcional; valores <= 0 são normalizados para None)
     if "area_sigef_ha" in enviados:
         val_sigef = enviados.get("area_sigef_ha")
-        resolvidos["area_sigef_ha"] = float(val_sigef) if not _vazio(val_sigef) else None
+        if not _vazio(val_sigef):
+            num_sigef = float(val_sigef)
+            resolvidos["area_sigef_ha"] = round(num_sigef, 4) if num_sigef > 0 else None
+        else:
+            resolvidos["area_sigef_ha"] = None
     else:
         resolvidos["area_sigef_ha"] = atual.get("area_sigef_ha")
 
@@ -90,17 +95,49 @@ def resolver_campos_matricula(enviados: dict, atual: dict | None = None) -> dict
     return resolvidos
 
 
+_RE_MILHAR = re.compile(r"(?<=\d)\.(?=\d{3}(?:\D|$))")
+_RE_TOKENS_MATRICULA = re.compile(r"\d+|\D+")
+
+
+def chave_ordenacao_matricula(numero_matricula, matricula_id: int = 0) -> tuple:
+    """
+    Chave de ordenação natural crescente para números de matrícula.
+    Remove pontos separadores de milhar (ex.: '19.798' -> 19798) para ordenar
+    corretamente junto a números sem formatação.
+    """
+    bruto = str(numero_matricula or "").strip()
+    if not bruto:
+        return (((2, ""),), "", int(matricula_id or 0))
+    normalizado = _RE_MILHAR.sub("", bruto)
+    tokens = tuple(
+        (0, int(tok)) if tok.isdigit() else (1, tok.casefold())
+        for tok in _RE_TOKENS_MATRICULA.findall(normalizado)
+    )
+    return (tokens, bruto.casefold(), int(matricula_id or 0))
+
+
+def ordenar_matriculas(lista: list[dict]) -> list[dict]:
+    """Retorna uma nova lista de matrículas em ordem crescente por `numero_matricula`."""
+    return sorted(
+        lista,
+        key=lambda m: chave_ordenacao_matricula(
+            m.get("numero_matricula") or m.get("numero"),
+            m.get("id") or 0,
+        ),
+    )
+
+
 def listar_matriculas_derivadas(matricula_id: int) -> list[dict]:
     """Matrículas irmãs que compartilham o mesmo desenho da matrícula informada."""
     row = execute_query("SELECT desenho_id FROM matriculas WHERE id = ?", params=(matricula_id,), fetch_one=True)
     if not row or row["desenho_id"] is None:
         return []
     rows = execute_query(
-        "SELECT id, numero_matricula FROM matriculas WHERE desenho_id = ? AND id != ? ORDER BY numero_matricula",
+        "SELECT id, numero_matricula FROM matriculas WHERE desenho_id = ? AND id != ?",
         params=(row["desenho_id"], matricula_id),
         fetch_all=True,
     )
-    return [dict(r) for r in rows] if rows else []
+    return ordenar_matriculas([dict(r) for r in rows] if rows else [])
 
 
 def resolver_desenho_para_nova_matricula(propriedade_id: int, desenho_id=None, origem_legada_id=None) -> tuple[int | None, str | None]:
@@ -204,7 +241,7 @@ def listar_matriculas_do_levantamento(levantamento_id: int) -> list[dict]:
         """,
         params=(levantamento_id,), fetch_all=True
     )
-    return [dict(r) for r in rows or []]
+    return ordenar_matriculas([dict(r) for r in rows or []])
 
 
 def _parece_codigo_sigef(valor) -> bool:
@@ -292,6 +329,91 @@ def sincronizar_sigef_no_desenho(
         return total
 
 
+def sincronizar_area_sigef_no_desenho(
+    desenho_id: int | None,
+    area_sigef_ha: float | None = None,
+    excluir_matricula_id: int | None = None,
+    apenas_vazias: bool = True,
+    conn=None,
+) -> int:
+    """
+    Compartilha `area_sigef_ha` entre matrículas do mesmo `desenho_id` somente quando o desenho
+    possui no máximo 1 código SIGEF distinto (gleba unificada em uma única parcela SIGEF).
+    Registra alterações em `matricula_historico_logs`.
+    """
+    if desenho_id is None:
+        return 0
+
+    def _executar(db_conn) -> int:
+        cur = db_conn.cursor()
+        cur.execute(
+            "SELECT DISTINCT TRIM(georreferenciamento) AS cod FROM matriculas "
+            "WHERE desenho_id = ? AND georreferenciamento IS NOT NULL AND TRIM(georreferenciamento) != ''",
+            (int(desenho_id),),
+        )
+        codigos = [r[0] for r in cur.fetchall() or [] if _parece_codigo_sigef(r[0])]
+        if len(codigos) > 1:
+            return 0
+
+        area_alvo = round(float(area_sigef_ha), 4) if area_sigef_ha is not None and float(area_sigef_ha) > 0 else None
+        if area_alvo is None:
+            cur.execute(
+                "SELECT area_sigef_ha FROM matriculas "
+                "WHERE desenho_id = ? AND area_sigef_ha IS NOT NULL AND area_sigef_ha > 0",
+                (int(desenho_id),),
+            )
+            vals_distintos: list[float] = []
+            for r in cur.fetchall() or []:
+                v = round(float(r[0]), 4)
+                if not any(abs(v - x) < 1e-4 for x in vals_distintos):
+                    vals_distintos.append(v)
+            if len(vals_distintos) != 1:
+                return 0
+            area_alvo = vals_distintos[0]
+            apenas_vazias_eff = True
+        else:
+            apenas_vazias_eff = apenas_vazias
+
+        sql_sel = "SELECT id, area_sigef_ha FROM matriculas WHERE desenho_id = ?"
+        params_sel: list = [int(desenho_id)]
+        if excluir_matricula_id is not None:
+            sql_sel += " AND id != ?"
+            params_sel.append(int(excluir_matricula_id))
+
+        cur.execute(sql_sel, tuple(params_sel))
+        candidatas = cur.fetchall() or []
+        atualizadas = 0
+        logs_sync = []
+
+        for row in candidatas:
+            mid_irm = int(row[0])
+            atual_val = float(row[1]) if row[1] is not None else None
+            if apenas_vazias_eff and atual_val is not None and atual_val > 0:
+                continue
+            if atual_val is not None and abs(atual_val - area_alvo) < 1e-4:
+                continue
+            cur.execute("UPDATE matriculas SET area_sigef_ha = ? WHERE id = ?", (area_alvo, mid_irm))
+            logs_sync.append((mid_irm, "area_sigef_ha", str(row[1]) if atual_val is not None else None, str(area_alvo)))
+            atualizadas += 1
+
+        if logs_sync:
+            cur.executemany(
+                "INSERT INTO matricula_historico_logs (id_matricula, campo_alterado, valor_antigo, valor_novo) VALUES (?, ?, ?, ?)",
+                logs_sync,
+            )
+        return atualizadas
+
+    if conn is not None:
+        return _executar(conn)
+
+    from database.connection import DatabaseManager
+    with DatabaseManager() as db_conn:
+        total = _executar(db_conn)
+        if total > 0:
+            db_conn.commit()
+        return total
+
+
 def criar_matricula_propriedade(propriedade_id: int, dados: dict) -> int:
     """Cria a matrícula diretamente na propriedade, garantindo seu `desenho_id`. Retorna o `id` da matrícula criada."""
     from database.connection import DatabaseManager
@@ -332,6 +454,13 @@ def criar_matricula_propriedade(propriedade_id: int, dados: dict) -> int:
             )
         elif _vazio(campos.get("georreferenciamento")):
             sincronizar_sigef_no_desenho(des_id, codigo_sigef=None, apenas_vazias=True, conn=conn)
+        sincronizar_area_sigef_no_desenho(
+            des_id,
+            area_sigef_ha=campos.get("area_sigef_ha"),
+            excluir_matricula_id=nova_id if campos.get("area_sigef_ha") else None,
+            apenas_vazias=True,
+            conn=conn,
+        )
         conn.commit()
     return nova_id
 
@@ -445,6 +574,17 @@ def atualizar_matricula(mid: int, dados: dict) -> int:
             )
         elif desenho_final != desenho_antes and _vazio(campos.get("georreferenciamento")):
             sincronizar_sigef_no_desenho(int(desenho_final), codigo_sigef=None, apenas_vazias=True)
+
+        if "area_sigef_ha" in dados and campos.get("area_sigef_ha"):
+            # Quando já há uma única certificação SIGEF compartilhada no desenho, sincroniza também as irmãs
+            sincronizar_area_sigef_no_desenho(
+                int(desenho_final),
+                area_sigef_ha=campos["area_sigef_ha"],
+                excluir_matricula_id=mid,
+                apenas_vazias=False,
+            )
+        elif desenho_final != desenho_antes and not campos.get("area_sigef_ha"):
+            sincronizar_area_sigef_no_desenho(int(desenho_final), area_sigef_ha=None, apenas_vazias=True)
 
     return propriedade_id
 

@@ -25,7 +25,7 @@ class ExportacaoService:
 
             # 1. Busca todas as matrículas cadastradas da propriedade
             query_mat = """
-                SELECT id, numero_matricula, ccir, itr, area_ha
+                SELECT id, numero_matricula, ccir, itr, area_ha, area_sigef_ha, georreferenciamento
                 FROM matriculas
                 WHERE propriedade_id = ?
             """

@@ -87,59 +87,164 @@ def _area_total(mats: list) -> float | None:
     return sum(areas) if areas else None
 
 
+def _valor_sigef_positivo(mat: dict) -> float | None:
+    """Converte `area_sigef_ha` em float positivo ou devolve None."""
+    val_sigef = mat.get("area_sigef_ha")
+    if val_sigef is None:
+        return None
+    try:
+        num = float(val_sigef)
+        return num if num > 0 else None
+    except (TypeError, ValueError):
+        return None
+
+
 def _area_sigef_ou_matricula(mat: dict):
     """Retorna a área medida/certificada no SIGEF (area_sigef_ha) quando preenchida (> 0), com fallback para area_ha."""
-    val_sigef = mat.get("area_sigef_ha")
+    val_sigef = _valor_sigef_positivo(mat)
     if val_sigef is not None:
-        try:
-            if float(val_sigef) > 0:
-                return val_sigef
-        except (TypeError, ValueError):
-            pass
+        return val_sigef
     return mat.get("area_ha")
+
+
+def _analisar_area_sigef(mats: list, mat_principal: dict | None = None) -> dict:
+    """
+    Consolida a área SIGEF de uma matrícula ou grupo de matrículas sem somar valores repetidos
+    em glebas unificadas nem descartar áreas registradas quando parte das parcelas não tem SIGEF.
+    """
+    codigos = _codigos_sigef(mats)
+    eh_unificada = len(mats) > 1 and len(codigos) <= 1
+
+    valores_sigef: list[tuple[dict, float]] = []
+    for m in mats:
+        v = _valor_sigef_positivo(m)
+        if v is not None:
+            valores_sigef.append((m, v))
+
+    if len(mats) <= 1:
+        v_unico = valores_sigef[0][1] if valores_sigef else None
+        area_reg = _area_total(mats)
+        return {
+            "eh_unificada": False,
+            "area_sigef": v_unico,
+            "area_efetiva": v_unico if v_unico is not None else area_reg,
+            "usou_fallback_registrada": v_unico is None,
+            "matriculas_sem_sigef": [_num_mat(mats[0])] if (mats and v_unico is None) else [],
+            "divergencia_unificada": [],
+        }
+
+    if eh_unificada:
+        valores_distintos: list[float] = []
+        v_principal = _valor_sigef_positivo(mat_principal) if mat_principal else None
+        if v_principal is not None:
+            valores_distintos.append(v_principal)
+        for _, v in valores_sigef:
+            if not any(abs(v - x) < 1e-4 for x in valores_distintos):
+                valores_distintos.append(v)
+
+        if valores_distintos:
+            divergencia = valores_distintos if len(valores_distintos) > 1 else []
+            area_escolhida = valores_distintos[0]
+            return {
+                "eh_unificada": True,
+                "area_sigef": area_escolhida,
+                "area_efetiva": area_escolhida,
+                "usou_fallback_registrada": False,
+                "matriculas_sem_sigef": [],
+                "divergencia_unificada": divergencia,
+            }
+
+        return {
+            "eh_unificada": True,
+            "area_sigef": None,
+            "area_efetiva": _area_total(mats),
+            "usou_fallback_registrada": True,
+            "matriculas_sem_sigef": [_num_mat(m) for m in mats],
+            "divergencia_unificada": [],
+        }
+
+    # Múltiplas certificações SIGEF distintas no mesmo grupo: soma por matrícula (com fallback individual se faltar alguma)
+    sem_sigef: list[str] = []
+    total = 0.0
+    tem_alguma_area = False
+    for m in mats:
+        v_sigef = _valor_sigef_positivo(m)
+        if v_sigef is not None:
+            total += v_sigef
+            tem_alguma_area = True
+        else:
+            sem_sigef.append(_num_mat(m))
+            v_reg = m.get("area_ha")
+            if v_reg is not None:
+                try:
+                    total += float(v_reg)
+                    tem_alguma_area = True
+                except (TypeError, ValueError):
+                    pass
+
+    return {
+        "eh_unificada": False,
+        "area_sigef": total if (valores_sigef and not sem_sigef) else (sum(v for _, v in valores_sigef) if valores_sigef else None),
+        "area_efetiva": total if tem_alguma_area else None,
+        "usou_fallback_registrada": bool(sem_sigef),
+        "matriculas_sem_sigef": sem_sigef,
+        "divergencia_unificada": [],
+    }
 
 
 def _area_sigef_eh_unificada(mats: list) -> bool:
     """True quando múltiplas matrículas compartilham uma única certificação/área SIGEF unificada."""
-    if len(mats) <= 1 or len(_codigos_sigef(mats)) > 1:
-        return False
-    vals = []
-    for m in mats:
-        v = m.get("area_sigef_ha")
-        if v is not None:
-            try:
-                if float(v) > 0:
-                    vals.append(float(v))
-            except (TypeError, ValueError):
-                pass
-    return bool(vals) and (len(vals) == 1 or all(abs(x - vals[0]) < 1e-4 for x in vals))
+    analise = _analisar_area_sigef(mats)
+    return analise["eh_unificada"] and analise["area_sigef"] is not None and not analise["divergencia_unificada"]
 
 
 def _area_total_sigef(mats: list) -> float | None:
     """Área medida/certificada da gleba: evita duplicar ou somar área registrada com área SIGEF em glebas unificadas."""
-    vals = []
-    for m in mats:
-        v = m.get("area_sigef_ha")
-        if v is not None:
-            try:
-                if float(v) > 0:
-                    vals.append(float(v))
-            except (TypeError, ValueError):
-                pass
-    if not vals:
-        return _area_total(mats)
-    if _area_sigef_eh_unificada(mats):
-        return vals[0]
-    return sum(vals)
+    return _analisar_area_sigef(mats)["area_efetiva"]
 
 
 def _area_sigef_preenchida(mats: list) -> float | None:
     """Retorna a área SIGEF apenas quando efetivamente preenchida (> 0), sem fallback para area_ha."""
-    has_sigef = any(
-        m.get("area_sigef_ha") is not None and float(m.get("area_sigef_ha") or 0) > 0
-        for m in mats
+    analise = _analisar_area_sigef(mats)
+    return analise["area_sigef"] if any(_valor_sigef_positivo(m) is not None for m in mats) else None
+
+
+def _avisos_area_sigef(analise: dict) -> list[str]:
+    """Gera alertas de tela (.no-print) quando o documento usa área registrada por falta de Área SIGEF ou há divergência."""
+    avisos: list[str] = []
+    if analise["divergencia_unificada"]:
+        lista_vals = ", ".join(f"{formatar_area_ha(v)} ha" for v in analise["divergencia_unificada"])
+        avisos.append(
+            f"As matrículas desta gleba unificada possuem valores divergentes de <strong>Área SIGEF</strong> ({esc(lista_vals)}). "
+            f"O documento utilizou <strong>{esc(formatar_area_ha(analise['area_efetiva']))} ha</strong> — padronize as matrículas antes de imprimir."
+        )
+    if analise["usou_fallback_registrada"]:
+        if analise["area_sigef"] is None:
+            area_sub = formatar_area_ha(analise["area_efetiva"])
+            avisos.append(
+                "<strong>Área SIGEF não informada:</strong> o campo <em>Área SIGEF (Ha)</em> está vazio na(s) matrícula(s). "
+                f"O documento está exibindo a <strong>área registrada ({esc(area_sub)} ha)</strong> como substituta — preencha a Área SIGEF antes de emitir a versão definitiva."
+            )
+        else:
+            mats_str = ", ".join(analise["matriculas_sem_sigef"])
+            avisos.append(
+                f"<strong>Área SIGEF ausente em parte das matrículas:</strong> falta preencher <em>Área SIGEF (Ha)</em> na(s) matrícula(s) "
+                f"<strong>{esc(mats_str)}</strong>; o documento utilizou a área registrada como substituta nessas parcelas."
+            )
+    return avisos
+
+
+def _renderizar_banner_avisos(avisos: list[str], titulo: str) -> str:
+    """Renderiza faixa de alerta visível apenas em tela (.no-print)."""
+    if not avisos:
+        return ""
+    itens_aviso = "".join(f"<li>{a}</li>" for a in avisos)
+    return (
+        '<div class="no-print print:hidden mb-4 p-3 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-[11px] leading-snug">'
+        f'<strong>{esc(titulo)}</strong>'
+        f'<ul class="list-disc pl-5 mt-1 space-y-0.5">{itens_aviso}</ul>'
+        '</div>'
     )
-    return _area_total_sigef(mats) if has_sigef else None
 
 
 def _owner_texto(owner: dict) -> dict:
@@ -238,6 +343,13 @@ def _avisos_requerimento(dados: dict, mats: list, owners_sem_endereco: list, fin
             avisos.append(
                 f"As matrículas pertencem a comarcas/ofícios diferentes ({esc(', '.join(sorted(comarcas)))}): "
                 "a unificação exige o mesmo Registro de Imóveis. O cabeçalho usa apenas a comarca da matrícula principal."
+            )
+        analise_sigef = _analisar_area_sigef(mats, dados.get("mat"))
+        if analise_sigef["divergencia_unificada"]:
+            lista_vals = ", ".join(f"{formatar_area_ha(v)} ha" for v in analise_sigef["divergencia_unificada"])
+            avisos.append(
+                f"As matrículas desta gleba unificada possuem valores divergentes de área medida/certificada ({esc(lista_vals)}); "
+                f"o item 2 utilizou {esc(formatar_area_ha(analise_sigef['area_efetiva']))} ha."
             )
     return avisos
 
@@ -397,15 +509,10 @@ def gerar_requerimento_cartorio_html(lev_id: int, matricula_id: int, numero_trt:
     bloco_assinaturas = grade_assinaturas(grupos_ass, margem_topo="mt-3")
 
     avisos = _avisos_requerimento(dados, mats, owners_sem_endereco, final_trt, data_trt_f)
-    aviso_pendencias_html = ""
-    if avisos:
-        itens_aviso = "".join(f"<li>{a}</li>" for a in avisos)
-        aviso_pendencias_html = (
-            '<div class="no-print print:hidden mb-4 p-3 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-[11px] leading-snug">'
-            f'<strong>Atenção (não impresso) — revise antes de protocolar no Registro de Imóveis:</strong>'
-            f'<ul class="list-disc pl-5 mt-1 space-y-0.5">{itens_aviso}</ul>'
-            '</div>'
-        )
+    aviso_pendencias_html = _renderizar_banner_avisos(
+        avisos,
+        "Atenção (não impresso) — revise antes de protocolar no Registro de Imóveis:",
+    )
 
     template = carregar_template("requerimento_cartorio.html")
     return renderizar_template(template, {
@@ -551,29 +658,59 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
 
     mats = _mats(dados)
     mat_desenho_id = dados.get("matricula_desenho_id") or matricula_id
+    analise_sigef = _analisar_area_sigef(mats, dados.get("mat"))
+    aviso_pendencias_html = _renderizar_banner_avisos(
+        _avisos_area_sigef(analise_sigef),
+        "Atenção (não impresso) — Área SIGEF pendente ou divergente:",
+    )
 
     if len(mats) > 1:
         prop_nome = valor_preenchido(dados["prop"].get("nome_propriedade")) or "_____"
-        area_total_medida_str = formatar_area_ha(_area_total_sigef(mats))
+        area_total_medida_str = formatar_area_ha(analise_sigef["area_efetiva"])
         area_total_reg_str = formatar_area_ha(_area_total(mats))
         dados_resumo = []
         mats_ids = []
         for m in mats:
             mats_ids.append(m["id"])
+            if analise_sigef["eh_unificada"]:
+                celula_sigef = "Unificada"
+            else:
+                v_sigef_m = _valor_sigef_positivo(m)
+                celula_sigef = (
+                    f"{formatar_area_ha(v_sigef_m)} ha"
+                    if v_sigef_m is not None
+                    else f"{formatar_area_ha(m.get('area_ha'))} ha (reg.)"
+                )
             dados_resumo.append({
                 "denominacao": m.get("denominacao") or prop_nome,
                 "matricula": _num_mat(m),
                 "area_reg": f"{formatar_area_ha(m.get('area_ha'))} ha",
-                "area_sigef": "Unificada",
+                "area_sigef": celula_sigef,
                 "comarca": m.get("cri_comarca") or dados["prop"]["municipio"],
             })
+
+        if analise_sigef["area_sigef"] is None:
+            rotulo_col_sigef = "Área Total (Sem SIGEF — Reg.)"
+            trecho_area_laudo = (
+                f"perfazendo a área total registrada de <strong>{esc(area_total_medida_str)} ha</strong> "
+                "(Área SIGEF não informada)"
+            )
+        elif analise_sigef["usou_fallback_registrada"]:
+            rotulo_col_sigef = "Área Medida (SIGEF / Reg.)"
+            trecho_area_laudo = (
+                f"perfazendo a área total estimada de <strong>{esc(area_total_medida_str)} ha</strong> "
+                "(com área registrada substituta onde a Área SIGEF não foi informada)"
+            )
+        else:
+            rotulo_col_sigef = "Área Medida (SIGEF)"
+            trecho_area_laudo = f"perfazendo a área total medida (SIGEF) de <strong>{esc(area_total_medida_str)} ha</strong>"
 
         tabela_resumo_html = renderizar_tabela_documento(
             [
                 {"id": "denominacao", "rotulo": "Denominação (Gleba)"},
                 {"id": "matricula", "rotulo": "Matrícula", "alinhamento": "centro", "quebrarLinha": False},
                 {"id": "area_reg", "rotulo": "Área Registrada", "alinhamento": "direita", "quebrarLinha": False},
-                {"id": "area_sigef", "rotulo": "Área Medida (SIGEF)", "alinhamento": "direita", "quebrarLinha": False},
+                {"id": "area_sigef", "rotulo": rotulo_col_sigef, "alinhamento": "direita", "quebrarLinha": False},
                 {"id": "comarca", "rotulo": "Comarca / CRI"},
             ],
             dados_resumo,
@@ -594,7 +731,7 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
             <p>O presente Laudo Técnico tem por objetivo descrever e justificar as operações de campo e escritório
                 realizadas para o Georreferenciamento e Retificação Territorial do perímetro unificado da propriedade denominada
                 <strong>{esc(prop_nome)}</strong>, formada pelos imóveis rurais pertencentes a
-                <strong>{esc(proprietarios_str)}</strong>, localizados no município de {municipio_uf}, perfazendo a área total medida de <strong>{esc(area_total_medida_str)} ha</strong>, conforme detalhado a seguir:</p>
+                <strong>{esc(proprietarios_str)}</strong>, localizados no município de {municipio_uf}, {trecho_area_laudo}, conforme detalhado a seguir:</p>
 
             {tabela_resumo_html}
         """
@@ -628,13 +765,18 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
 
     else:
         nome_lote = dados["mat"].get("denominacao") or dados["prop"]["nome_propriedade"]
-        area_m_str = formatar_area_ha(_area_sigef_ou_matricula(dados["mat"]))
+        area_m_str = formatar_area_ha(analise_sigef["area_efetiva"])
         num_mat = _num_mat(dados["mat"])
+        trecho_area_ind = (
+            f"com área registrada de <strong>{esc(area_m_str)} ha</strong> (Área SIGEF não informada)"
+            if analise_sigef["usou_fallback_registrada"]
+            else f"com área total medida (SIGEF) de <strong>{esc(area_m_str)} ha</strong>"
+        )
 
         texto_inicial_laudo_html = f"""
             <p>O presente Laudo Técnico tem por objetivo descrever e justificar as operações de campo e escritório
                 realizadas para o Georreferenciamento e Retificação Territorial do imóvel rural
-                <strong>{esc(nome_lote)}</strong>, com área total medida de <strong>{esc(area_m_str)} ha</strong>, pertencente a
+                <strong>{esc(nome_lote)}</strong>, {trecho_area_ind}, pertencente a
                 <strong>{esc(proprietarios_str)}</strong>, localizado no município de {municipio_uf}, sob a Matrícula nº
                 <strong>{esc(num_mat)}</strong>.
             </p>
@@ -731,6 +873,7 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
 
     template = carregar_template("laudo_tecnico.html")
     return renderizar_template(template, {
+        "aviso_pendencias_html": Html(aviso_pendencias_html),
         "nome_lote": nome_lote,
         "texto_inicial_laudo_html": Html(texto_inicial_laudo_html),
         "cabecalho_tabela_html": Html(cabecalho_tabela_html),
@@ -780,11 +923,16 @@ def gerar_termo_responsabilidade_sigef_html(lev_id: int, matricula_id: int, nume
     municipio_cartorio = valor_preenchido(dados["mat"].get("cri_comarca")) or _municipio(dados)
 
     mats = _mats(dados)
+    analise_sigef = _analisar_area_sigef(mats, dados.get("mat"))
+    aviso_pendencias_html = _renderizar_banner_avisos(
+        _avisos_area_sigef(analise_sigef),
+        "Atenção (não impresso) — Área SIGEF pendente ou divergente:",
+    )
 
     if len(mats) > 1:
         prop_nome = valor_preenchido(dados["prop"].get("nome_propriedade")) or "_____"
         codigos_sigef = _codigos_sigef(mats)
-        area_total_str = formatar_area_ha(_area_total_sigef(mats), 2)
+        area_total_str = formatar_area_ha(analise_sigef["area_efetiva"], 2)
         nome_lote = _nome_lote_unificado(dados, _lista_mats_str(dados, mats))
 
         if len(codigos_sigef) <= 1:
@@ -811,6 +959,11 @@ def gerar_termo_responsabilidade_sigef_html(lev_id: int, matricula_id: int, nume
                 }],
                 classe_wrapper="mt-3 w-full break-inside-avoid",
             )
+            trecho_area_unif = (
+                f"A área total registrada da gleba unificada (Área SIGEF não informada) sob responsabilidade técnica deste levantamento perfaz <strong class=\"text-slate-900\">{esc(area_total_str)} ha</strong>."
+                if analise_sigef["usou_fallback_registrada"]
+                else f"A área total certificada da gleba unificada sob responsabilidade técnica deste levantamento perfaz <strong class=\"text-slate-900\">{esc(area_total_str)} ha</strong>."
+            )
             texto_declaracao_imoveis_html = f"""
                 <p>
                     <strong>DECLARO</strong> que sou responsável técnico pelo Levantamento Geodésico executado
@@ -825,27 +978,37 @@ def gerar_termo_responsabilidade_sigef_html(lev_id: int, matricula_id: int, nume
                 {tabela_glebas_html}
 
                 <p class="mt-4">
-                    A área total certificada da gleba unificada sob responsabilidade técnica deste levantamento perfaz <strong class="text-slate-900">{esc(area_total_str)} ha</strong>.
+                    {trecho_area_unif}
                 </p>
             """
             rotulo_alvo_termo = "da gleba"
             rotulo_alvo_retificando = "da gleba ora retificanda"
             rotulo_o_imovel_retificando = "a gleba retificanda"
         else:
-            dados_glebas = [
-                {
+            dados_glebas = []
+            for m in mats:
+                v_sigef_m = _valor_sigef_positivo(m)
+                celula_area = (
+                    f"{formatar_area_ha(v_sigef_m, 2)} ha"
+                    if v_sigef_m is not None
+                    else f"{formatar_area_ha(m.get('area_ha'), 2)} ha (reg.)"
+                )
+                dados_glebas.append({
                     "denominacao": m.get("denominacao") or prop_nome,
                     "matricula": _num_mat(m),
-                    "area": f"{formatar_area_ha(_area_sigef_ou_matricula(m), 2)} ha",
+                    "area": celula_area,
                     "sigef": valor_preenchido(m.get("georreferenciamento")) or "Não Certificado",
-                }
-                for m in mats
-            ]
+                })
+            rotulo_col_area = (
+                "Área (Sem SIGEF — Reg.)"
+                if analise_sigef["area_sigef"] is None
+                else ("Área (SIGEF / Reg.)" if analise_sigef["usou_fallback_registrada"] else "Área Certificada")
+            )
             tabela_glebas_html = renderizar_tabela_documento(
                 [
                     {"id": "denominacao", "rotulo": "Denominação (Gleba)"},
                     {"id": "matricula", "rotulo": "Matrícula Originária", "alinhamento": "centro", "quebrarLinha": False},
-                    {"id": "area", "rotulo": "Área Certificada", "alinhamento": "direita", "quebrarLinha": False},
+                    {"id": "area", "rotulo": rotulo_col_area, "alinhamento": "direita", "quebrarLinha": False},
                     {"id": "sigef", "rotulo": "Certificação SIGEF (Código)", "alinhamento": "centro"},
                 ],
                 dados_glebas,
@@ -857,6 +1020,21 @@ def gerar_termo_responsabilidade_sigef_html(lev_id: int, matricula_id: int, nume
                 }],
                 classe_wrapper="mt-3 w-full break-inside-avoid",
             )
+            if analise_sigef["area_sigef"] is None:
+                trecho_area_mult = (
+                    f"A área total registrada (Área SIGEF não informada) sob responsabilidade técnica deste levantamento perfaz "
+                    f"<strong class=\"text-slate-900\">{esc(area_total_str)} ha</strong>."
+                )
+            elif analise_sigef["usou_fallback_registrada"]:
+                trecho_area_mult = (
+                    f"A área total apurada (com uso parcial de área registrada onde a Área SIGEF não foi informada) sob responsabilidade técnica deste levantamento perfaz "
+                    f"<strong class=\"text-slate-900\">{esc(area_total_str)} ha</strong>."
+                )
+            else:
+                trecho_area_mult = (
+                    f"A área total certificada sob responsabilidade técnica deste levantamento perfaz "
+                    f"<strong class=\"text-slate-900\">{esc(area_total_str)} ha</strong>."
+                )
             texto_declaracao_imoveis_html = f"""
                 <p>
                     <strong>DECLARO</strong> que sou responsável técnico pelo Levantamento Geodésico executado
@@ -869,7 +1047,7 @@ def gerar_termo_responsabilidade_sigef_html(lev_id: int, matricula_id: int, nume
                 {tabela_glebas_html}
 
                 <p class="mt-4">
-                    A área total certificada sob responsabilidade técnica deste levantamento perfaz <strong class="text-slate-900">{esc(area_total_str)} ha</strong>.
+                    {trecho_area_mult}
                 </p>
             """
             rotulo_alvo_termo = "dos imóveis"
@@ -879,7 +1057,12 @@ def gerar_termo_responsabilidade_sigef_html(lev_id: int, matricula_id: int, nume
         nome_lote = dados["mat"].get("denominacao") or dados["prop"]["nome_propriedade"]
         num_mat = _num_mat(dados["mat"])
         georreferenciamento = valor_preenchido(dados["mat"].get("georreferenciamento")) or "_" * 20
-        area_ha_str = formatar_area_ha(_area_sigef_ou_matricula(dados["mat"]), 2)
+        area_ha_str = formatar_area_ha(analise_sigef["area_efetiva"], 2)
+        trecho_area_ind_termo = (
+            f'e área registrada em <strong class="text-slate-900">{esc(area_ha_str)} ha</strong> (Área SIGEF não informada)'
+            if analise_sigef["usou_fallback_registrada"]
+            else f'e área certificada em <strong class="text-slate-900">{esc(area_ha_str)} ha</strong>'
+        )
 
         texto_declaracao_imoveis_html = f"""
             <p>
@@ -889,7 +1072,7 @@ def gerar_termo_responsabilidade_sigef_html(lev_id: int, matricula_id: int, nume
                 matrícula nº <strong class="text-slate-900">{esc(num_mat)}</strong>, localizado no município e comarca de
                 <strong class="text-slate-900">{esc(municipio_cartorio)}</strong>, através da emissão da Anotação de Responsabilidade Técnica – ART/TRT nº
                 <strong class="text-slate-900">{esc(final_trt)}</strong>, certificação da parcela nº
-                <strong class="text-slate-900 font-mono">{esc(georreferenciamento)}</strong> e área certificada em <strong class="text-slate-900">{esc(area_ha_str)} ha</strong>.
+                <strong class="text-slate-900 font-mono">{esc(georreferenciamento)}</strong> {trecho_area_ind_termo}.
             </p>
         """
         rotulo_alvo_termo = "do imóvel"
@@ -898,6 +1081,7 @@ def gerar_termo_responsabilidade_sigef_html(lev_id: int, matricula_id: int, nume
 
     template = carregar_template("termo_responsabilidade_sigef.html")
     return renderizar_template(template, {
+        "aviso_pendencias_html": Html(aviso_pendencias_html),
         "nome_lote": nome_lote,
         "nome_prof": _nome_prof(dados),
         "formacao_prof": formacao_prof,

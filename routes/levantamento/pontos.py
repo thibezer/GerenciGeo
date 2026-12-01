@@ -98,6 +98,22 @@ class MatriculaCreate(BaseModel):
     desenho_id: Optional[int] = None
     matricula_origem_desenho_id: Optional[int] = None
 
+class MatriculaUpdate(BaseModel):
+    numero_matricula: Optional[str] = None
+    ccir: Optional[str] = None
+    codigo_ccir: Optional[str] = None
+    itr: Optional[str] = None
+    codigo_itr: Optional[str] = None
+    area_ha: Optional[float] = None
+    area_registrada_ha: Optional[float] = None
+    area_sigef_ha: Optional[float] = None
+    valor_itr: Optional[float] = None
+    denominacao: Optional[str] = None
+    denominacao_gleba: Optional[str] = None
+    georreferenciamento: Optional[str] = None
+    desenho_id: Optional[int] = None
+    matricula_origem_desenho_id: Optional[int] = None
+
 class ItemOrdemPonto(BaseModel):
     id: int
     ordem: int
@@ -139,7 +155,7 @@ def create_matricula(id: int, m: MatriculaCreate):
         raise _http_erro(e)
 
 @router.put("/matriculas/{mid}")
-def update_matricula(mid: int, m: MatriculaCreate):
+def update_matricula(mid: int, m: MatriculaUpdate):
     try:
         propriedade_id = atualizar_matricula(mid, m.model_dump(exclude_unset=True))
         _regerar_documentos_ativos(propriedade_id)
@@ -907,24 +923,73 @@ def post_vincular_ponto_matricula(id: int, payload: PontoVincularMatriculaPayloa
 
 @router.get("/matriculas/{mid}/auditoria")
 def auditar_perimetro_matricula(mid: int):
-    """Efetua a auditoria topológica completa de caminhamento e área real da matrícula rústica"""
+    """Efetua a auditoria topológica completa de caminhamento e área real da matrícula rústica."""
     mat_row = execute_query("SELECT * FROM matriculas WHERE id = ?", params=(mid,), fetch_one=True)
-    if not mat_row: 
+    if not mat_row:
         raise HTTPException(status_code=404, detail="Matrícula não cadastrada.")
     mat = dict(mat_row)
-    
+
+    desenho_id = mat.get("desenho_id")
+    if desenho_id is not None:
+        filtro_pontos = "(desenho_id = ? OR matricula_id = ?)"
+        params_pontos: tuple = (desenho_id, mid)
+        mats_grupo = [
+            dict(r) for r in (execute_query(
+                "SELECT id, numero_matricula, area_ha, area_sigef_ha, georreferenciamento FROM matriculas WHERE desenho_id = ? ORDER BY id ASC",
+                params=(desenho_id,),
+                fetch_all=True,
+            ) or [])
+        ] or [mat]
+    else:
+        mat_ref = mat.get("matricula_origem_desenho_id") or mid
+        filtro_pontos = "matricula_id = ?"
+        params_pontos = (mat_ref,)
+        mats_grupo = [
+            dict(r) for r in (execute_query(
+                "SELECT id, numero_matricula, area_ha, area_sigef_ha, georreferenciamento FROM matriculas WHERE id = ? OR matricula_origem_desenho_id = ? ORDER BY id ASC",
+                params=(mat_ref, mat_ref),
+                fetch_all=True,
+            ) or [])
+        ] or [mat]
+
     pontos_rows = execute_query(
-        "SELECT id, nome_vertice, lat, lon, alt, ordem_caminhamento FROM pontos WHERE matricula_id = ? AND (ignorar_poligono IS NULL OR ignorar_poligono = 0) AND (tipo_ponto IS NULL OR tipo_ponto != 'B') ORDER BY CASE WHEN ordem_caminhamento IS NULL OR ordem_caminhamento = 0 THEN 999999 ELSE ordem_caminhamento END ASC, id ASC",
-        params=(mid,), fetch_all=True
+        f"""
+        SELECT id, nome_vertice,
+               COALESCE(lat_corrigido, lat) AS lat,
+               COALESCE(lon_corrigido, lon) AS lon,
+               COALESCE(alt_corrigido, alt) AS alt,
+               ordem_caminhamento
+        FROM pontos
+        WHERE {filtro_pontos}
+          AND (ignorar_poligono IS NULL OR ignorar_poligono = 0)
+          AND (ponto_vizinho IS NULL OR ponto_vizinho = 0)
+          AND (tipo_ponto IS NULL OR tipo_ponto != 'B')
+        ORDER BY CASE WHEN ordem_caminhamento IS NULL OR ordem_caminhamento = 0 THEN 999999 ELSE ordem_caminhamento END ASC, id ASC
+        """,
+        params=params_pontos,
+        fetch_all=True,
     )
     if not pontos_rows:
         return {"sucesso": False, "erro": "Nenhum ponto geodésico cadastrado para esta matrícula."}
-        
+
     pontos = [dict(p) for p in pontos_rows]
-    
+    area_declarada_total = sum(float(m.get("area_ha") or 0.0) for m in mats_grupo)
+
+    from services.documentacao.cartorio.laudos_imovel import _analisar_area_sigef
     from services.processamento.sigef_validator import SigefValidator
-    res_auditoria = SigefValidator.auditar_poligonal_matricula(pontos, area_declarada_ha=mat.get("area_ha") or 0.0)
-    res_auditoria["area_sigef_ha"] = mat.get("area_sigef_ha")
+
+    analise_sigef = _analisar_area_sigef(mats_grupo, mat)
+    area_sigef_ref = analise_sigef["area_sigef"]
+
+    res_auditoria = SigefValidator.auditar_poligonal_matricula(pontos, area_declarada_ha=area_declarada_total)
+    res_auditoria["area_sigef_ha"] = area_sigef_ref
+    if area_sigef_ref is not None and area_sigef_ref > 0 and "area_ha" in res_auditoria:
+        diff_sigef = abs(float(res_auditoria["area_ha"]) - float(area_sigef_ref))
+        res_auditoria["discrepancia_sigef_ha"] = round(diff_sigef, 4)
+        res_auditoria["discrepancia_sigef_perc"] = round((diff_sigef / float(area_sigef_ref)) * 100.0, 2)
+    else:
+        res_auditoria["discrepancia_sigef_ha"] = None
+        res_auditoria["discrepancia_sigef_perc"] = None
     return res_auditoria
 
 

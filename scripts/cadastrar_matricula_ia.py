@@ -54,6 +54,20 @@ def limpar_numero_matricula(num: Any) -> str:
     return s
 
 
+def _parse_float_br(valor: Any) -> Optional[float]:
+    """Converte número ou texto numérico BR/EN ('1.234,5678' ou '1234.5678') em float."""
+    if valor is None or valor == "":
+        return None
+    if isinstance(valor, (int, float)):
+        return float(valor)
+    txt = str(valor).strip().replace(" ", "")
+    if not txt:
+        return None
+    if "," in txt:
+        txt = txt.replace(".", "").replace(",", ".")
+    return float(txt)
+
+
 def converter_area_para_hectares(dados: Dict[str, Any], uf: str = "PR") -> Optional[float]:
     """
     Calcula e normaliza a área em hectares a partir de diferentes unidades:
@@ -64,14 +78,16 @@ def converter_area_para_hectares(dados: Dict[str, Any], uf: str = "PR") -> Optio
       * Mineiro / Goiano / Norte: 1 alqueire = 4,84 ha = 48.400 m²
       * Baiano: 1 alqueire = 9,68 ha
     """
-    if dados.get("area_ha") is not None and float(dados.get("area_ha")) > 0:
-        return round(float(dados["area_ha"]), 4)
+    area_ha_num = _parse_float_br(dados.get("area_ha"))
+    if area_ha_num is not None and area_ha_num > 0:
+        return round(area_ha_num, 4)
 
-    if dados.get("area_m2") is not None and float(dados.get("area_m2")) > 0:
-        return round(float(dados["area_m2"]) / 10000.0, 4)
+    area_m2_num = _parse_float_br(dados.get("area_m2"))
+    if area_m2_num is not None and area_m2_num > 0:
+        return round(area_m2_num / 10000.0, 4)
 
-    area_alq = dados.get("area_alqueires")
-    if area_alq is not None and float(area_alq) > 0:
+    area_alq = _parse_float_br(dados.get("area_alqueires"))
+    if area_alq is not None and area_alq > 0:
         tipo_alq = str(dados.get("tipo_alqueire") or "").lower()
         uf_upper = str(uf or "").upper()
         
@@ -83,7 +99,7 @@ def converter_area_para_hectares(dados: Dict[str, Any], uf: str = "PR") -> Optio
             # Padrão Paraná / São Paulo / Sul
             fator = 2.42
             
-        return round(float(area_alq) * fator, 4)
+        return round(area_alq * fator, 4)
 
     return None
 
@@ -955,8 +971,13 @@ def processar_matricula_ia(
         or dados.get("memorial_descritivo")
         or dados.get("divisas_confrontacoes")
     )
-    area_sigef_raw = dados.get("area_sigef_ha")
-    area_sigef_ha = round(float(area_sigef_raw), 4) if area_sigef_raw not in (None, "") else None
+    area_sigef_raw = (
+        dados.get("area_sigef_ha")
+        if dados.get("area_sigef_ha") not in (None, "")
+        else (dados.get("area_certificada_ha") if dados.get("area_certificada_ha") not in (None, "") else dados.get("area_sigef"))
+    )
+    area_sigef_num = _parse_float_br(area_sigef_raw)
+    area_sigef_ha = round(area_sigef_num, 4) if area_sigef_num is not None and area_sigef_num > 0 else None
     cnm = _normalizar_texto_ou_json(dados.get("cnm"))
     municipio_loc = _normalizar_texto_ou_json(dados.get("municipio_localizacao") or dados.get("municipio_imovel") or municipio_informado)
     uf_loc_in = _normalizar_texto_ou_json(dados.get("uf_localizacao") or dados.get("uf_imovel") or dados.get("uf"))

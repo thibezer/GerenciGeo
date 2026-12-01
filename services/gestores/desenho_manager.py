@@ -9,6 +9,7 @@ sem hierarquia artificial Pai/Filha.
 import logging
 from typing import Optional
 from database.connection import DatabaseManager, execute_query
+from services.gestores.matricula_manager import ordenar_matriculas
 
 logger = logging.getLogger(__name__)
 
@@ -114,12 +115,11 @@ def listar_matriculas_do_desenho(desenho_id: int) -> list[dict]:
         SELECT id, propriedade_id, desenho_id, numero_matricula, denominacao, area_ha, area_sigef_ha
         FROM matriculas
         WHERE desenho_id = ?
-        ORDER BY id ASC
         """,
         params=(desenho_id,),
         fetch_all=True,
     )
-    return [dict(r) for r in rows] if rows else []
+    return ordenar_matriculas([dict(r) for r in rows] if rows else [])
 
 
 def listar_desenhos_da_propriedade(propriedade_id: int, levantamento_id: Optional[int] = None) -> list[dict]:
@@ -155,7 +155,7 @@ def listar_desenhos_da_propriedade(propriedade_id: int, levantamento_id: Optiona
         d = dict(dr)
         did = int(d["id"])
         contagem = contar_dados_desenho(did, levantamento_id=levantamento_id)
-        d["matriculas"] = mats_por_desenho.get(did, [])
+        d["matriculas"] = ordenar_matriculas(mats_por_desenho.get(did, []))
         d["qtd_matriculas"] = len(d["matriculas"])
         d["compartilhado"] = d["qtd_matriculas"] > 1
         d["qtd_pontos"] = contagem["pontos"]
@@ -380,8 +380,9 @@ def vincular_matriculas_ao_desenho(
                     cur.execute("DELETE FROM desenhos WHERE id = ?", (did,))
 
         if sincronizar_sigef:
-            from services.gestores.matricula_manager import sincronizar_sigef_no_desenho
+            from services.gestores.matricula_manager import sincronizar_area_sigef_no_desenho, sincronizar_sigef_no_desenho
             sincronizar_sigef_no_desenho(int(desenho_alvo), codigo_sigef=None, apenas_vazias=True, conn=conn)
+            sincronizar_area_sigef_no_desenho(int(desenho_alvo), area_sigef_ha=None, apenas_vazias=True, conn=conn)
 
         conn.commit()
 

@@ -1,6 +1,6 @@
 import type { CategoriaPropriedades, SeletorTipoItem } from './tipos';
 import type { Ponto, Confrontante } from '../painel_propriedades_helpers';
-import { formatarHa, textoDiferencaArea } from '../area_medida';
+import { formatarHa, textoDiferencaArea, textoDiferencaSigef } from '../area_medida';
 import type { AreaMedida } from '../area_medida';
 
 export function gerarPropriedadesGerais(ctx: any): {
@@ -75,9 +75,9 @@ export function gerarPropriedadesGerais(ctx: any): {
           rotulo: 'Área SIGEF',
           tipo: 'readonly',
           unidade: 'ha',
-          valor: matObj?.area_sigef_ha != null && matObj.area_sigef_ha !== ''
+          valor: matObj?.area_sigef_ha != null && matObj.area_sigef_ha !== '' && Number(matObj.area_sigef_ha) > 0
             ? formatarHa(Number(matObj.area_sigef_ha))
-            : '-',
+            : (areaMedida?.area_sigef_ha ? formatarHa(areaMedida.area_sigef_ha) : '-'),
           dica: 'Área exata certificada/calculada no SIGEF (cadastrada na matrícula).'
         },
         {
@@ -92,9 +92,16 @@ export function gerarPropriedadesGerais(ctx: any): {
         },
         {
           id: 'mat_area_diferenca',
-          rotulo: 'Diferença',
+          rotulo: 'Diferença (matrícula)',
           tipo: 'readonly',
           valor: areaMedida && areaMedida.area_declarada_ha > 0 ? textoDiferencaArea(areaMedida) : '-'
+        },
+        {
+          id: 'mat_area_diferenca_sigef',
+          rotulo: 'Diferença (SIGEF)',
+          tipo: 'readonly',
+          valor: areaMedida && areaMedida.area_sigef_ha ? textoDiferencaSigef(areaMedida) : '-',
+          dica: 'Diferença entre a área medida pelos vértices e a área certificada no SIGEF.'
         },
         {
           id: 'mat_perimetro',

@@ -16,6 +16,7 @@ import {
   filtrarPorSegmentoProp,
   contarSegmentosProp,
   ordenarPropriedades,
+  ordenarMatriculas,
   renderLinhasPropHtml
 } from './propriedades/propriedades_helpers';
 import type { SegmentoProp, CampoOrdemProp, DirecaoOrdem } from './propriedades/propriedades_helpers';
@@ -800,15 +801,18 @@ export const propriedadesRoute: RouteDef = {
        return r;
     };
 
-    // Formata o input decimal de área substituindo ponto por vírgula em tempo real
+    // Formata o input decimal de área aceitando separadores de milhar (ex.: 1.234,5678)
     const aplicarMascaraAreaDecimal = (e: Event) => {
        const t = e.target as HTMLInputElement;
-       // Permite apenas números, um ponto ou uma vírgula
        let val = t.value.replace(/[^\d.,]/g, '');
-       // Garante que só há um divisor decimal
-       const divisores = val.match(/[.,]/g);
-       if (divisores && divisores.length > 1) {
-          val = val.slice(0, -1);
+       if (val.includes(',')) {
+          const [inteiro, ...resto] = val.split(',');
+          val = `${inteiro},${resto.join('').replace(/\./g, '')}`;
+       } else {
+          const partes = val.split('.');
+          if (partes.length > 2) {
+             val = `${partes.slice(0, -1).join('')}.${partes[partes.length - 1]}`;
+          }
        }
        t.value = val;
     };
@@ -1690,7 +1694,7 @@ export const propriedadesRoute: RouteDef = {
              return;
           }
 
-          matriculasCache = Array.isArray(matriculas) ? matriculas : [];
+          matriculasCache = ordenarMatriculas(Array.isArray(matriculas) ? matriculas : []);
           atualizarSelectOrigemDesenho(matriculaSendoEditadaId);
 
           if (matriculasCache.length === 0) {
@@ -1811,7 +1815,7 @@ export const propriedadesRoute: RouteDef = {
                    </td>
                    <td class="px-3 py-1.5 text-right font-sans tabular-nums text-xs text-white/95 font-semibold whitespace-nowrap">
                       <span class="block">${areaFormatada} ha</span>
-                      ${m.area_sigef_ha != null && m.area_sigef_ha !== '' ? `<span class="block text-[9px] font-normal text-mint-vibrant" title="Área exata vinda do SIGEF">SIGEF: ${Number(m.area_sigef_ha).toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })} ha</span>` : ''}
+                      ${m.area_sigef_ha != null && m.area_sigef_ha !== '' && Number(m.area_sigef_ha) > 0 ? `<span class="block text-[9px] font-normal text-mint-vibrant" title="Área exata vinda do SIGEF">SIGEF: ${Number(m.area_sigef_ha).toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })} ha</span>` : ''}
                    </td>
                    <td class="px-3 py-1.5 text-[10px] leading-snug text-white/60 whitespace-nowrap">
                       <span class="block"><span class="text-white/35">CCIR</span> <span class="text-white/75 tabular-nums">${displayCcir}</span></span>
@@ -2037,17 +2041,34 @@ export const propriedadesRoute: RouteDef = {
        selectOrigemDesenhoEl.addEventListener('change', () => {
           atualizarEstadoSigefCompartilhado();
           const desenhoIdSel = selectOrigemDesenhoEl.value;
-          const inputSigef = document.getElementById('input-new-mat-georreferenciamento') as HTMLInputElement | null;
-          if (!desenhoIdSel || !inputSigef || inputSigef.value.trim()) return;
+          if (!desenhoIdSel) return;
+          const irmasDesenho = matriculasCache.filter(
+             m => m.desenho_id != null && String(m.desenho_id) === String(desenhoIdSel)
+          );
 
-          const codigos = Array.from(new Set(
-             matriculasCache
-                .filter(m => m.desenho_id != null && String(m.desenho_id) === String(desenhoIdSel))
-                .map(m => String(m.georreferenciamento || '').trim())
-                .filter(c => c.length > 0 && c.length <= 64 && !c.includes(' '))
-          ));
-          if (codigos.length === 1) {
-             inputSigef.value = aplicarMascaraUUIDMat(codigos[0]);
+          const inputSigef = document.getElementById('input-new-mat-georreferenciamento') as HTMLInputElement | null;
+          if (inputSigef && !inputSigef.value.trim()) {
+             const codigos = Array.from(new Set(
+                irmasDesenho
+                   .map(m => String(m.georreferenciamento || '').trim())
+                   .filter(c => c.length > 0 && c.length <= 64 && !c.includes(' '))
+             ));
+             if (codigos.length === 1) {
+                inputSigef.value = aplicarMascaraUUIDMat(codigos[0]);
+             }
+          }
+
+          const inputAreaSigef = document.getElementById('input-new-mat-area-sigef') as HTMLInputElement | null;
+          if (inputAreaSigef && !inputAreaSigef.value.trim()) {
+             const areasSigef = Array.from(new Set(
+                irmasDesenho
+                   .map(m => Number(m.area_sigef_ha))
+                   .filter(a => !isNaN(a) && a > 0)
+                   .map(a => a.toFixed(4))
+             ));
+             if (areasSigef.length === 1) {
+                inputAreaSigef.value = Number(areasSigef[0]).toString().replace('.', ',');
+             }
           }
        });
     }
@@ -2092,7 +2113,7 @@ export const propriedadesRoute: RouteDef = {
        
        // Área formatada com vírgula para manter compatibilidade visual
        (document.getElementById('input-new-mat-area') as HTMLInputElement).value = (m.area_ha || '').toString().replace('.', ',');
-       (document.getElementById('input-new-mat-area-sigef') as HTMLInputElement).value = m.area_sigef_ha != null && m.area_sigef_ha !== '' ? m.area_sigef_ha.toString().replace('.', ',') : '';
+       (document.getElementById('input-new-mat-area-sigef') as HTMLInputElement).value = m.area_sigef_ha != null && m.area_sigef_ha !== '' && Number(m.area_sigef_ha) > 0 ? m.area_sigef_ha.toString().replace('.', ',') : '';
        
        (document.getElementById('input-new-mat-ccir') as HTMLInputElement).value = m.ccir ? aplicarMascaraCCIRMat(m.ccir) : '';
        (document.getElementById('input-new-mat-itr') as HTMLInputElement).value = m.itr ? aplicarMascaraITRMat(m.itr) : '';
@@ -2164,8 +2185,8 @@ export const propriedadesRoute: RouteDef = {
           customAlert(`Preencha: ${faltando.join(', ')}.`);
           return;
        }
-       if (area_sigef_ha !== null && (isNaN(area_sigef_ha) || area_sigef_ha < 0)) {
-          customAlert('Área SIGEF (Ha) inválida.');
+       if (area_sigef_ha !== null && (isNaN(area_sigef_ha) || area_sigef_ha <= 0)) {
+          customAlert('Área SIGEF (Ha) deve ser maior que zero.');
           return;
        }
        if (valor_itr !== null && isNaN(valor_itr)) {

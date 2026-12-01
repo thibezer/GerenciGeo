@@ -8,6 +8,9 @@ export interface AreaMedida {
   area_declarada_ha: number;
   discrepancia_area_ha: number;
   discrepancia_area_perc: number;
+  area_sigef_ha: number | null;
+  discrepancia_sigef_ha: number | null;
+  discrepancia_sigef_perc: number | null;
   autointersecta: boolean;
 }
 
@@ -24,6 +27,14 @@ export function formatarHa(valor: number | null | undefined): string {
 export function textoDiferencaArea(a: AreaMedida): string {
   const sinal = a.area_ha >= a.area_declarada_ha ? '+' : '-';
   return `${sinal}${formatarHa(a.discrepancia_area_ha)} ha (${a.discrepancia_area_perc.toFixed(2).replace('.', ',')}%)`;
+}
+
+export function textoDiferencaSigef(a: AreaMedida): string {
+  if (a.area_sigef_ha == null || a.area_sigef_ha <= 0 || a.discrepancia_sigef_ha == null || a.discrepancia_sigef_perc == null) {
+    return '-';
+  }
+  const sinal = a.area_ha >= a.area_sigef_ha ? '+' : '-';
+  return `${sinal}${formatarHa(a.discrepancia_sigef_ha)} ha (${a.discrepancia_sigef_perc.toFixed(2).replace('.', ',')}%)`;
 }
 
 /** Busca a área medida da matrícula ativa, guarda no contexto e atualiza ribbon e painel. */
@@ -53,6 +64,9 @@ export async function atualizarAreaMedida(ctx: any): Promise<void> {
           area_declarada_ha: Number(d.area_declarada_ha) || 0,
           discrepancia_area_ha: d.discrepancia_area_ha ?? 0,
           discrepancia_area_perc: d.discrepancia_area_perc ?? 0,
+          area_sigef_ha: d.area_sigef_ha != null && Number(d.area_sigef_ha) > 0 ? Number(d.area_sigef_ha) : null,
+          discrepancia_sigef_ha: d.discrepancia_sigef_ha != null ? Number(d.discrepancia_sigef_ha) : null,
+          discrepancia_sigef_perc: d.discrepancia_sigef_perc != null ? Number(d.discrepancia_sigef_perc) : null,
           autointersecta: d.conforme_topologia_perimetral === false
         };
       }
@@ -82,7 +96,7 @@ function renderizarAreaMedidaRibbon(ctx: any): void {
   el.textContent = texto;
   el.title = a.autointersecta
     ? 'Atenção: a poligonal se autointersecta, a área pode estar incorreta.'
-    : `Área calculada pelos vértices da matrícula. Matrícula: ${formatarHa(a.area_declarada_ha)} ha`;
+    : `Área calculada pelos vértices da matrícula. Matrícula: ${formatarHa(a.area_declarada_ha)} ha${a.area_sigef_ha ? ` | SIGEF: ${formatarHa(a.area_sigef_ha)} ha (${textoDiferencaSigef(a)})` : ''}`;
   const alerta = a.autointersecta || (a.area_declarada_ha > 0 && a.discrepancia_area_perc > LIMITE_ALERTA_PERC);
   el.style.color = alerta ? '#fbbf24' : '';
 }

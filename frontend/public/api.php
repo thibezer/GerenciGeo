@@ -577,7 +577,13 @@ function ensureSchema(PDO $pdo): void {
     addColumnSafe($pdo, 'matriculas', 'cri_comarca', 'VARCHAR(150) NULL');
     addColumnSafe($pdo, 'matriculas', 'cri_circunscricao', 'VARCHAR(100) NULL');
     addColumnSafe($pdo, 'matriculas', 'valor_itr', 'DECIMAL(12,2) NULL');
-    addColumnSafe($pdo, 'matriculas', 'georreferenciamento', 'VARCHAR(50) NULL');
+    addColumnSafe($pdo, 'matriculas', 'georreferenciamento', 'TEXT NULL');
+    try {
+        $colGeo = $pdo->query("SHOW COLUMNS FROM `matriculas` LIKE 'georreferenciamento'")->fetch();
+        if ($colGeo && stripos((string)($colGeo['Type'] ?? ''), 'varchar(50)') !== false) {
+            $pdo->exec("ALTER TABLE `matriculas` MODIFY COLUMN `georreferenciamento` TEXT NULL");
+        }
+    } catch (Exception $eGeo) {}
     addColumnSafe($pdo, 'matriculas', 'matricula_origem_desenho_id', 'INT NULL');
     addColumnSafe($pdo, 'matriculas', 'cnm', 'VARCHAR(64) NULL');
     addColumnSafe($pdo, 'matriculas', 'municipio_localizacao', 'VARCHAR(150) NULL');
@@ -1217,6 +1223,49 @@ function emptyToNull($val) {
         return $t === '' ? null : $t;
     }
     return $val;
+}
+
+/**
+ * Ordenação natural crescente por numero_matricula (remove separadores de milhar como "19.798" -> 19798).
+ */
+function ordenarMatriculas(array $lista): array {
+    $tokenizar = static function (string $bruto): array {
+        $norm = preg_replace('/(?<=\d)\.(?=\d{3}(?:\D|$))/', '', $bruto);
+        preg_match_all('/\d+|\D+/u', $norm ?? $bruto, $m);
+        return $m[0] ?? [];
+    };
+
+    usort($lista, static function (array $a, array $b) use ($tokenizar): int {
+        $strA = trim((string)($a['numero_matricula'] ?? ($a['numero'] ?? '')));
+        $strB = trim((string)($b['numero_matricula'] ?? ($b['numero'] ?? '')));
+        if ($strA === '' && $strB !== '') return 1;
+        if ($strA !== '' && $strB === '') return -1;
+
+        $toksA = $tokenizar($strA);
+        $toksB = $tokenizar($strB);
+        $len = min(count($toksA), count($toksB));
+        for ($i = 0; $i < $len; $i++) {
+            $ta = $toksA[$i];
+            $tb = $toksB[$i];
+            $numA = ctype_digit($ta);
+            $numB = ctype_digit($tb);
+            if ($numA && $numB) {
+                $cmp = ((int)$ta) <=> ((int)$tb);
+                if ($cmp !== 0) return $cmp;
+            } elseif ($numA !== $numB) {
+                return $numA ? -1 : 1;
+            } else {
+                $cmp = strcmp(mb_strtolower($ta, 'UTF-8'), mb_strtolower($tb, 'UTF-8'));
+                if ($cmp !== 0) return $cmp;
+            }
+        }
+        $cmpLen = count($toksA) <=> count($toksB);
+        if ($cmpLen !== 0) return $cmpLen;
+        $cmpRaw = strcmp(mb_strtolower($strA, 'UTF-8'), mb_strtolower($strB, 'UTF-8'));
+        if ($cmpRaw !== 0) return $cmpRaw;
+        return ((int)($a['id'] ?? 0)) <=> ((int)($b['id'] ?? 0));
+    });
+    return $lista;
 }
 
 /**
@@ -2702,9 +2751,9 @@ if (preg_match('#^/propriedades(?:/([0-9]+))?(?:/([a-zA-Z0-9_-]+)(?:/([0-9]+))?)
 
     // GET /propriedades/{id}/matriculas
     if ($method === 'GET' && $propId && $subResource === 'matriculas') {
-        $stmt = $pdo->prepare("SELECT m.*, d.nome as desenho_nome, COALESCE(m.numero, m.numero_matricula) as numero, COALESCE(m.numero_matricula, m.numero) as numero_matricula FROM matriculas m LEFT JOIN desenhos d ON m.desenho_id = d.id WHERE m.propriedade_id = ? ORDER BY m.id ASC");
+        $stmt = $pdo->prepare("SELECT m.*, d.nome as desenho_nome, COALESCE(m.numero, m.numero_matricula) as numero, COALESCE(m.numero_matricula, m.numero) as numero_matricula FROM matriculas m LEFT JOIN desenhos d ON m.desenho_id = d.id WHERE m.propriedade_id = ?");
         $stmt->execute([$propId]);
-        jsonResponse($stmt->fetchAll());
+        jsonResponse(ordenarMatriculas($stmt->fetchAll()));
     }
 
     // GET /propriedades/{id}/desenhos
@@ -2722,7 +2771,7 @@ if (preg_match('#^/propriedades(?:/([0-9]+))?(?:/([a-zA-Z0-9_-]+)(?:/([0-9]+))?)
         }
         foreach ($desenhos as &$d) {
             $did = (int)$d['id'];
-            $d['matriculas'] = $matsPorDes[$did] ?? [];
+            $d['matriculas'] = ordenarMatriculas($matsPorDes[$did] ?? []);
             $d['qtd_matriculas'] = count($d['matriculas']);
             $d['compartilhado'] = $d['qtd_matriculas'] > 1;
             $stC = $pdo->prepare("SELECT (SELECT COUNT(*) FROM pontos WHERE desenho_id = ?) as pts, (SELECT COUNT(*) FROM segmentos WHERE desenho_id = ?) as segs, (SELECT COUNT(*) FROM banco_pontos WHERE desenho_id = ?) as bps");
@@ -2741,7 +2790,8 @@ if (preg_match('#^/propriedades(?:/([0-9]+))?(?:/([a-zA-Z0-9_-]+)(?:/([0-9]+))?)
         $input = getJsonInput();
         $numero = trim($input['numero'] ?? ($input['numero_matricula'] ?? ''));
         $area = (float)($input['area_registrada_ha'] ?? ($input['area_ha'] ?? 0));
-        $areaSigef = isset($input['area_sigef_ha']) && $input['area_sigef_ha'] !== '' ? (float)$input['area_sigef_ha'] : null;
+        $areaSigefRaw = isset($input['area_sigef_ha']) && $input['area_sigef_ha'] !== '' ? (float)$input['area_sigef_ha'] : null;
+        $areaSigef = ($areaSigefRaw !== null && $areaSigefRaw > 0) ? round($areaSigefRaw, 4) : null;
         $valorItr = isset($input['valor_itr']) && $input['valor_itr'] !== '' ? (float)$input['valor_itr'] : null;
         $desenhoId = isset($input['desenho_id']) && $input['desenho_id'] !== '' ? (int)$input['desenho_id'] : null;
         $matOrigem = isset($input['matricula_origem_desenho_id']) && $input['matricula_origem_desenho_id'] !== '' ? (int)$input['matricula_origem_desenho_id'] : null;
@@ -2797,6 +2847,7 @@ if (preg_match('#^/propriedades(?:/([0-9]+))?(?:/([a-zA-Z0-9_-]+)(?:/([0-9]+))?)
         } elseif ($georref === null) {
             ggSincronizarSigefNoDesenho($pdo, $desenhoId, null, null, true);
         }
+        ggSincronizarAreaSigefNoDesenho($pdo, $desenhoId, $areaSigef, $areaSigef !== null ? $newMatId : null, true);
         touchCloudSyncTimestamp($pdo);
         jsonResponse(['id' => $newMatId, 'desenho_id' => $desenhoId, 'message' => 'Matrícula criada com sucesso!'], 201);
     }
@@ -3126,6 +3177,46 @@ function ggSincronizarSigefNoDesenho(PDO $pdo, ?int $desenhoId, ?string $codigoS
     $pdo->prepare($sql)->execute($params);
 }
 
+function ggSincronizarAreaSigefNoDesenho(PDO $pdo, ?int $desenhoId, ?float $areaSigefHa = null, ?int $excluirMatriculaId = null, bool $apenasVazias = true): void {
+    if (!$desenhoId) return;
+    $stCod = $pdo->prepare("SELECT DISTINCT TRIM(georreferenciamento) AS cod FROM matriculas WHERE desenho_id = ? AND georreferenciamento IS NOT NULL AND TRIM(georreferenciamento) != ''");
+    $stCod->execute([$desenhoId]);
+    $codigos = array_values(array_filter(array_map(fn($r) => (string)$r['cod'], $stCod->fetchAll()), fn($c) => ggPareceCodigoSigef($c)));
+    if (count($codigos) > 1) return;
+
+    $areaAlvo = ($areaSigefHa !== null && $areaSigefHa > 0) ? round($areaSigefHa, 4) : null;
+    if ($areaAlvo === null) {
+        $stAreas = $pdo->prepare("SELECT area_sigef_ha FROM matriculas WHERE desenho_id = ? AND area_sigef_ha IS NOT NULL AND area_sigef_ha > 0");
+        $stAreas->execute([$desenhoId]);
+        $distintos = [];
+        foreach ($stAreas->fetchAll() as $row) {
+            $v = round((float)$row['area_sigef_ha'], 4);
+            $jaExiste = false;
+            foreach ($distintos as $d) {
+                if (abs($v - $d) < 1e-4) { $jaExiste = true; break; }
+            }
+            if (!$jaExiste) $distintos[] = $v;
+        }
+        if (count($distintos) !== 1) return;
+        $areaAlvo = $distintos[0];
+        $apenasVazias = true;
+    }
+
+    $sql = "UPDATE matriculas SET area_sigef_ha = ? WHERE desenho_id = ?";
+    $params = [$areaAlvo, $desenhoId];
+    if ($excluirMatriculaId !== null) {
+        $sql .= " AND id != ?";
+        $params[] = $excluirMatriculaId;
+    }
+    if ($apenasVazias) {
+        $sql .= " AND (area_sigef_ha IS NULL OR area_sigef_ha <= 0)";
+    } else {
+        $sql .= " AND (area_sigef_ha IS NULL OR ABS(area_sigef_ha - ?) >= 0.0001)";
+        $params[] = $areaAlvo;
+    }
+    $pdo->prepare($sql)->execute($params);
+}
+
 // 3. ROTAS DE MATRÍCULAS
 if (preg_match('#^/matriculas/([0-9]+)(?:/([a-zA-Z0-9_-]+))?$#', $route, $matches)) {
     $matId = (int)$matches[1];
@@ -3146,7 +3237,8 @@ if (preg_match('#^/matriculas/([0-9]+)(?:/([a-zA-Z0-9_-]+))?$#', $route, $matche
 
         $num = $input['numero'] ?? ($input['numero_matricula'] ?? null);
         $temAreaSigef = array_key_exists('area_sigef_ha', $input);
-        $areaSigefVal = $temAreaSigef && $input['area_sigef_ha'] !== null && $input['area_sigef_ha'] !== '' ? (float)$input['area_sigef_ha'] : null;
+        $areaSigefRaw = $temAreaSigef && $input['area_sigef_ha'] !== null && $input['area_sigef_ha'] !== '' ? (float)$input['area_sigef_ha'] : null;
+        $areaSigefVal = ($areaSigefRaw !== null && $areaSigefRaw > 0) ? round($areaSigefRaw, 4) : null;
         $valorItr = isset($input['valor_itr']) && $input['valor_itr'] !== '' ? (float)$input['valor_itr'] : null;
         $temGeorref = array_key_exists('georreferenciamento', $input);
         $georrefVal = $temGeorref && $input['georreferenciamento'] !== null && trim((string)$input['georreferenciamento']) !== '' ? trim((string)$input['georreferenciamento']) : null;
@@ -3185,6 +3277,11 @@ if (preg_match('#^/matriculas/([0-9]+)(?:/([a-zA-Z0-9_-]+))?$#', $route, $matche
                 ggSincronizarSigefNoDesenho($pdo, $desenhoFinal, $georrefVal, $matId, false);
             } elseif ($temDesenhoId && $desenhoFinal !== $desenhoAntes && ($temGeorref ? $georrefVal === null : trim((string)($atualMat['georreferenciamento'] ?? '')) === '')) {
                 ggSincronizarSigefNoDesenho($pdo, $desenhoFinal, null, null, true);
+            }
+            if ($temAreaSigef && $areaSigefVal !== null) {
+                ggSincronizarAreaSigefNoDesenho($pdo, $desenhoFinal, $areaSigefVal, $matId, false);
+            } elseif ($temDesenhoId && $desenhoFinal !== $desenhoAntes && (!$temAreaSigef || $areaSigefVal === null)) {
+                ggSincronizarAreaSigefNoDesenho($pdo, $desenhoFinal, null, null, true);
             }
         }
         touchCloudSyncTimestamp($pdo);
@@ -3305,6 +3402,7 @@ if ($route === '/desenhos/vincular' && $method === 'POST') {
         $pdo->prepare("UPDATE desenhos SET nome = ? WHERE id = ?")->execute([$nomeDes, $desTarget]);
     }
     ggSincronizarSigefNoDesenho($pdo, $desTarget, null, null, true);
+    ggSincronizarAreaSigefNoDesenho($pdo, $desTarget, null, null, true);
     touchCloudSyncTimestamp($pdo);
     jsonResponse(['sucesso' => true, 'desenho_id' => $desTarget, 'propriedade_id' => $propAlvo]);
 }
@@ -3345,9 +3443,9 @@ if (preg_match('#^/levantamentos(?:/([0-9]+))?(?:/([a-zA-Z0-9_-]+))?$#', $route,
 
     // GET /levantamentos/{id}/matriculas
     if ($method === 'GET' && $levId && $action === 'matriculas') {
-        $stmt = $pdo->prepare("SELECT m.*, d.nome as desenho_nome, COALESCE(m.numero, m.numero_matricula) as numero FROM matriculas m LEFT JOIN desenhos d ON m.desenho_id = d.id JOIN levantamentos l ON m.propriedade_id = l.propriedade_id WHERE l.id = ? ORDER BY m.id ASC");
+        $stmt = $pdo->prepare("SELECT m.*, d.nome as desenho_nome, COALESCE(m.numero, m.numero_matricula) as numero, COALESCE(m.numero_matricula, m.numero) as numero_matricula FROM matriculas m LEFT JOIN desenhos d ON m.desenho_id = d.id JOIN levantamentos l ON m.propriedade_id = l.propriedade_id WHERE l.id = ?");
         $stmt->execute([$levId]);
-        jsonResponse($stmt->fetchAll());
+        jsonResponse(ordenarMatriculas($stmt->fetchAll()));
     }
 
     // POST /levantamentos/{id}/compartilhar
