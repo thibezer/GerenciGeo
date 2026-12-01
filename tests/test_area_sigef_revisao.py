@@ -222,6 +222,42 @@ class TestAuditoriaApiESincronizacaoSigef(unittest.TestCase):
         self.assertAlmostEqual(res["area_registrada_ha"], 1200.5, places=4)
         self.assertAlmostEqual(res["area_sigef_ha"], 1205.1234, places=4)
 
+    def test_desenho_como_fonte_unica_e_desvincular_nao_vaza_sigef(self):
+        r_prop = self.client.post("/propriedades", json={"nome_propriedade": "Prop Desenho Sigef", "municipio": "Umuarama", "uf": "PR"})
+        prop_id = r_prop.json()["id"]
+
+        r1 = self.client.post(f"/propriedades/{prop_id}/matriculas", json={"numero_matricula": "D-1", "area_ha": 10.0})
+        m1_id = r1.json()["id"]
+        des_id = execute_query("SELECT desenho_id FROM matriculas WHERE id = ?", params=(m1_id,), fetch_one=True)["desenho_id"]
+        r2 = self.client.post(f"/propriedades/{prop_id}/matriculas", json={"numero_matricula": "D-2", "area_ha": 15.0, "desenho_id": des_id})
+        m2_id = r2.json()["id"]
+
+        # Salva código e área SIGEF diretamente no desenho
+        r_put_des = self.client.put(f"/desenhos/{des_id}", json={"codigo_sigef": "UUID-GLEBA-1", "area_sigef_ha": 25.4321})
+        self.assertEqual(r_put_des.status_code, 200, r_put_des.text)
+
+        des_row = execute_query("SELECT codigo_sigef, area_sigef_ha FROM desenhos WHERE id = ?", params=(des_id,), fetch_one=True)
+        self.assertEqual(des_row["codigo_sigef"], "UUID-GLEBA-1")
+        self.assertAlmostEqual(des_row["area_sigef_ha"], 25.4321, places=4)
+
+        # Upload de Memorial SIGEF direto no desenho fica acessível também pela matrícula irmã
+        r_up = self.client.post(f"/desenhos/{des_id}/sigef/memorial", files={"file": ("mem_gleba.pdf", b"%PDF-1.4 gleba", "application/pdf")})
+        self.assertEqual(r_up.status_code, 200, r_up.text)
+        r_dl_m2 = self.client.get(f"/matriculas/{m2_id}/sigef/memorial")
+        self.assertEqual(r_dl_m2.status_code, 200)
+        self.assertIn(b"gleba", r_dl_m2.content)
+
+        # Desvincular m2 sem copiar geometria não deve vazar o SIGEF da gleba para m2
+        r_desv = self.client.post(f"/matriculas/{m2_id}/desvincular-desenho", json={"copiar_geometria": False})
+        self.assertEqual(r_desv.status_code, 200, r_desv.text)
+        m2_apos = execute_query("SELECT desenho_id, georreferenciamento, area_sigef_ha FROM matriculas WHERE id = ?", params=(m2_id,), fetch_one=True)
+        self.assertNotEqual(m2_apos["desenho_id"], des_id)
+        self.assertIsNone(m2_apos["georreferenciamento"])
+        self.assertIsNone(m2_apos["area_sigef_ha"])
+
+        # Limpeza do arquivo gerado
+        self.client.delete(f"/desenhos/{des_id}/sigef/memorial")
+
 
 if __name__ == "__main__":
     unittest.main()

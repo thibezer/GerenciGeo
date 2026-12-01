@@ -559,6 +559,11 @@ function ensureSchema(PDO $pdo): void {
     addColumnSafe($pdo, 'propriedades', 'caminho_arquivo_car', 'VARCHAR(255) NULL');
     addColumnSafe($pdo, 'propriedades', 'caminho_arquivo_ccir', 'VARCHAR(255) NULL');
 
+    addColumnSafe($pdo, 'desenhos', 'codigo_sigef', 'VARCHAR(100) NULL');
+    addColumnSafe($pdo, 'desenhos', 'area_sigef_ha', 'DECIMAL(12,4) NULL');
+    addColumnSafe($pdo, 'desenhos', 'caminho_arquivo_memorial_sigef', 'VARCHAR(255) NULL');
+    addColumnSafe($pdo, 'desenhos', 'caminho_arquivo_mapa_sigef', 'VARCHAR(255) NULL');
+
     addColumnSafe($pdo, 'matriculas', 'desenho_id', 'INT NULL');
     addColumnSafe($pdo, 'matriculas', 'numero', 'VARCHAR(100) NULL');
     addColumnSafe($pdo, 'matriculas', 'numero_matricula', 'VARCHAR(100) NULL');
@@ -846,6 +851,10 @@ function ensureSyncSchema(PDO $pdo): string {
         ['matriculas', 'valor_itr', 'DOUBLE NULL'],
         ['matriculas', 'matricula_origem_desenho_id', 'INT NULL'],
         ['matriculas', 'desenho_id', 'INT NULL'],
+        ['desenhos', 'codigo_sigef', 'VARCHAR(100) NULL'],
+        ['desenhos', 'area_sigef_ha', 'DECIMAL(12,4) NULL'],
+        ['desenhos', 'caminho_arquivo_memorial_sigef', 'VARCHAR(255) NULL'],
+        ['desenhos', 'caminho_arquivo_mapa_sigef', 'VARCHAR(255) NULL'],
         ['pontos', 'desenho_id', 'INT NULL'],
         ['segmentos', 'desenho_id', 'INT NULL'],
         ['banco_pontos', 'desenho_id', 'INT NULL'],
@@ -2751,14 +2760,14 @@ if (preg_match('#^/propriedades(?:/([0-9]+))?(?:/([a-zA-Z0-9_-]+)(?:/([0-9]+))?)
 
     // GET /propriedades/{id}/matriculas
     if ($method === 'GET' && $propId && $subResource === 'matriculas') {
-        $stmt = $pdo->prepare("SELECT m.*, d.nome as desenho_nome, COALESCE(m.numero, m.numero_matricula) as numero, COALESCE(m.numero_matricula, m.numero) as numero_matricula FROM matriculas m LEFT JOIN desenhos d ON m.desenho_id = d.id WHERE m.propriedade_id = ?");
+        $stmt = $pdo->prepare("SELECT m.*, d.nome as desenho_nome, d.codigo_sigef as desenho_codigo_sigef, d.area_sigef_ha as desenho_area_sigef_ha, COALESCE(m.numero, m.numero_matricula) as numero, COALESCE(m.numero_matricula, m.numero) as numero_matricula FROM matriculas m LEFT JOIN desenhos d ON m.desenho_id = d.id WHERE m.propriedade_id = ?");
         $stmt->execute([$propId]);
         jsonResponse(ordenarMatriculas($stmt->fetchAll()));
     }
 
     // GET /propriedades/{id}/desenhos
     if ($method === 'GET' && $propId && $subResource === 'desenhos') {
-        $stDes = $pdo->prepare("SELECT id, propriedade_id, nome, created_at FROM desenhos WHERE propriedade_id = ? ORDER BY id ASC");
+        $stDes = $pdo->prepare("SELECT id, propriedade_id, nome, codigo_sigef, area_sigef_ha, caminho_arquivo_memorial_sigef, caminho_arquivo_mapa_sigef, created_at FROM desenhos WHERE propriedade_id = ? ORDER BY id ASC");
         $stDes->execute([$propId]);
         $desenhos = $stDes->fetchAll();
         $stMat = $pdo->prepare("SELECT id, propriedade_id, desenho_id, COALESCE(numero_matricula, numero) as numero_matricula, denominacao, area_ha, area_sigef_ha FROM matriculas WHERE propriedade_id = ? ORDER BY id ASC");
@@ -3175,6 +3184,7 @@ function ggSincronizarSigefNoDesenho(PDO $pdo, ?int $desenhoId, ?string $codigoS
         $params[] = $codigoAlvo;
     }
     $pdo->prepare($sql)->execute($params);
+    $pdo->prepare("UPDATE desenhos SET codigo_sigef = ? WHERE id = ?")->execute([$codigoAlvo, $desenhoId]);
 }
 
 function ggSincronizarAreaSigefNoDesenho(PDO $pdo, ?int $desenhoId, ?float $areaSigefHa = null, ?int $excluirMatriculaId = null, bool $apenasVazias = true): void {
@@ -3215,6 +3225,7 @@ function ggSincronizarAreaSigefNoDesenho(PDO $pdo, ?int $desenhoId, ?float $area
         $params[] = $areaAlvo;
     }
     $pdo->prepare($sql)->execute($params);
+    $pdo->prepare("UPDATE desenhos SET area_sigef_ha = ? WHERE id = ?")->execute([$areaAlvo, $desenhoId]);
 }
 
 // 3. ROTAS DE MATRÍCULAS
@@ -3409,10 +3420,50 @@ if ($route === '/desenhos/vincular' && $method === 'POST') {
 if (preg_match('#^/desenhos/([0-9]+)$#', $route, $mDes) && $method === 'PUT') {
     $did = (int)$mDes[1];
     $input = getJsonInput();
-    $nomeDes = trim((string)($input['nome'] ?? '')) ?: null;
-    $pdo->prepare("UPDATE desenhos SET nome = ? WHERE id = ?")->execute([$nomeDes, $did]);
+    $stDes = $pdo->prepare("SELECT id, propriedade_id, nome, codigo_sigef, area_sigef_ha FROM desenhos WHERE id = ?");
+    $stDes->execute([$did]);
+    $atualDes = $stDes->fetch();
+    if (!$atualDes) jsonResponse(['error' => 'Desenho não encontrado.'], 404);
+
+    $sets = [];
+    $params = [];
+    $nomeDes = $atualDes['nome'];
+    if (array_key_exists('nome', $input)) {
+        $nomeDes = trim((string)($input['nome'] ?? '')) ?: null;
+        $sets[] = "nome = ?";
+        $params[] = $nomeDes;
+    }
+    $codSigef = $atualDes['codigo_sigef'];
+    if (array_key_exists('codigo_sigef', $input)) {
+        $codSigef = trim((string)($input['codigo_sigef'] ?? '')) ?: null;
+        $sets[] = "codigo_sigef = ?";
+        $params[] = $codSigef;
+    }
+    $areaSigef = $atualDes['area_sigef_ha'] !== null ? (float)$atualDes['area_sigef_ha'] : null;
+    if (array_key_exists('area_sigef_ha', $input)) {
+        $rawA = ($input['area_sigef_ha'] !== null && $input['area_sigef_ha'] !== '') ? (float)$input['area_sigef_ha'] : null;
+        $areaSigef = ($rawA !== null && $rawA > 0) ? round($rawA, 4) : null;
+        $sets[] = "area_sigef_ha = ?";
+        $params[] = $areaSigef;
+    }
+    if (!empty($sets)) {
+        $params[] = $did;
+        $pdo->prepare("UPDATE desenhos SET " . implode(', ', $sets) . " WHERE id = ?")->execute($params);
+    }
+
+    $stCodM = $pdo->prepare("SELECT DISTINCT TRIM(georreferenciamento) AS cod FROM matriculas WHERE desenho_id = ? AND georreferenciamento IS NOT NULL AND TRIM(georreferenciamento) != ''");
+    $stCodM->execute([$did]);
+    $codsM = array_values(array_filter(array_map(fn($r) => (string)$r['cod'], $stCodM->fetchAll()), fn($c) => ggPareceCodigoSigef($c)));
+    if (count($codsM) <= 1) {
+        if (array_key_exists('codigo_sigef', $input)) {
+            $pdo->prepare("UPDATE matriculas SET georreferenciamento = ? WHERE desenho_id = ?")->execute([$codSigef, $did]);
+        }
+        if (array_key_exists('area_sigef_ha', $input)) {
+            $pdo->prepare("UPDATE matriculas SET area_sigef_ha = ? WHERE desenho_id = ?")->execute([$areaSigef, $did]);
+        }
+    }
     touchCloudSyncTimestamp($pdo);
-    jsonResponse(['id' => $did, 'nome' => $nomeDes]);
+    jsonResponse(['id' => $did, 'nome' => $nomeDes, 'codigo_sigef' => $codSigef, 'area_sigef_ha' => $areaSigef]);
 }
 
 // 4. ROTAS DE LEVANTAMENTOS
@@ -3443,7 +3494,7 @@ if (preg_match('#^/levantamentos(?:/([0-9]+))?(?:/([a-zA-Z0-9_-]+))?$#', $route,
 
     // GET /levantamentos/{id}/matriculas
     if ($method === 'GET' && $levId && $action === 'matriculas') {
-        $stmt = $pdo->prepare("SELECT m.*, d.nome as desenho_nome, COALESCE(m.numero, m.numero_matricula) as numero, COALESCE(m.numero_matricula, m.numero) as numero_matricula FROM matriculas m LEFT JOIN desenhos d ON m.desenho_id = d.id JOIN levantamentos l ON m.propriedade_id = l.propriedade_id WHERE l.id = ?");
+        $stmt = $pdo->prepare("SELECT m.*, d.nome as desenho_nome, d.codigo_sigef as desenho_codigo_sigef, d.area_sigef_ha as desenho_area_sigef_ha, COALESCE(m.numero, m.numero_matricula) as numero, COALESCE(m.numero_matricula, m.numero) as numero_matricula FROM matriculas m LEFT JOIN desenhos d ON m.desenho_id = d.id JOIN levantamentos l ON m.propriedade_id = l.propriedade_id WHERE l.id = ?");
         $stmt->execute([$levId]);
         jsonResponse(ordenarMatriculas($stmt->fetchAll()));
     }

@@ -78,7 +78,15 @@ def obter_dados_comuns(lev_id: int, matricula_id: int) -> dict:
     mat_data = dict(row_mat)
 
     desenho_id = mat_data.get("desenho_id")
+    desenho_data = None
     if desenho_id is not None:
+        row_des = execute_query(
+            "SELECT id, nome, codigo_sigef, area_sigef_ha, caminho_arquivo_memorial_sigef, caminho_arquivo_mapa_sigef FROM desenhos WHERE id = ?",
+            params=(desenho_id,),
+            fetch_one=True,
+        )
+        if row_des:
+            desenho_data = dict(row_des)
         rows_grupo = execute_query(
             """
             SELECT m.id, m.desenho_id, m.numero_matricula, m.area_ha, m.area_sigef_ha, m.denominacao, m.georreferenciamento,
@@ -163,6 +171,7 @@ def obter_dados_comuns(lev_id: int, matricula_id: int) -> dict:
         "lev": lev_data,
         "prop": prop_data,
         "mat": mat_data,
+        "desenho": desenho_data,
         "owners": owners,
         "grupo_matriculas": matriculas_grupo,
         "desenho_id": desenho_id,

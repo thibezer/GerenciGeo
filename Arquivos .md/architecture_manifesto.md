@@ -152,6 +152,19 @@ CREATE TABLE IF NOT EXISTS propriedade_clientes (
     CHECK (quota_participacao > 0 AND quota_participacao <= 100.00)
 );
 
+-- 6b. desenhos (Escopo Geodésico / Parcela Física Compartilhada — 1 ou N matrículas)
+CREATE TABLE IF NOT EXISTS desenhos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    propriedade_id INTEGER NOT NULL,
+    nome TEXT,
+    codigo_sigef TEXT, -- UUID da parcela certificada no SIGEF (fonte única para gleba unificada)
+    area_sigef_ha DECIMAL(12,4), -- Área exata medida/certificada no SIGEF (ha)
+    caminho_arquivo_memorial_sigef TEXT, -- Memorial Descritivo Oficial SIGEF
+    caminho_arquivo_mapa_sigef TEXT, -- Mapa/Planta Oficial SIGEF
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (propriedade_id) REFERENCES propriedades(id) ON DELETE CASCADE
+);
+
 -- 7. matriculas (Escopo Jurídico CRI - Frações de Terra)
 CREATE TABLE IF NOT EXISTS matriculas (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

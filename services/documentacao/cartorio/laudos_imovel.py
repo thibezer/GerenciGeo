@@ -107,12 +107,14 @@ def _area_sigef_ou_matricula(mat: dict):
     return mat.get("area_ha")
 
 
-def _analisar_area_sigef(mats: list, mat_principal: dict | None = None) -> dict:
+def _analisar_area_sigef(mats: list, mat_principal: dict | None = None, desenho: dict | None = None) -> dict:
     """
     Consolida a área SIGEF de uma matrícula ou grupo de matrículas sem somar valores repetidos
     em glebas unificadas nem descartar áreas registradas quando parte das parcelas não tem SIGEF.
+    Quando `desenho` possui `area_sigef_ha > 0` e não há múltiplos códigos SIGEF distintos nas matrículas,
+    o valor do desenho atua como fonte única da verdade.
     """
-    codigos = _codigos_sigef(mats)
+    codigos = _codigos_sigef(mats, desenho=desenho)
     eh_unificada = len(mats) > 1 and len(codigos) <= 1
 
     valores_sigef: list[tuple[dict, float]] = []
@@ -121,8 +123,17 @@ def _analisar_area_sigef(mats: list, mat_principal: dict | None = None) -> dict:
         if v is not None:
             valores_sigef.append((m, v))
 
+    v_desenho = None
+    if desenho and desenho.get("area_sigef_ha") is not None:
+        try:
+            num_d = float(desenho["area_sigef_ha"])
+            if num_d > 0:
+                v_desenho = num_d
+        except (TypeError, ValueError):
+            pass
+
     if len(mats) <= 1:
-        v_unico = valores_sigef[0][1] if valores_sigef else None
+        v_unico = v_desenho if v_desenho is not None else (valores_sigef[0][1] if valores_sigef else None)
         area_reg = _area_total(mats)
         return {
             "eh_unificada": False,
@@ -134,6 +145,15 @@ def _analisar_area_sigef(mats: list, mat_principal: dict | None = None) -> dict:
         }
 
     if eh_unificada:
+        if v_desenho is not None:
+            return {
+                "eh_unificada": True,
+                "area_sigef": v_desenho,
+                "area_efetiva": v_desenho,
+                "usou_fallback_registrada": False,
+                "matriculas_sem_sigef": [],
+                "divergencia_unificada": [],
+            }
         valores_distintos: list[float] = []
         v_principal = _valor_sigef_positivo(mat_principal) if mat_principal else None
         if v_principal is not None:
@@ -305,13 +325,17 @@ def _juntar_qualificacoes(qualificacoes: list[str]) -> str:
     return ";<br>".join(qualificacoes[:-1]) + ";<br>e " + qualificacoes[-1]
 
 
-def _codigos_sigef(mats: list) -> list[str]:
-    """Códigos de certificação SIGEF distintos cadastrados nas matrículas (a gleba unificada tem uma só poligonal)."""
+def _codigos_sigef(mats: list, desenho: dict | None = None) -> list[str]:
+    """Códigos de certificação SIGEF distintos (prioriza o código do desenho quando único/unificado)."""
     vistos: list[str] = []
     for m in mats:
         c = valor_preenchido(m.get("georreferenciamento"))
         if c and c not in vistos:
             vistos.append(c)
+    if len(vistos) <= 1 and desenho:
+        c_des = valor_preenchido(desenho.get("codigo_sigef"))
+        if c_des and c_des not in vistos:
+            vistos.insert(0, c_des)
     return vistos
 
 
@@ -657,8 +681,9 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
     municipio_uf = f"{esc(_municipio(dados))}/{esc(_uf(dados))}"
 
     mats = _mats(dados)
+    desenho = dados.get("desenho")
     mat_desenho_id = dados.get("matricula_desenho_id") or matricula_id
-    analise_sigef = _analisar_area_sigef(mats, dados.get("mat"))
+    analise_sigef = _analisar_area_sigef(mats, dados.get("mat"), desenho=desenho)
     aviso_pendencias_html = _renderizar_banner_avisos(
         _avisos_area_sigef(analise_sigef),
         "Atenção (não impresso) — Área SIGEF pendente ou divergente:",
@@ -923,7 +948,8 @@ def gerar_termo_responsabilidade_sigef_html(lev_id: int, matricula_id: int, nume
     municipio_cartorio = valor_preenchido(dados["mat"].get("cri_comarca")) or _municipio(dados)
 
     mats = _mats(dados)
-    analise_sigef = _analisar_area_sigef(mats, dados.get("mat"))
+    desenho = dados.get("desenho")
+    analise_sigef = _analisar_area_sigef(mats, dados.get("mat"), desenho=desenho)
     aviso_pendencias_html = _renderizar_banner_avisos(
         _avisos_area_sigef(analise_sigef),
         "Atenção (não impresso) — Área SIGEF pendente ou divergente:",
@@ -931,7 +957,7 @@ def gerar_termo_responsabilidade_sigef_html(lev_id: int, matricula_id: int, nume
 
     if len(mats) > 1:
         prop_nome = valor_preenchido(dados["prop"].get("nome_propriedade")) or "_____"
-        codigos_sigef = _codigos_sigef(mats)
+        codigos_sigef = _codigos_sigef(mats, desenho=desenho)
         area_total_str = formatar_area_ha(analise_sigef["area_efetiva"], 2)
         nome_lote = _nome_lote_unificado(dados, _lista_mats_str(dados, mats))
 

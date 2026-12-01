@@ -166,6 +166,10 @@ def create_tables(conn):
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             propriedade_id INTEGER NOT NULL,
             nome TEXT,
+            codigo_sigef TEXT,
+            area_sigef_ha REAL,
+            caminho_arquivo_memorial_sigef TEXT,
+            caminho_arquivo_mapa_sigef TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (propriedade_id) REFERENCES propriedades(id) ON DELETE CASCADE
         );
@@ -534,6 +538,7 @@ def create_tables(conn):
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             levantamento_id INTEGER NOT NULL,
             matricula_id INTEGER NOT NULL,
+            desenho_id INTEGER,
             confrontante_id INTEGER,
             tipo_peca TEXT NOT NULL,
             sigla_peca TEXT NOT NULL,
@@ -1944,10 +1949,34 @@ def migrar_entidade_desenhos(conn):
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 propriedade_id INTEGER NOT NULL,
                 nome TEXT,
+                codigo_sigef TEXT,
+                area_sigef_ha REAL,
+                caminho_arquivo_memorial_sigef TEXT,
+                caminho_arquivo_mapa_sigef TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (propriedade_id) REFERENCES propriedades(id) ON DELETE CASCADE
             );
         """)
+
+        cursor.execute("PRAGMA table_info(desenhos)")
+        cols_des = {r[1] for r in cursor.fetchall()}
+        for col_d, tipo_d in (
+            ("codigo_sigef", "TEXT"),
+            ("area_sigef_ha", "REAL"),
+            ("caminho_arquivo_memorial_sigef", "TEXT"),
+            ("caminho_arquivo_mapa_sigef", "TEXT"),
+        ):
+            if cols_des and col_d not in cols_des:
+                cursor.execute(f"ALTER TABLE desenhos ADD COLUMN {col_d} {tipo_d}")
+
+        cursor.execute("PRAGMA table_info(documentos_emitidos)")
+        cols_doc = {r[1] for r in cursor.fetchall()}
+        if cols_doc and "desenho_id" not in cols_doc:
+            cursor.execute("ALTER TABLE documentos_emitidos ADD COLUMN desenho_id INTEGER")
+        cursor.execute(
+            "CREATE INDEX IF NOT EXISTS idx_docs_emitidos_desenho "
+            "ON documentos_emitidos(levantamento_id, desenho_id, tipo_peca, confrontante_id, emitido_em DESC)"
+        )
 
         for tabela in ("matriculas", "pontos", "segmentos", "banco_pontos"):
             cursor.execute(f"PRAGMA table_info({tabela})")
@@ -2095,6 +2124,62 @@ def migrar_entidade_desenhos(conn):
                     WHERE id = NEW.id;
                 END;
             """)
+
+        # Backfill idempotente dos metadados SIGEF (código, área e arquivos) das matrículas para `desenhos`
+        if {"georreferenciamento", "area_sigef_ha", "caminho_arquivo_memorial_sigef", "caminho_arquivo_mapa_sigef"}.issubset(cols_mat):
+            cursor.execute(
+                "SELECT id, codigo_sigef, area_sigef_ha, caminho_arquivo_memorial_sigef, caminho_arquivo_mapa_sigef FROM desenhos"
+            )
+            desenhos_rows = cursor.fetchall() or []
+            for d_id, d_cod, d_area, d_mem, d_map in desenhos_rows:
+                if d_cod is not None and d_area is not None and d_mem is not None and d_map is not None:
+                    continue
+                cursor.execute(
+                    "SELECT georreferenciamento, area_sigef_ha, caminho_arquivo_memorial_sigef, caminho_arquivo_mapa_sigef "
+                    "FROM matriculas WHERE desenho_id = ? ORDER BY id ASC",
+                    (d_id,),
+                )
+                mats_d = cursor.fetchall() or []
+                if not mats_d:
+                    continue
+                codigos_d = []
+                areas_d = []
+                mem_d = None
+                map_d = None
+                for m_geo, m_area, m_mem, m_map in mats_d:
+                    if isinstance(m_geo, str):
+                        g_limpo = m_geo.strip()
+                        if g_limpo and len(g_limpo) <= 64 and " " not in g_limpo and g_limpo not in codigos_d:
+                            codigos_d.append(g_limpo)
+                    if m_area is not None:
+                        try:
+                            a_num = round(float(m_area), 4)
+                            if a_num > 0 and not any(abs(a_num - x) < 1e-4 for x in areas_d):
+                                areas_d.append(a_num)
+                        except (TypeError, ValueError):
+                            pass
+                    if mem_d is None and isinstance(m_mem, str) and m_mem.strip():
+                        mem_d = m_mem.strip()
+                    if map_d is None and isinstance(m_map, str) and m_map.strip():
+                        map_d = m_map.strip()
+
+                sets_d = []
+                vals_d = []
+                if d_cod is None and len(codigos_d) == 1:
+                    sets_d.append("codigo_sigef = ?")
+                    vals_d.append(codigos_d[0])
+                if d_area is None and len(codigos_d) <= 1 and len(areas_d) == 1:
+                    sets_d.append("area_sigef_ha = ?")
+                    vals_d.append(areas_d[0])
+                if d_mem is None and mem_d is not None:
+                    sets_d.append("caminho_arquivo_memorial_sigef = ?")
+                    vals_d.append(mem_d)
+                if d_map is None and map_d is not None:
+                    sets_d.append("caminho_arquivo_mapa_sigef = ?")
+                    vals_d.append(map_d)
+                if sets_d:
+                    vals_d.append(d_id)
+                    cursor.execute(f"UPDATE desenhos SET {', '.join(sets_d)} WHERE id = ?", tuple(vals_d))
 
         conn.commit()
     except Exception as e_des:

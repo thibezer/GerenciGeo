@@ -128,13 +128,19 @@ def listar_desenhos_da_propriedade(propriedade_id: int, levantamento_id: Optiona
     Se `levantamento_id` for informado, inclui também as contagens específicas daquele levantamento.
     """
     des_rows = execute_query(
-        "SELECT id, propriedade_id, nome, created_at FROM desenhos WHERE propriedade_id = ? ORDER BY id ASC",
+        """
+        SELECT id, propriedade_id, nome, codigo_sigef, area_sigef_ha,
+               caminho_arquivo_memorial_sigef, caminho_arquivo_mapa_sigef, created_at
+        FROM desenhos
+        WHERE propriedade_id = ?
+        ORDER BY id ASC
+        """,
         params=(propriedade_id,),
         fetch_all=True,
     )
     mat_rows = execute_query(
         """
-        SELECT id, propriedade_id, desenho_id, numero_matricula, denominacao, area_ha, area_sigef_ha
+        SELECT id, propriedade_id, desenho_id, numero_matricula, denominacao, area_ha, area_sigef_ha, georreferenciamento
         FROM matriculas
         WHERE propriedade_id = ?
         ORDER BY id ASC
@@ -176,19 +182,126 @@ def listar_desenhos_do_levantamento(levantamento_id: int) -> list[dict]:
     return listar_desenhos_da_propriedade(int(row["propriedade_id"]), levantamento_id=levantamento_id)
 
 
-def renomear_desenho(desenho_id: int, nome: Optional[str]) -> dict:
+def atualizar_desenho(desenho_id: int, dados: dict) -> dict:
+    """Atualiza metadados do desenho (nome, codigo_sigef, area_sigef_ha) e espelha nas matrículas quando unificado."""
     row = execute_query(
-        "SELECT id, propriedade_id, nome FROM desenhos WHERE id = ?",
+        "SELECT id, propriedade_id, nome, codigo_sigef, area_sigef_ha FROM desenhos WHERE id = ?",
         params=(desenho_id,),
         fetch_one=True,
     )
     if not row:
         raise DesenhoErro(404, "Desenho não encontrado.")
-    if _tem_levantamento_arquivado(int(row["propriedade_id"])):
+    prop_id = int(row["propriedade_id"])
+    if _tem_levantamento_arquivado(prop_id):
         raise DesenhoErro(403, "Operação bloqueada: existe um levantamento ARQUIVADO nesta propriedade.")
-    nome_limpo = nome.strip() if isinstance(nome, str) and nome.strip() else None
-    execute_query("UPDATE desenhos SET nome = ? WHERE id = ?", params=(nome_limpo, desenho_id), commit=True)
-    return {"id": desenho_id, "propriedade_id": row["propriedade_id"], "nome": nome_limpo}
+
+    atual = dict(row)
+    sets = []
+    params: list = []
+
+    nome_final = atual.get("nome")
+    if "nome" in dados:
+        raw_nome = dados.get("nome")
+        nome_final = raw_nome.strip() if isinstance(raw_nome, str) and raw_nome.strip() else None
+        sets.append("nome = ?")
+        params.append(nome_final)
+
+    cod_final = atual.get("codigo_sigef")
+    if "codigo_sigef" in dados:
+        raw_cod = dados.get("codigo_sigef")
+        cod_final = raw_cod.strip() if isinstance(raw_cod, str) and raw_cod.strip() else None
+        sets.append("codigo_sigef = ?")
+        params.append(cod_final)
+
+    area_final = atual.get("area_sigef_ha")
+    if "area_sigef_ha" in dados:
+        raw_area = dados.get("area_sigef_ha")
+        if raw_area is not None and raw_area != "":
+            try:
+                num_a = round(float(raw_area), 4)
+                area_final = num_a if num_a > 0 else None
+            except (TypeError, ValueError):
+                raise DesenhoErro(400, "Área SIGEF (Ha) inválida.")
+        else:
+            area_final = None
+        sets.append("area_sigef_ha = ?")
+        params.append(area_final)
+
+    with DatabaseManager() as conn:
+        cur = conn.cursor()
+        if sets:
+            cur.execute(f"UPDATE desenhos SET {', '.join(sets)} WHERE id = ?", (*params, desenho_id))
+
+        # Espelha código e área SIGEF nas matrículas do desenho quando não há múltiplas certificações distintas
+        cur.execute(
+            "SELECT DISTINCT TRIM(georreferenciamento) FROM matriculas "
+            "WHERE desenho_id = ? AND georreferenciamento IS NOT NULL AND TRIM(georreferenciamento) != ''",
+            (desenho_id,),
+        )
+        cods_mats = [r[0] for r in (cur.fetchall() or []) if r[0] and len(r[0]) <= 64 and " " not in r[0]]
+        if len(cods_mats) <= 1:
+            if "codigo_sigef" in dados:
+                cur.execute(
+                    "UPDATE matriculas SET georreferenciamento = ? WHERE desenho_id = ?",
+                    (cod_final, desenho_id),
+                )
+            if "area_sigef_ha" in dados:
+                cur.execute(
+                    "UPDATE matriculas SET area_sigef_ha = ? WHERE desenho_id = ?",
+                    (area_final, desenho_id),
+                )
+        conn.commit()
+
+    return {
+        "id": desenho_id,
+        "propriedade_id": prop_id,
+        "nome": nome_final,
+        "codigo_sigef": cod_final,
+        "area_sigef_ha": area_final,
+    }
+
+
+def renomear_desenho(desenho_id: int, nome: Optional[str]) -> dict:
+    return atualizar_desenho(desenho_id, {"nome": nome})
+
+
+_COLUNAS_SIGEF_DESENHO = {
+    "memorial": "caminho_arquivo_memorial_sigef",
+    "memorial_sigef": "caminho_arquivo_memorial_sigef",
+    "mapa": "caminho_arquivo_mapa_sigef",
+    "mapa_sigef": "caminho_arquivo_mapa_sigef",
+}
+
+
+def obter_caminhos_sigef_desenho(desenho_id: int) -> dict:
+    """Retorna os caminhos de memorial/mapa SIGEF no desenho (com fallback nas matrículas do desenho)."""
+    row = execute_query(
+        "SELECT caminho_arquivo_memorial_sigef, caminho_arquivo_mapa_sigef FROM desenhos WHERE id = ?",
+        params=(desenho_id,),
+        fetch_one=True,
+    )
+    mem = row["caminho_arquivo_memorial_sigef"] if row else None
+    mp = row["caminho_arquivo_mapa_sigef"] if row else None
+    if not mem or not mp:
+        mats = execute_query(
+            "SELECT caminho_arquivo_memorial_sigef, caminho_arquivo_mapa_sigef FROM matriculas WHERE desenho_id = ? ORDER BY id ASC",
+            params=(desenho_id,),
+            fetch_all=True,
+        ) or []
+        for m in mats:
+            if not mem and m["caminho_arquivo_memorial_sigef"]:
+                mem = m["caminho_arquivo_memorial_sigef"]
+            if not mp and m["caminho_arquivo_mapa_sigef"]:
+                mp = m["caminho_arquivo_mapa_sigef"]
+    return {"memorial": mem or None, "mapa": mp or None}
+
+
+def definir_documento_sigef_desenho(desenho_id: int, tipo: str, caminho: str | None) -> None:
+    chave = (tipo or "").strip().lower()
+    coluna = _COLUNAS_SIGEF_DESENHO.get(chave)
+    if not coluna:
+        raise DesenhoErro(400, f"Tipo de documento SIGEF inválido: {tipo}")
+    execute_query(f"UPDATE desenhos SET {coluna} = ? WHERE id = ?", params=(caminho, desenho_id), commit=True)
 
 
 def _mover_geometria_entre_desenhos(conn, origem_desenho_id: int, destino_desenho_id: int) -> None:
@@ -384,6 +497,33 @@ def vincular_matriculas_ao_desenho(
             sincronizar_sigef_no_desenho(int(desenho_alvo), codigo_sigef=None, apenas_vazias=True, conn=conn)
             sincronizar_area_sigef_no_desenho(int(desenho_alvo), area_sigef_ha=None, apenas_vazias=True, conn=conn)
 
+            # Sincroniza também os campos de `desenhos` com os dados da matrícula caso o desenho esteja vazio
+            cur.execute(
+                "SELECT codigo_sigef, area_sigef_ha FROM desenhos WHERE id = ?",
+                (int(desenho_alvo),),
+            )
+            d_sig = cur.fetchone()
+            if d_sig and (not d_sig[0] or d_sig[1] is None):
+                cur.execute(
+                    "SELECT DISTINCT TRIM(georreferenciamento) FROM matriculas "
+                    "WHERE desenho_id = ? AND georreferenciamento IS NOT NULL AND TRIM(georreferenciamento) != ''",
+                    (int(desenho_alvo),),
+                )
+                cods_d = [r[0] for r in (cur.fetchall() or []) if r[0] and len(r[0]) <= 64 and " " not in r[0]]
+                cur.execute(
+                    "SELECT area_sigef_ha FROM matriculas WHERE desenho_id = ? AND area_sigef_ha IS NOT NULL AND area_sigef_ha > 0",
+                    (int(desenho_alvo),),
+                )
+                areas_d = []
+                for ar in (cur.fetchall() or []):
+                    v = round(float(ar[0]), 4)
+                    if not any(abs(v - x) < 1e-4 for x in areas_d):
+                        areas_d.append(v)
+                if not d_sig[0] and len(cods_d) == 1:
+                    cur.execute("UPDATE desenhos SET codigo_sigef = ? WHERE id = ?", (cods_d[0], int(desenho_alvo)))
+                if d_sig[1] is None and len(cods_d) <= 1 and len(areas_d) == 1:
+                    cur.execute("UPDATE desenhos SET area_sigef_ha = ? WHERE id = ?", (areas_d[0], int(desenho_alvo)))
+
         conn.commit()
 
     mats_atuais = listar_matriculas_do_desenho(int(desenho_alvo))
@@ -432,10 +572,34 @@ def desvincular_matricula_do_desenho(matricula_id: int, copiar_geometria: bool =
 
         cur.execute("INSERT INTO desenhos (propriedade_id, nome) VALUES (?, NULL)", (propriedade_id,))
         novo_desenho_id = int(cur.lastrowid)
-        cur.execute(
-            "UPDATE matriculas SET desenho_id = ?, matricula_origem_desenho_id = NULL WHERE id = ?",
-            (novo_desenho_id, matricula_id),
-        )
+        if not copiar_geometria:
+            # Ao separar para um desenho vazio independente, evita levar o SIGEF da gleba unificada
+            cur.execute(
+                "SELECT codigo_sigef, area_sigef_ha FROM desenhos WHERE id = ?",
+                (desenho_atual,),
+            )
+            d_ant = cur.fetchone()
+            cur.execute(
+                "SELECT georreferenciamento, area_sigef_ha FROM matriculas WHERE id = ?",
+                (matricula_id,),
+            )
+            m_ant = cur.fetchone()
+            novo_geo = m_ant[0] if m_ant else None
+            nova_area_sig = m_ant[1] if m_ant else None
+            if d_ant and d_ant[0] and novo_geo and str(novo_geo).strip() == str(d_ant[0]).strip():
+                novo_geo = None
+            if d_ant and d_ant[1] is not None and nova_area_sig is not None and abs(float(nova_area_sig) - float(d_ant[1])) < 1e-4:
+                nova_area_sig = None
+            cur.execute(
+                "UPDATE matriculas SET desenho_id = ?, matricula_origem_desenho_id = NULL, "
+                "georreferenciamento = ?, area_sigef_ha = ? WHERE id = ?",
+                (novo_desenho_id, novo_geo, nova_area_sig, matricula_id),
+            )
+        else:
+            cur.execute(
+                "UPDATE matriculas SET desenho_id = ?, matricula_origem_desenho_id = NULL WHERE id = ?",
+                (novo_desenho_id, matricula_id),
+            )
 
         if copiar_geometria:
             # Clona pontos do desenho atual (ajustando sufixo/matricula_id quando necessário para evitar colisão de UNIQUE legado)

@@ -437,6 +437,9 @@ export const propriedadesRoute: RouteDef = {
                       </form>
                    </div>
 
+                   <!-- Painel Único de Dados SIGEF por Gleba / Desenho Unificado -->
+                   <div id="painel-glebas-sigef" class="hidden space-y-2"></div>
+
                    <!-- Tabela de Matrículas -->
                    <div class="rounded border border-white/5 overflow-hidden">
                       <table class="w-full text-left text-xs border-collapse">
@@ -1679,6 +1682,152 @@ export const propriedadesRoute: RouteDef = {
     };
 
     // --- CARREGAR MATRÍCULAS ---
+    const renderPainelGlebasSigef = (mats: any[]) => {
+       const painel = document.getElementById('painel-glebas-sigef');
+       if (!painel) return;
+
+       const porDesenho = new Map<string, any[]>();
+       mats.forEach(m => {
+          if (m.desenho_id == null) return;
+          const k = String(m.desenho_id);
+          if (!porDesenho.has(k)) porDesenho.set(k, []);
+          porDesenho.get(k)!.push(m);
+       });
+
+       const compartilhados = Array.from(porDesenho.entries()).filter(([, g]) => g.length > 1);
+       if (compartilhados.length === 0) {
+          painel.innerHTML = '';
+          painel.classList.add('hidden');
+          return;
+       }
+
+       const local = ehAmbienteLocal();
+       painel.innerHTML = compartilhados.map(([did, grupo]) => {
+          const ref = grupo[0];
+          const nomeDes = ref.desenho_nome ? escapeHtml(String(ref.desenho_nome)) : `Gleba Unificada #${did}`;
+          const listaNums = grupo.map(x => escapeHtml(String(x.numero_matricula))).join(', ');
+          const codSigef = ref.desenho_codigo_sigef || grupo.find(x => x.georreferenciamento)?.georreferenciamento || '';
+          const areaSigefVal = ref.desenho_area_sigef_ha ?? grupo.find(x => Number(x.area_sigef_ha) > 0)?.area_sigef_ha ?? null;
+          const areaSigefStr = areaSigefVal != null && Number(areaSigefVal) > 0 ? String(areaSigefVal).replace('.', ',') : '';
+          const temMem = Boolean(ref.desenho_memorial_sigef || grupo.some(x => x.caminho_arquivo_memorial_sigef));
+          const temMap = Boolean(ref.desenho_mapa_sigef || grupo.some(x => x.caminho_arquivo_mapa_sigef));
+
+          const docsDesenhoHtml = local ? `
+             <div class="flex items-center gap-3 text-[10px] pt-1">
+                ${temMem
+                   ? `<span class="inline-flex items-center gap-1"><a href="${API_BASE}/desenhos/${did}/sigef/memorial" target="_blank" class="text-sky-300 hover:underline font-semibold">Memorial SIGEF</a><button type="button" class="btn-del-doc-desenho text-white/40 hover:text-red-400 cursor-pointer" data-did="${did}" data-tipo="memorial" title="Remover Memorial"><i data-lucide="trash-2" class="w-3 h-3"></i></button></span>`
+                   : `<label class="text-white/50 hover:text-sky-300 cursor-pointer font-semibold">+ Memorial SIGEF<input type="file" class="hidden inp-doc-desenho" data-did="${did}" data-tipo="memorial" accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff" /></label>`
+                }
+                ${temMap
+                   ? `<span class="inline-flex items-center gap-1"><a href="${API_BASE}/desenhos/${did}/sigef/mapa" target="_blank" class="text-purple-300 hover:underline font-semibold">Mapa SIGEF</a><button type="button" class="btn-del-doc-desenho text-white/40 hover:text-red-400 cursor-pointer" data-did="${did}" data-tipo="mapa" title="Remover Mapa"><i data-lucide="trash-2" class="w-3 h-3"></i></button></span>`
+                   : `<label class="text-white/50 hover:text-purple-300 cursor-pointer font-semibold">+ Mapa SIGEF<input type="file" class="hidden inp-doc-desenho" data-did="${did}" data-tipo="mapa" accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff" /></label>`
+                }
+             </div>
+          ` : '';
+
+          return `
+             <div class="rounded-lg border border-blue-400/25 bg-blue-500/[0.06] p-2.5 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                   <div>
+                      <span class="text-[10px] font-bold uppercase tracking-wider text-blue-300">🔗 ${nomeDes} — Dados SIGEF da Gleba</span>
+                      <span class="block text-[10px] text-white/50">Matrículas ligadas: ${listaNums} (editado aqui uma única vez para todas)</span>
+                   </div>
+                   ${docsDesenhoHtml}
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-5 gap-2 items-end">
+                   <div class="md:col-span-2">
+                      <label class="block text-[9px] text-white/45 uppercase font-bold mb-1">Código SIGEF (UUID da Gleba)</label>
+                      <input type="text" class="inp-des-codigo-sigef glass-input w-full text-xs h-[26px] font-mono" data-did="${did}" value="${escapeHtml(codSigef)}" placeholder="a5b4c3d2-...">
+                   </div>
+                   <div class="md:col-span-2">
+                      <label class="block text-[9px] text-white/45 uppercase font-bold mb-1">Área SIGEF da Gleba (Ha)</label>
+                      <input type="text" class="inp-des-area-sigef glass-input w-full text-xs h-[26px] font-mono" data-did="${did}" value="${escapeHtml(areaSigefStr)}" placeholder="Ex: 278,3000">
+                   </div>
+                   <div class="md:col-span-1 flex justify-end">
+                      <button type="button" class="btn-salvar-sigef-desenho btn-primary h-[26px] px-3 text-[11px] font-bold w-full cursor-pointer" data-did="${did}">Salvar Gleba</button>
+                   </div>
+                </div>
+             </div>
+          `;
+       }).join('');
+       painel.classList.remove('hidden');
+       initIcons();
+
+       painel.querySelectorAll('.inp-des-codigo-sigef').forEach(el => {
+          el.addEventListener('input', (ev) => {
+             const t = ev.target as HTMLInputElement;
+             t.value = aplicarMascaraUUIDMat(t.value);
+          });
+       });
+       painel.querySelectorAll('.inp-des-area-sigef').forEach(el => {
+          el.addEventListener('input', aplicarMascaraAreaDecimal);
+       });
+       painel.querySelectorAll('.btn-salvar-sigef-desenho').forEach(btn => {
+          btn.addEventListener('click', async () => {
+             const did = (btn as HTMLElement).dataset.did;
+             if (!did) return;
+             const codEl = painel.querySelector(`.inp-des-codigo-sigef[data-did="${did}"]`) as HTMLInputElement | null;
+             const areaEl = painel.querySelector(`.inp-des-area-sigef[data-did="${did}"]`) as HTMLInputElement | null;
+             const cod = (codEl?.value || '').trim() || null;
+             const areaRaw = (areaEl?.value || '').trim();
+             let areaNum: number | null = null;
+             if (areaRaw) {
+                const limpo = areaRaw.replace(/\s/g, '');
+                areaNum = parseFloat(limpo.includes(',') ? limpo.replace(/\./g, '').replace(',', '.') : limpo);
+                if (isNaN(areaNum) || areaNum <= 0) {
+                   customAlert('Área SIGEF da Gleba (Ha) deve ser maior que zero.');
+                   return;
+                }
+             }
+             const res = await fetch(`${API_BASE}/desenhos/${did}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ codigo_sigef: cod, area_sigef_ha: areaNum }),
+             });
+             const data = await lerRespostaApi(res);
+             if (data.error) {
+                customAlert(data.error);
+             } else {
+                showToast('Dados SIGEF da gleba atualizados!', 'success');
+                if (propriedadeSelecionadaId) loadMatriculasDaPropriedade(propriedadeSelecionadaId);
+             }
+          });
+       });
+       painel.querySelectorAll('.inp-doc-desenho').forEach(inp => {
+          inp.addEventListener('change', async (ev) => {
+             const el = ev.target as HTMLInputElement;
+             const file = el.files?.[0];
+             const did = el.dataset.did;
+             const tipo = el.dataset.tipo;
+             if (!file || !did || !tipo) return;
+             const fd = new FormData();
+             fd.append('file', file);
+             const res = await fetch(`${API_BASE}/desenhos/${did}/sigef/${tipo}`, { method: 'POST', body: fd });
+             const data = await lerRespostaApi(res);
+             if (data.error) customAlert(data.error);
+             else {
+                showToast(data.message || 'Documento SIGEF anexado à gleba!', 'success');
+                if (propriedadeSelecionadaId) loadMatriculasDaPropriedade(propriedadeSelecionadaId);
+             }
+          });
+       });
+       painel.querySelectorAll('.btn-del-doc-desenho').forEach(btn => {
+          btn.addEventListener('click', async () => {
+             const did = (btn as HTMLElement).dataset.did;
+             const tipo = (btn as HTMLElement).dataset.tipo;
+             if (!did || !tipo) return;
+             if (!(await customConfirm(`Remover o ${tipo === 'memorial' ? 'Memorial' : 'Mapa'} SIGEF desta gleba?`))) return;
+             const res = await fetch(`${API_BASE}/desenhos/${did}/sigef/${tipo}`, { method: 'DELETE' });
+             const data = await lerRespostaApi(res);
+             if (data.error) customAlert(data.error);
+             else {
+                showToast(data.message || 'Documento removido.', 'success');
+                if (propriedadeSelecionadaId) loadMatriculasDaPropriedade(propriedadeSelecionadaId);
+             }
+          });
+       });
+    };
+
     const loadMatriculasDaPropriedade = async (propId: number) => {
        const corpo = document.getElementById('tbl-prop-matriculas-corpo');
        if (!corpo) return;
@@ -1696,6 +1845,7 @@ export const propriedadesRoute: RouteDef = {
 
           matriculasCache = ordenarMatriculas(Array.isArray(matriculas) ? matriculas : []);
           atualizarSelectOrigemDesenho(matriculaSendoEditadaId);
+          renderPainelGlebasSigef(matriculasCache);
 
           if (matriculasCache.length === 0) {
              corpo.innerHTML = `
@@ -1749,8 +1899,11 @@ export const propriedadesRoute: RouteDef = {
                 `;
              }
 
-             // Documentos Oficiais SIGEF (Memorial Descritivo + Mapa/Planta)
-             const btnMemorialSigef = m.caminho_arquivo_memorial_sigef
+             // Documentos Oficiais SIGEF (Memorial Descritivo + Mapa/Planta; herda do desenho se unificada)
+             const temMemorialSigef = Boolean(m.caminho_arquivo_memorial_sigef || m.desenho_memorial_sigef);
+             const temMapaSigef = Boolean(m.caminho_arquivo_mapa_sigef || m.desenho_mapa_sigef);
+
+             const btnMemorialSigef = temMemorialSigef
                ? `<div class="inline-flex items-center gap-0.5 whitespace-nowrap shrink-0">
                     <a href="${API_BASE}/matriculas/${m.id}/sigef/memorial" target="_blank" class="text-[11px] font-semibold text-sky-300 hover:text-sky-200 hover:underline transition-colors whitespace-nowrap shrink-0" title="Abrir Memorial Descritivo Oficial (SIGEF)">
                        Memorial
@@ -1766,7 +1919,7 @@ export const propriedadesRoute: RouteDef = {
                     <input type="file" id="input-memorial-sigef-${m.id}" class="hidden" accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff" onchange="window.uploadDocSigefMatricula(event, ${m.id}, 'memorial')" />
                   </div>`;
 
-             const btnMapaSigef = m.caminho_arquivo_mapa_sigef
+             const btnMapaSigef = temMapaSigef
                ? `<div class="inline-flex items-center gap-0.5 whitespace-nowrap shrink-0">
                     <a href="${API_BASE}/matriculas/${m.id}/sigef/mapa" target="_blank" class="text-[11px] font-semibold text-purple-300 hover:text-purple-200 hover:underline transition-colors whitespace-nowrap shrink-0" title="Abrir Mapa / Planta Oficial (SIGEF)">
                        Mapa
@@ -1806,6 +1959,11 @@ export const propriedadesRoute: RouteDef = {
              const fallbackCcir = pAtual ? pAtual.codigo_ccir : null;
              const displayCcir = m.ccir ? escapeHtml(formatarCCIR(m.ccir)) : (fallbackCcir ? escapeHtml(formatarCCIR(fallbackCcir)) : 'N/A');
 
+             const areaSigefExib = (m.desenho_area_sigef_ha != null && Number(m.desenho_area_sigef_ha) > 0)
+                ? Number(m.desenho_area_sigef_ha)
+                : (m.area_sigef_ha != null && m.area_sigef_ha !== '' && Number(m.area_sigef_ha) > 0 ? Number(m.area_sigef_ha) : null);
+             const codSigefExib = m.georreferenciamento || m.desenho_codigo_sigef || '';
+
              return `
                 <tr class="hover:bg-white/[0.01] border-b border-white/5 text-xs text-white/80">
                    <td class="px-3 py-1.5 text-white">
@@ -1815,11 +1973,11 @@ export const propriedadesRoute: RouteDef = {
                    </td>
                    <td class="px-3 py-1.5 text-right font-sans tabular-nums text-xs text-white/95 font-semibold whitespace-nowrap">
                       <span class="block">${areaFormatada} ha</span>
-                      ${m.area_sigef_ha != null && m.area_sigef_ha !== '' && Number(m.area_sigef_ha) > 0 ? `<span class="block text-[9px] font-normal text-mint-vibrant" title="Área exata vinda do SIGEF">SIGEF: ${Number(m.area_sigef_ha).toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })} ha</span>` : ''}
+                      ${areaSigefExib != null ? `<span class="block text-[9px] font-normal text-mint-vibrant" title="Área exata vinda do SIGEF">SIGEF: ${areaSigefExib.toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })} ha</span>` : ''}
                    </td>
                    <td class="px-3 py-1.5 text-[10px] leading-snug text-white/60 whitespace-nowrap">
                       <span class="block"><span class="text-white/35">CCIR</span> <span class="text-white/75 tabular-nums">${displayCcir}</span></span>
-                      <span class="block"><span class="text-white/35">ITR</span> <span class="text-white/75 tabular-nums">${escapeHtml(m.itr) || 'N/A'}</span>${m.valor_itr ? ` <span class="text-white/40">(R$ ${m.valor_itr.toLocaleString('pt-BR', {minimumFractionDigits: 2})})</span>` : ''} <span class="mx-1 text-white/20">•</span> <span class="${m.georreferenciamento ? 'text-mint-vibrant' : 'text-white/35'}" title="${escapeHtml(m.georreferenciamento) || ''}">SIGEF: ${m.georreferenciamento ? 'Sim' : 'Não'}</span></span>
+                      <span class="block"><span class="text-white/35">ITR</span> <span class="text-white/75 tabular-nums">${escapeHtml(m.itr) || 'N/A'}</span>${m.valor_itr ? ` <span class="text-white/40">(R$ ${m.valor_itr.toLocaleString('pt-BR', {minimumFractionDigits: 2})})</span>` : ''} <span class="mx-1 text-white/20">•</span> <span class="${codSigefExib ? 'text-mint-vibrant' : 'text-white/35'}" title="${escapeHtml(codSigefExib)}">SIGEF: ${codSigefExib ? 'Sim' : 'Não'}</span></span>
                    </td>
                    <td class="px-3 py-1.5 text-center">${docsHtml}</td>
                    <td class="px-3 py-1.5 text-right">

@@ -75,10 +75,15 @@ export function gerarPropriedadesGerais(ctx: any): {
           rotulo: 'Área SIGEF',
           tipo: 'readonly',
           unidade: 'ha',
-          valor: matObj?.area_sigef_ha != null && matObj.area_sigef_ha !== '' && Number(matObj.area_sigef_ha) > 0
-            ? formatarHa(Number(matObj.area_sigef_ha))
-            : (areaMedida?.area_sigef_ha ? formatarHa(areaMedida.area_sigef_ha) : '-'),
-          dica: 'Área exata certificada/calculada no SIGEF (cadastrada na matrícula).'
+          valor: (() => {
+            const raw = (matObj?.desenho_area_sigef_ha != null && Number(matObj.desenho_area_sigef_ha) > 0)
+              ? Number(matObj.desenho_area_sigef_ha)
+              : (matObj?.area_sigef_ha != null && matObj.area_sigef_ha !== '' && Number(matObj.area_sigef_ha) > 0
+                ? Number(matObj.area_sigef_ha)
+                : areaMedida?.area_sigef_ha ?? null);
+            return raw ? formatarHa(raw) : '-';
+          })(),
+          dica: 'Área exata certificada/calculada no SIGEF (da gleba/desenho ou da matrícula).'
         },
         {
           id: 'mat_area_medida',

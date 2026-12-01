@@ -232,7 +232,11 @@ def listar_levantamentos_ativos(propriedade_id: int) -> list[int]:
 def listar_matriculas_do_levantamento(levantamento_id: int) -> list[dict]:
     rows = execute_query(
         """
-        SELECT m.*, d.nome AS desenho_nome
+        SELECT m.*, d.nome AS desenho_nome,
+               d.codigo_sigef AS desenho_codigo_sigef,
+               d.area_sigef_ha AS desenho_area_sigef_ha,
+               d.caminho_arquivo_memorial_sigef AS desenho_memorial_sigef,
+               d.caminho_arquivo_mapa_sigef AS desenho_mapa_sigef
         FROM matriculas m
         LEFT JOIN desenhos d ON m.desenho_id = d.id
         JOIN propriedades p ON m.propriedade_id = p.id
@@ -316,6 +320,9 @@ def sincronizar_sigef_no_desenho(
                 "INSERT INTO matricula_historico_logs (id_matricula, campo_alterado, valor_antigo, valor_novo) VALUES (?, ?, ?, ?)",
                 logs_sync,
             )
+        if not apenas_vazias_eff or atualizadas > 0:
+            cur.execute("UPDATE desenhos SET codigo_sigef = ? WHERE id = ?", (codigo_alvo, int(desenho_id)))
+            atualizadas += 1
         return atualizadas
 
     if conn is not None:
@@ -401,6 +408,9 @@ def sincronizar_area_sigef_no_desenho(
                 "INSERT INTO matricula_historico_logs (id_matricula, campo_alterado, valor_antigo, valor_novo) VALUES (?, ?, ?, ?)",
                 logs_sync,
             )
+        if not apenas_vazias_eff or atualizadas > 0:
+            cur.execute("UPDATE desenhos SET area_sigef_ha = ? WHERE id = ?", (area_alvo, int(desenho_id)))
+            atualizadas += 1
         return atualizadas
 
     if conn is not None:
@@ -711,22 +721,28 @@ _COLUNAS_SIGEF_DOC = {
 
 
 def obter_caminhos_sigef(mid: int) -> dict:
-    """Retorna os caminhos dos documentos oficiais do SIGEF (memorial e mapa) da matrícula."""
+    """Retorna os caminhos dos documentos oficiais do SIGEF (memorial e mapa) da matrícula ou do seu desenho."""
     row = execute_query(
-        "SELECT caminho_arquivo_memorial_sigef, caminho_arquivo_mapa_sigef FROM matriculas WHERE id = ?",
+        """
+        SELECT m.caminho_arquivo_memorial_sigef, m.caminho_arquivo_mapa_sigef,
+               d.caminho_arquivo_memorial_sigef AS des_memorial, d.caminho_arquivo_mapa_sigef AS des_mapa
+        FROM matriculas m
+        LEFT JOIN desenhos d ON m.desenho_id = d.id
+        WHERE m.id = ?
+        """,
         params=(mid,),
         fetch_one=True,
     )
     if not row:
         return {"memorial": None, "mapa": None}
     return {
-        "memorial": row["caminho_arquivo_memorial_sigef"] or None,
-        "mapa": row["caminho_arquivo_mapa_sigef"] or None,
+        "memorial": row["caminho_arquivo_memorial_sigef"] or row["des_memorial"] or None,
+        "mapa": row["caminho_arquivo_mapa_sigef"] or row["des_mapa"] or None,
     }
 
 
 def definir_caminho_documento_sigef(mid: int, tipo: str, caminho: str | None) -> None:
-    """Atualiza o caminho do memorial ou mapa oficial do SIGEF na matrícula."""
+    """Atualiza o caminho do memorial ou mapa oficial do SIGEF na matrícula e no desenho associado."""
     chave = (tipo or "").strip().lower()
     coluna = _COLUNAS_SIGEF_DOC.get(chave)
     if not coluna:
@@ -736,6 +752,13 @@ def definir_caminho_documento_sigef(mid: int, tipo: str, caminho: str | None) ->
         params=(caminho, mid),
         commit=True,
     )
+    row = execute_query("SELECT desenho_id FROM matriculas WHERE id = ?", params=(mid,), fetch_one=True)
+    if row and row["desenho_id"] is not None:
+        execute_query(
+            f"UPDATE desenhos SET {coluna} = ? WHERE id = ?",
+            params=(caminho, int(row["desenho_id"])),
+            commit=True,
+        )
 
 
 def listar_historico(mid: int) -> list[dict]:

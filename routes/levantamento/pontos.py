@@ -978,7 +978,16 @@ def auditar_perimetro_matricula(mid: int):
     from services.documentacao.cartorio.laudos_imovel import _analisar_area_sigef
     from services.processamento.sigef_validator import SigefValidator
 
-    analise_sigef = _analisar_area_sigef(mats_grupo, mat)
+    desenho_row = (
+        execute_query(
+            "SELECT id, nome, codigo_sigef, area_sigef_ha FROM desenhos WHERE id = ?",
+            params=(desenho_id,),
+            fetch_one=True,
+        )
+        if desenho_id is not None
+        else None
+    )
+    analise_sigef = _analisar_area_sigef(mats_grupo, mat, desenho=dict(desenho_row) if desenho_row else None)
     area_sigef_ref = analise_sigef["area_sigef"]
 
     res_auditoria = SigefValidator.auditar_poligonal_matricula(pontos, area_declarada_ha=area_declarada_total)

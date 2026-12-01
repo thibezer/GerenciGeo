@@ -603,7 +603,11 @@ def get_matriculas_da_propriedade(prop_id: int):
     try:
         rows = execute_query(
             """
-            SELECT m.*, d.nome AS desenho_nome
+            SELECT m.*, d.nome AS desenho_nome,
+                   d.codigo_sigef AS desenho_codigo_sigef,
+                   d.area_sigef_ha AS desenho_area_sigef_ha,
+                   d.caminho_arquivo_memorial_sigef AS desenho_memorial_sigef,
+                   d.caminho_arquivo_mapa_sigef AS desenho_mapa_sigef
             FROM matriculas m
             LEFT JOIN desenhos d ON m.desenho_id = d.id
             WHERE m.propriedade_id = ?
