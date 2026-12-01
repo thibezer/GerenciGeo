@@ -117,6 +117,21 @@ class TestPlanilhasDocumentos(unittest.TestCase):
         self.assertEqual(pontos_tab["rodape"][0]["vertice"], "Total")
         self.assertEqual(pontos_tab["rodape"][0]["tipo"], "1 vértice(s)")
 
+    def test_laudo_tecnico_gleba_unificada_sem_area_sigef_exibe_unificada(self):
+        dados = _dados_unificados_mock()
+        for m in dados["grupo_matriculas"]:
+            m["area_sigef_ha"] = None
+            m["georreferenciamento"] = None
+        with patch("services.documentacao.cartorio.laudos_imovel.obter_dados_comuns", return_value=dados), \
+             patch("services.documentacao.cartorio.laudos_imovel.execute_query", side_effect=[[], {"avg_lon": -53.3}]):
+            html = gerar_laudo_tecnico_html(1, 10)
+
+        tabelas = _extrair_tabelas_json(html)
+        resumo = tabelas[0]
+        self.assertEqual(resumo["dados"][0]["area_sigef"], "Unificada")
+        self.assertEqual(resumo["dados"][1]["area_sigef"], "Unificada")
+        self.assertEqual(resumo["rodape"][0]["area_sigef"], "172,1490 ha")
+
     def test_requerimento_declaracao_e_termo_rt_possuem_rodape_total(self):
         dados = _dados_unificados_mock()
         with patch("services.documentacao.cartorio.laudos_imovel.obter_dados_comuns", return_value=dados):

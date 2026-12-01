@@ -554,23 +554,17 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
 
     if len(mats) > 1:
         prop_nome = valor_preenchido(dados["prop"].get("nome_propriedade")) or "_____"
-        sigef_unificada = _area_sigef_eh_unificada(mats)
         area_total_medida_str = formatar_area_ha(_area_total_sigef(mats))
         area_total_reg_str = formatar_area_ha(_area_total(mats))
         dados_resumo = []
         mats_ids = []
         for m in mats:
             mats_ids.append(m["id"])
-            if sigef_unificada:
-                area_sigef_str = "Unificada"
-            else:
-                area_sigef_m = m.get("area_sigef_ha")
-                area_sigef_str = f"{formatar_area_ha(area_sigef_m)} ha" if area_sigef_m is not None else "-"
             dados_resumo.append({
                 "denominacao": m.get("denominacao") or prop_nome,
                 "matricula": _num_mat(m),
                 "area_reg": f"{formatar_area_ha(m.get('area_ha'))} ha",
-                "area_sigef": area_sigef_str,
+                "area_sigef": "Unificada",
                 "comarca": m.get("cri_comarca") or dados["prop"]["municipio"],
             })
 
