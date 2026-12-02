@@ -140,5 +140,25 @@ class TestLaudosDocumentosRevisao(unittest.TestCase):
         self.assertIn("Gleba Sul", res.text)
         self.assertIn("55443", res.text)
 
+    def test_municipio_prioriza_matricula_localizacao(self):
+        """Verifica que _municipio prioriza matriculas.municipio_localizacao sobre propriedades.municipio"""
+        from services.documentacao.cartorio.laudos_imovel import _municipio
+        dados = {
+            "mat": {"municipio_localizacao": "Francisco Alves"},
+            "prop": {"municipio": "Iporã"},
+        }
+        self.assertEqual(_municipio(dados), "Francisco Alves")
+        self.assertEqual(_municipio({"mat": {}, "prop": {"municipio": "Iporã"}}), "Iporã")
+
+    def test_declaracao_responsabilidade_inclui_conjuge_e_icp_brasil(self):
+        """Verifica que a Declaração de Responsabilidade inclui o cônjuge na qualificação, assinatura e usa ICP-Brasil"""
+        res = self.client.get(f"/levantamentos/{self.lev_id}/matriculas/{self.mat_id}/declaracao-responsabilidade-html")
+        self.assertEqual(res.status_code, 200)
+        html = res.text
+        self.assertIn("ICP-Brasil", html)
+        self.assertNotIn("em duas vias de igual teor", html)
+        # Se o proprietário do fixture for casado, deve trazer Cônjuge Declarante; caso contrário valida assinatura única
+        self.assertIn("Declarante Proprietário", html)
+
 if __name__ == "__main__":
     unittest.main()

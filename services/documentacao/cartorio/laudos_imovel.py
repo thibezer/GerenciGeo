@@ -52,7 +52,11 @@ logger = logging.getLogger(__name__)
 # ── Helpers comuns ────────────────────────────────────────────────────────────────────
 
 def _municipio(dados: dict) -> str:
-    return valor_preenchido(dados["prop"].get("municipio")) or "_____"
+    return (
+        valor_preenchido((dados.get("mat") or {}).get("municipio_localizacao"))
+        or valor_preenchido(dados["prop"].get("municipio"))
+        or "_____"
+    )
 
 
 def _uf(dados: dict) -> str:
@@ -567,14 +571,19 @@ def gerar_declaracao_responsabilidade_html(lev_id: int, matricula_id: int) -> st
     dados = obter_dados_comuns(lev_id, matricula_id)
     comarca = _comarca(dados)
 
-    qualificacoes = [qualificacao_resumida(o) for o in dados["owners"]]
-    qualificacao_completa = Html(" e ".join(qualificacoes) if qualificacoes else "_" * 40)
+    owners = dados["owners"]
+    qualificacoes = [qualificar_pessoa(_owner_texto(o), rotulo_erro="O proprietário")[0] for o in owners]
+    qualificacao_completa = Html(_juntar_qualificacoes(qualificacoes) if qualificacoes else "_" * 40)
     municipio_uf = f"{esc(_municipio(dados))}/{esc(_uf(dados))}"
 
-    owners = dados["owners"]
-    generos_owners = [genero_normalizado(o.get("genero")) for o in owners]
-    g_grupo = genero_plural(generos_owners) if owners else None
-    plural_owners = len(owners) > 1
+    generos_owners = []
+    for o in owners:
+        g = genero_normalizado(o.get("genero"))
+        generos_owners.append(g)
+        if tem_conjuge(o):
+            generos_owners.append(genero_conjuge_efetivo(o.get("genero_conjuge"), g))
+    g_grupo = genero_plural(generos_owners) if generos_owners else None
+    plural_owners = len(generos_owners) > 1
     if plural_owners:
         abaixo_assinado = flex(g_grupo, "Os abaixo assinados", "As abaixo assinadas", "Os(As) abaixo assinados(as)")
         legitimo_prop = flex(g_grupo, "legítimos proprietários", "legítimas proprietárias", "legítimos(as) proprietários(as)")
@@ -642,8 +651,14 @@ def gerar_declaracao_responsabilidade_html(lev_id: int, matricula_id: int) -> st
                 previstas no art. 299 do Código Penal Brasileiro, que:</p>
         """
 
+    grupos_ass: list[list[dict]] = []
+    for o in owners:
+        grupo = [{"nome": o.get("nome_completo"), "legenda": "Declarante Proprietário"}]
+        if tem_conjuge(o):
+            grupo.append({"nome": o.get("nome_conjuge"), "legenda": "Cônjuge Declarante"})
+        grupos_ass.append(grupo)
     bloco_assinaturas = grade_assinaturas(
-        [[{"nome": o.get("nome_completo"), "legenda": "Declarante Proprietário"}] for o in owners],
+        grupos_ass,
         legenda_cls="text-[9.5px] text-slate-500 text-center font-medium mt-0.5",
     )
 

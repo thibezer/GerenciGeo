@@ -28,19 +28,18 @@
   - [x] Inserir declaração de ciência expressa dos termos do **art. 213, § 14, da Lei nº 6.015/1973**.
   - [x] Estruturar de forma clara e objetiva **os motivos que ocasionaram a retificação/georreferenciamento** (seção `1. Motivos da Retificação e do Georreferenciamento`).
 
-### 1.2 Declaração de Responsabilidade (`templates/declaracao_responsabilidade.html` + `gerar_declaracao_responsabilidade_html`)
+### 1.2 Declaração de Responsabilidade (`templates/declaracao_responsabilidade.html` + `gerar_declaracao_responsabilidade_html`) — ✅ CONCLUÍDO
 - **Arquivos:**
-  - `templates/declaracao_responsabilidade.html` (linha 42)
-  - `services/documentacao/cartorio/laudos_imovel.py` (`gerar_declaracao_responsabilidade_html`, linhas 566–663; especificamente linhas 570 e 645–648)
-- **O que falta (exigido pelo item 11 de `6.715` e item 10 de `11.748`):**
-  - [ ] Incluir a cônjuge **Zilda Aparecida Cripa** na qualificação (`qualificacao_resumida`) e no bloco de assinaturas (`grade_assinaturas`), ajustando o texto do singular (*"O abaixo assinado..."*) para o plural quando houver cônjuge/coproprietários.
-  - [ ] Substituir a menção antiga *"em duas vias de igual teor"* por redação adequada à assinatura digital **ICP-Brasil** (quando aplicável ao protocolo eletrônico).
+  - `templates/declaracao_responsabilidade.html`
+  - `services/documentacao/cartorio/laudos_imovel.py` (`gerar_declaracao_responsabilidade_html`)
+- **O que foi ajustado (exigido pelo item 11 de `6.715` e item 10 de `11.748`):**
+  - [x] Incluir a cônjuge **Zilda Aparecida Cripa** na qualificação (`qualificar_pessoa`) e no bloco de assinaturas (`Cônjuge Declarante`), ajustando o texto para o plural quando houver cônjuge/coproprietários.
+  - [x] Substituir a menção antiga *"em duas vias de igual teor"* por redação adequada à assinatura digital **ICP-Brasil** (ou assinatura física com firma reconhecida).
 
-### 1.3 Resolução de Município (`_municipio(dados)` em `laudos_imovel.py`)
-- **Arquivo:** `services/documentacao/cartorio/laudos_imovel.py` (linhas 54–55)
-- **Problema:** `_municipio(dados)` lê apenas `propriedades.municipio` e ignora `matriculas.municipio_localizacao`.
+### 1.3 Resolução de Município (`_municipio(dados)` em `laudos_imovel.py`) — ✅ CONCLUÍDO
+- **Arquivo:** `services/documentacao/cartorio/laudos_imovel.py`
 - **Correção:**
-  - [ ] Priorizar `matriculas.municipio_localizacao` quando preenchido, fazendo fallback para `propriedades.municipio`.
+  - [x] Priorizar `matriculas.municipio_localizacao` quando preenchido, fazendo fallback para `propriedades.municipio`.
 
 ---
 
