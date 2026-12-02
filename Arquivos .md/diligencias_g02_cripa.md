@@ -57,19 +57,18 @@
 - **Ação:**
   - [ ] Restaurar/vincular os 6 pontos na tabela `pontos` para os respectivos `desenho_id` (`2, 3, 4, 5`) sem perder a ordem perimetral.
 
-### 2.2 Áreas invertidas (`area_ha` vs `area_sigef_ha`)
-- **Problema:** Hoje `area_ha` está com a área medida no SIGEF e `area_sigef_ha` está `NULL`.
-- **Ação:** Preencher `area_ha` com a área de **registro da matrícula** e `area_sigef_ha` com a área **medida no SIGEF**:
-  - [ ] **Mat. `6.713` (`id=8`):** `area_ha = 36.3000` | `area_sigef_ha = 36.9863`
-  - [ ] **Mat. `6.714` (`id=9`):** `area_ha = 24.2000` | `area_sigef_ha = 26.7489`
-  - [ ] **Mat. `6.715` (`id=10`):** `area_ha = 18.1500` | `area_sigef_ha = 18.1626`
-  - [ ] **Mat. `11.748` (`id=11`):** `area_ha = 7.2600` | `area_sigef_ha = 6.5099`
+### 2.2 Áreas invertidas (`area_ha` vs `area_sigef_ha`) — ✅ CONCLUÍDO
+- **Ação executada:** `area_ha` ajustada para a área de registro da matrícula e `area_sigef_ha` para a área medida no SIGEF nas 4 matrículas:
+  - [x] **Mat. `6.713` (`id=8`):** `area_ha = 36.3000` | `area_sigef_ha = 36.9863`
+  - [x] **Mat. `6.714` (`id=9`):** `area_ha = 24.2000` | `area_sigef_ha = 26.7489`
+  - [x] **Mat. `6.715` (`id=10`):** `area_ha = 18.1500` | `area_sigef_ha = 18.1626`
+  - [x] **Mat. `11.748` (`id=11`):** `area_ha = 7.2600` | `area_sigef_ha = 6.5099`
 
-### 2.3 Dados cadastrais da propriedade, matrículas, TRT e proprietário
-- [ ] **`propriedades` (`id=5`):** Alterar `municipio` de `Iporã` para **`Francisco Alves`** (ou ajustar por matrícula em `municipio_localizacao`).
-- [ ] **`matriculas` (`8, 9, 10, 11`):** Preencher `cri_comarca = 'Iporã'` (atualmente `NULL`).
-- [ ] **`levantamentos` (`id=5`):** Atualizar `data_trt` de `2026-06-09` para **`2026-11-18`** (referente à TRT substitutiva **`BR20261107791`**, área `88,4077 ha` / `884.077,00 m²`, que substituiu a `BR20260603346`).
-- [ ] **`pessoas` (`id=3` — Francisco Antonio Cripa):** Preencher endereço completo: **`Rua Governador Ney Braga, nº 5153, Bairro Zona I, Umuarama/PR, CEP 87501-330`**.
+### 2.3 Dados cadastrais da propriedade, matrículas, TRT e proprietário — ✅ CONCLUÍDO
+- [x] **`propriedades` (`id=5`):** `municipio` atualizado para **`Francisco Alves`**.
+- [x] **`matriculas` (`8, 9, 10, 11`):** `cri_comarca = 'Iporã'` e `municipio_localizacao = 'Francisco Alves'` preenchidos.
+- [x] **`levantamentos` (`id=5`):** `data_trt` atualizado para **`2026-11-18`** (TRT substitutiva **`BR20261107791`**).
+- [x] **`pessoas` (`id=3` — Francisco Antonio Cripa):** endereço completo preenchido (**`Rua Governador Ney Braga, nº 5153, Bairro Zona I, Umuarama/PR, CEP 87501-330`**).
 
 ### 2.4 Confrontantes com pendências no banco (`confrontantes` `43..54`)
 - [ ] **Elaine Bauermann Lazzari (`CID 44, 45, 48` — Mats. `8.279` e `8.228`):** O CPF cadastrado (`785.285.699-34`) foi rejeitado pelo cartório; obter CPF correto e verificar também a titularidade/cota de **Adauri Batista de Marco** (constava 75% nas certidões antigas).
