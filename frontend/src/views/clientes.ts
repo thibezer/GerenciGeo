@@ -168,8 +168,27 @@ export const clientesRoute: RouteDef = {
       }
     };
 
-    btnTipoPf?.addEventListener('click', () => setTipoPessoa('PF'));
-    btnTipoPj?.addEventListener('click', () => setTipoPessoa('PJ'));
+    const alternarTipoPessoaComConfirmacao = (novoTipo: 'PF' | 'PJ') => {
+      const tipoAtual = (inputTipoPessoa?.value as 'PF' | 'PJ') || 'PF';
+      if (tipoAtual === novoTipo) return;
+
+      if (clienteSelecionadoId !== null) {
+        const cli = todosClientes.find(c => c.id === clienteSelecionadoId);
+        const tipoOriginal: 'PF' | 'PJ' = cli && ehPessoaJuridica(cli) ? 'PJ' : 'PF';
+
+        if (novoTipo !== tipoOriginal) {
+          const msg = novoTipo === 'PF'
+            ? 'Atenção: este cliente está salvo como Pessoa Jurídica (PJ).\n\nAo alterar e salvar como Pessoa Física (PF), os dados exclusivos de PJ (Razão Social, Nome Fantasia, Inscrição Estadual/Municipal e Representante Legal) serão removidos do cadastro.\n\nDeseja continuar?'
+            : 'Atenção: este cliente está salvo como Pessoa Física (PF).\n\nAo alterar e salvar como Pessoa Jurídica (PJ), a Razão Social e o CNPJ passarão a substituir o Nome e o CPF principais do cadastro.\n\nDeseja continuar?';
+          if (!confirm(msg)) return;
+        }
+      }
+
+      setTipoPessoa(novoTipo);
+    };
+
+    btnTipoPf?.addEventListener('click', () => alternarTipoPessoaComConfirmacao('PF'));
+    btnTipoPj?.addEventListener('click', () => alternarTipoPessoaComConfirmacao('PJ'));
 
     // Popular opções de Representante Legal (Clientes PF)
     const popularSelectRepresentante = (selecionadoId?: number | null) => {
