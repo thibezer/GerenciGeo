@@ -118,59 +118,9 @@ export const clientesRoute: RouteDef = {
     const modalDetalhes = document.getElementById('modal-detalhes-cliente') as UIModalElement | null;
 
     // Auxiliares de modais
-    const montarSeletorPfPjNoCabecalho = () => {
-      const seletor = document.getElementById('seletor-tipo-pessoa');
-      const shadow = modalCadastro?.shadowRoot;
-      if (!seletor || !shadow) return;
-
-      if (!shadow.querySelector('#estilo-seletor-pf-pj')) {
-        const style = document.createElement('style');
-        style.id = 'estilo-seletor-pf-pj';
-        style.textContent = `
-          .pf-pj-group {
-            display: inline-flex;
-            align-items: center;
-            gap: 2px;
-            padding: 2px;
-            background: rgba(0, 0, 0, 0.4);
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            border-radius: 5px;
-            margin-right: auto;
-          }
-          .pf-pj-btn {
-            padding: 1px 8px;
-            font-size: 10.5px;
-            font-weight: 700;
-            line-height: 1.25;
-            border-radius: 3px;
-            border: none;
-            cursor: pointer;
-            background: transparent;
-            color: rgba(255, 255, 255, 0.55);
-            transition: all 0.15s ease;
-          }
-          .pf-pj-btn:hover { color: #ffffff; }
-          .pf-pj-btn.bg-mint-vibrant {
-            background: #00e08a;
-            color: #07150e;
-          }
-        `;
-        shadow.appendChild(style);
-      }
-
-      const header = shadow.querySelector('.ui-modal__header');
-      const closeBtn = shadow.querySelector('.ui-modal__close');
-      if (header && seletor.parentNode !== header) {
-        seletor.classList.remove('hidden');
-        header.insertBefore(seletor, closeBtn || null);
-      }
-    };
-
     const abrirModalCadastro = () => {
-      montarSeletorPfPjNoCabecalho();
       if (modalCadastro?.abrir) modalCadastro.abrir();
       else modalCadastro?.classList.remove('hidden');
-      requestAnimationFrame(montarSeletorPfPjNoCabecalho);
     };
     const fecharModalCadastro = () => {
       if (modalCadastro?.fechar) modalCadastro.fechar();
@@ -190,10 +140,10 @@ export const clientesRoute: RouteDef = {
       if (inputTipoPessoa) inputTipoPessoa.value = tipo;
 
       if (tipo === 'PF') {
-        btnTipoPf?.classList.add('bg-mint-vibrant', 'text-forest-deep', 'shadow-sm');
-        btnTipoPf?.classList.remove('text-white/50');
-        btnTipoPj?.classList.remove('bg-mint-vibrant', 'text-forest-deep', 'shadow-sm');
-        btnTipoPj?.classList.add('text-white/50');
+        btnTipoPf?.classList.add('border-mint-vibrant', 'text-mint-vibrant');
+        btnTipoPf?.classList.remove('border-transparent', 'text-white/40');
+        btnTipoPj?.classList.remove('border-mint-vibrant', 'text-mint-vibrant');
+        btnTipoPj?.classList.add('border-transparent', 'text-white/40');
 
         blocoCamposPf?.classList.remove('hidden');
         blocoCamposPj?.classList.add('hidden');
@@ -203,10 +153,10 @@ export const clientesRoute: RouteDef = {
         if (inputRazaoSocial) inputRazaoSocial.required = false;
         if (inputCnpjPj) inputCnpjPj.required = false;
       } else {
-        btnTipoPj?.classList.add('bg-mint-vibrant', 'text-forest-deep', 'shadow-sm');
-        btnTipoPj?.classList.remove('text-white/50');
-        btnTipoPf?.classList.remove('bg-mint-vibrant', 'text-forest-deep', 'shadow-sm');
-        btnTipoPf?.classList.add('text-white/50');
+        btnTipoPj?.classList.add('border-mint-vibrant', 'text-mint-vibrant');
+        btnTipoPj?.classList.remove('border-transparent', 'text-white/40');
+        btnTipoPf?.classList.remove('border-mint-vibrant', 'text-mint-vibrant');
+        btnTipoPf?.classList.add('border-transparent', 'text-white/40');
 
         blocoCamposPj?.classList.remove('hidden');
         blocoCamposPf?.classList.add('hidden');

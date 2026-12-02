@@ -92,19 +92,21 @@ export const renderClientesTemplate = (): string => `
     </div>
 
     <!-- MODAL DE CADASTRO / EDIÇÃO -->
-    <ui-modal id="modal-cliente" titulo="Cadastro de Cliente" tamanho="grande">
-       <form id="form-cliente" class="space-y-2">
-          <input type="hidden" name="tipo_pessoa" id="input-tipo-pessoa" value="PF">
+    <ui-modal id="modal-cliente" titulo="Cadastro de Cliente" tamanho="grande" body-flush>
+       <!-- Segunda linha: Seletor PF / PJ no padrão de abas do modal -->
+       <div id="seletor-tipo-pessoa" class="modal-tabs-bar">
+          <button type="button" id="btn-tipo-pf" class="px-3 h-full text-xs font-bold border-b-2 border-mint-vibrant text-mint-vibrant whitespace-nowrap flex items-center gap-1.5 transition-colors cursor-pointer">
+             <i data-lucide="user" class="w-3.5 h-3.5"></i>
+             Pessoa Física (PF)
+          </button>
+          <button type="button" id="btn-tipo-pj" class="px-3 h-full text-xs font-bold border-b-2 border-transparent text-white/40 hover:text-white whitespace-nowrap flex items-center gap-1.5 transition-colors cursor-pointer">
+             <i data-lucide="building-2" class="w-3.5 h-3.5"></i>
+             Pessoa Jurídica (PJ)
+          </button>
+       </div>
 
-          <!-- Seletor PF / PJ (movido para o cabeçalho do modal via JS) -->
-          <div id="seletor-tipo-pessoa" class="pf-pj-group hidden">
-             <button type="button" id="btn-tipo-pf" class="pf-pj-btn bg-mint-vibrant text-forest-deep shadow-sm">
-                Pessoa Física (PF)
-             </button>
-             <button type="button" id="btn-tipo-pj" class="pf-pj-btn text-white/50 hover:text-white">
-                Pessoa Jurídica (PJ)
-             </button>
-          </div>
+       <form id="form-cliente" class="space-y-2 py-3">
+          <input type="hidden" name="tipo_pessoa" id="input-tipo-pessoa" value="PF">
 
           <!-- SEÇÃO: IDENTIFICAÇÃO PESSOA FÍSICA -->
           <div id="bloco-campos-pf" class="space-y-2">
