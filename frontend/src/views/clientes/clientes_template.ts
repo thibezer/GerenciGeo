@@ -501,8 +501,8 @@ export const renderClientesTemplate = (): string => `
              </div>
           </div>
 
-          <!-- Abas de Navegação -->
-          <div class="-mx-[14px] px-[14px] h-9 flex items-stretch border-b border-white/5 overflow-x-auto scrollbar-none gap-1">
+          <!-- Abas de Navegação (mesma altura do cabeçalho) -->
+          <div class="modal-tabs-bar">
              <button class="px-3 h-full text-xs font-bold border-b-2 border-mint-vibrant text-mint-vibrant tab-btn-det whitespace-nowrap cursor-pointer" data-tab-det="tab-det-dados">Dados Cadastrais</button>
              <button class="px-3 h-full text-xs font-bold border-b-2 border-transparent text-white/40 hover:text-white transition-colors tab-btn-det whitespace-nowrap cursor-pointer" data-tab-det="tab-det-docs">Documentos & Anexos</button>
              <button class="px-3 h-full text-xs font-bold border-b-2 border-transparent text-white/40 hover:text-white transition-colors tab-btn-det whitespace-nowrap cursor-pointer" data-tab-det="tab-det-meta">Metadados</button>

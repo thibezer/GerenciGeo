@@ -708,7 +708,7 @@ ui-modal,
 ui-dialog {
   --ui-modal-padding-x: 14px;
   --ui-modal-header-py: 3px;
-  --ui-modal-header-min-h: 28px;
+  --ui-modal-header-min-h: 30px;
   --ui-modal-body-py: 12px;
   --ui-modal-footer-py: 6px;
   --ui-modal-footer-min-h: 38px;
@@ -806,6 +806,27 @@ ui-modal:not([densidade="padrao"]) form label {
   ui-dialog {
     --ui-modal-max-largura: calc(100vw - 20px) !important;
   }
+}
+
+/* Segunda linha (barra de abas) alinhada à altura exata do cabeçalho do modal */
+.modal-tabs-bar {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  height: var(--ui-modal-header-min-h, 30px);
+  min-height: var(--ui-modal-header-min-h, 30px);
+  margin-left: calc(-1 * var(--ui-modal-padding-x, 14px));
+  margin-right: calc(-1 * var(--ui-modal-padding-x, 14px));
+  padding-left: var(--ui-modal-padding-x, 14px);
+  padding-right: var(--ui-modal-padding-x, 14px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.01);
+  overflow-x: auto;
+  flex-shrink: 0;
+  scrollbar-width: none;
+}
+.modal-tabs-bar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Padronização Padrão de Altura e Bordas de Campos */

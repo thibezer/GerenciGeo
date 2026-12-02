@@ -95,7 +95,7 @@ export const patchModalShadow = (modalEl: HTMLElement) => {
     }
     .ui-modal__header {
       padding: var(--ui-modal-header-py, 3px) var(--modal-pad-x) !important;
-      min-height: var(--ui-modal-header-min-h, 28px) !important;
+      min-height: var(--ui-modal-header-min-h, 30px) !important;
       box-sizing: border-box !important;
     }
     .ui-modal__titulo {

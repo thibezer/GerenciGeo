@@ -155,8 +155,8 @@ export const propriedadesRoute: RouteDef = {
     <!-- MODAL UNIFICADO DE PROPRIEDADE (CADASTRO, EDIÇÃO, ANEXOS, PROPRIETÁRIOS E MATRÍCULAS) -->
     <ui-modal id="modal-propriedade" titulo="Nova Propriedade" tamanho="grande" body-flush>
        <div class="flex flex-col h-full overflow-hidden">
-          <!-- Abas de Navegação (mesma altura da linha 1) -->
-          <div class="-mx-[14px] px-[14px] h-9 flex items-stretch border-b border-white/5 bg-white/[0.01] overflow-x-auto scrollbar-none shrink-0 gap-1">
+          <!-- Abas de Navegação (mesma altura do cabeçalho) -->
+          <div class="modal-tabs-bar">
              <button class="px-3 h-full text-xs font-bold border-b-2 border-mint-vibrant text-mint-vibrant tab-btn-prop whitespace-nowrap flex items-center gap-1.5 transition-colors cursor-pointer" data-tab-prop="tab-prop-dados">
                 <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
                 Dados Gerais & Anexos
