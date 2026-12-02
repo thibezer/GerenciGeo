@@ -700,94 +700,79 @@ thead th,
 }
 
 /* ==========================================================================
-   Modais de Alta Densidade e Largura Expandida (Desktop Power Users)
+   Padrão Único de Modais (Compacto por Default)
+   Todo <ui-modal> / <ui-dialog> herda automaticamente largura canônica,
+   padding, header/footer compactos e campos de alta densidade (26px).
    ========================================================================== */
-ui-modal#modal-detalhes-cliente {
-  --ui-modal-largura: 780px !important;
-  --ui-modal-padding-x: 22px !important;
-  max-width: 780px !important;
+ui-modal,
+ui-dialog {
+  --ui-modal-padding-x: 14px;
+  --ui-modal-header-py: 6px;
+  --ui-modal-header-min-h: 34px;
+  --ui-modal-body-py: 12px;
+  --ui-modal-footer-py: 6px;
+  --ui-modal-footer-min-h: 38px;
+  --ui-modal-largura: 680px;
+  --ui-modal-max-largura: 94vw;
+  z-index: var(--ui-z-modal, 1000);
 }
 
-ui-modal.modal-amplo,
+ui-modal[tamanho="pequeno"],
+ui-modal[tamanho="sm"],
+ui-dialog[tamanho="pequeno"],
+ui-dialog[tamanho="sm"] {
+  --ui-modal-largura: 460px;
+}
+
+ui-modal[tamanho="medio"],
+ui-modal[tamanho="md"],
+ui-dialog[tamanho="medio"],
+ui-dialog[tamanho="md"] {
+  --ui-modal-largura: 680px;
+}
+
+ui-modal[tamanho="grande"],
+ui-modal[tamanho="lg"],
+ui-dialog[tamanho="grande"],
+ui-dialog[tamanho="lg"] {
+  --ui-modal-largura: 920px;
+}
+
 ui-modal[tamanho="extra-grande"],
-ui-modal[tamanho="xl"] {
-  --ui-modal-largura: 1080px !important;
-  --ui-modal-max-largura: 95vw !important;
-  --ui-modal-padding-x: 28px !important;
-  max-width: 1080px !important;
+ui-modal[tamanho="xl"],
+ui-dialog[tamanho="extra-grande"],
+ui-dialog[tamanho="xl"] {
+  --ui-modal-largura: 1080px;
+  --ui-modal-max-largura: 95vw;
 }
 
-ui-modal#modal-cliente,
-ui-modal.modal-cliente-amplo,
-ui-modal[tamanho="grande"] {
-  --ui-modal-largura: 1000px !important;
-  --ui-modal-max-largura: 94vw !important;
-  --ui-modal-padding-x: 14px !important;
-  max-width: 1000px !important;
+ui-modal[body-flush],
+ui-dialog[body-flush] {
+  --ui-modal-body-py: 0px;
 }
 
-@media (min-width: 1024px) {
-  ui-modal#modal-detalhes-cliente {
-    --ui-modal-largura: 780px !important;
-  }
-  ui-modal.modal-amplo:not(#modal-detalhes-cliente) {
-    --ui-modal-largura: 1080px !important;
-  }
-  ui-modal#modal-cliente,
-  ui-modal.modal-cliente-amplo {
-    --ui-modal-largura: 1000px !important;
-  }
-}
-
-/* Cabeçalho e Estrutura Harmônica de Modais Compactos */
-ui-modal::part(header),
-ui-modal#modal-cliente::part(header) {
-  padding-left: var(--ui-modal-padding-x, 14px) !important;
-  padding-right: var(--ui-modal-padding-x, 14px) !important;
-  padding-top: var(--ui-modal-header-py, 6px) !important;
-  padding-bottom: var(--ui-modal-header-py, 6px) !important;
-  min-height: var(--ui-modal-header-min-h, 34px) !important;
-}
-
-ui-modal::part(titulo),
-ui-modal#modal-cliente::part(titulo) {
-  font-size: 13.5px !important;
-  font-weight: 700 !important;
-  letter-spacing: -0.01em !important;
-  color: #ffffff !important;
-}
-
-ui-modal::part(body),
-ui-modal#modal-cliente::part(body) {
-  padding-left: var(--ui-modal-padding-x, 14px) !important;
-  padding-right: var(--ui-modal-padding-x, 14px) !important;
-  padding-top: var(--ui-modal-body-py, 14px) !important;
-  padding-bottom: var(--ui-modal-body-py, 14px) !important;
-}
-
-ui-modal::part(footer),
-ui-modal#modal-cliente::part(footer) {
-  padding-left: var(--ui-modal-padding-x, 14px) !important;
-  padding-right: var(--ui-modal-padding-x, 14px) !important;
-  padding-top: var(--ui-modal-footer-py, 8px) !important;
-  padding-bottom: var(--ui-modal-footer-py, 8px) !important;
-  min-height: var(--ui-modal-footer-min-h, 38px) !important;
-}
-
-/* Modal de Cliente: Alta Densidade Técnica (Campos 26px) */
-ui-modal#modal-cliente ui-campo-texto,
-ui-modal#modal-cliente ui-select,
-ui-modal#modal-cliente ui-lista-flutuante {
+/* Densidade Compacta Padrão em Campos e Labels dentro de qualquer Modal */
+ui-modal:not([densidade="padrao"]) ui-campo-texto,
+ui-modal:not([densidade="padrao"]) ui-input,
+ui-modal:not([densidade="padrao"]) ui-select,
+ui-modal:not([densidade="padrao"]) ui-lista-flutuante,
+ui-dialog:not([densidade="padrao"]) ui-campo-texto,
+ui-dialog:not([densidade="padrao"]) ui-input,
+ui-dialog:not([densidade="padrao"]) ui-select,
+ui-dialog:not([densidade="padrao"]) ui-lista-flutuante {
   --ui-altura-minima: 26px !important;
   --ui-campo-altura: 26px !important;
   --ui-raio-borda: 5px !important;
 }
 
-ui-modal#modal-cliente ui-campo-texto::part(input),
-ui-modal#modal-cliente ui-campo-texto::part(wrapper),
-ui-modal#modal-cliente ui-campo-texto::part(container),
-ui-modal#modal-cliente ui-select::part(trigger),
-ui-modal#modal-cliente ui-select::part(select) {
+ui-modal:not([densidade="padrao"]) ui-campo-texto::part(input),
+ui-modal:not([densidade="padrao"]) ui-campo-texto::part(wrapper),
+ui-modal:not([densidade="padrao"]) ui-campo-texto::part(container),
+ui-modal:not([densidade="padrao"]) ui-input::part(input),
+ui-modal:not([densidade="padrao"]) ui-input::part(wrapper),
+ui-modal:not([densidade="padrao"]) ui-select::part(trigger),
+ui-modal:not([densidade="padrao"]) ui-select::part(select),
+ui-modal:not([densidade="padrao"]) ui-lista-flutuante::part(trigger) {
   height: 26px !important;
   min-height: 26px !important;
   font-size: 12px !important;
@@ -795,43 +780,31 @@ ui-modal#modal-cliente ui-select::part(select) {
   border-radius: 5px !important;
 }
 
-ui-modal#modal-cliente ui-campo-texto::part(wrapper),
-ui-modal#modal-cliente ui-select::part(trigger) {
+ui-modal:not([densidade="padrao"]) ui-campo-texto::part(wrapper),
+ui-modal:not([densidade="padrao"]) ui-input::part(wrapper),
+ui-modal:not([densidade="padrao"]) ui-select::part(trigger),
+ui-modal:not([densidade="padrao"]) ui-lista-flutuante::part(trigger) {
   padding-left: 7px !important;
   padding-right: 7px !important;
   gap: 0 !important;
 }
 
-ui-modal#modal-cliente ui-campo-texto::part(input) {
+ui-modal:not([densidade="padrao"]) ui-campo-texto::part(input),
+ui-modal:not([densidade="padrao"]) ui-input::part(input) {
   padding-left: 0 !important;
   padding-right: 0 !important;
 }
 
-/* Formulário de cliente: leitura confortável e conteúdo rolável em telas baixas. */
-ui-modal#modal-cliente::part(body) {
-  max-height: calc(100vh - 150px);
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-}
-
-ui-modal#modal-cliente #form-cliente label {
-  font-size: 9.5px !important;
+ui-modal:not([densidade="padrao"]) form label {
+  font-size: 10px !important;
   line-height: 1.2 !important;
   margin-bottom: 3px !important;
 }
 
-ui-modal#modal-cliente #form-cliente {
-  --ui-altura-minima: 26px;
-  --ui-campo-altura: 26px;
-}
-
 @media (max-width: 640px) {
-  ui-modal#modal-cliente {
+  ui-modal,
+  ui-dialog {
     --ui-modal-max-largura: calc(100vw - 20px) !important;
-    --ui-modal-padding-x: 14px !important;
-  }
-  ui-modal#modal-cliente::part(body) {
-    max-height: calc(100vh - 130px);
   }
 }
 

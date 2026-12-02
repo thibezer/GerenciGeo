@@ -71,7 +71,7 @@ const garantirModalDom = (): UIModalElement => {
 
   const wrapper = document.createElement('div');
   wrapper.innerHTML = `
-    <ui-modal id="${MODAL_ID}" titulo="Arquivos Já Enviados (IA & Anexos)" tamanho="extra-grande" style="--ui-modal-largura: 920px; max-width: 920px; --ui-modal-padding-x: 22px;">
+    <ui-modal id="${MODAL_ID}" titulo="Arquivos Já Enviados (IA & Anexos)" tamanho="grande">
       <div class="space-y-3">
         <!-- Zona de Conferência Rápida (SHA-256 local sem precisar subir arquivo) -->
         <div id="hist-arq-dropzone" class="det-dropzone group cursor-pointer" title="Selecione ou arraste arquivos para conferir se já foram enviados">

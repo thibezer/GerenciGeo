@@ -39,8 +39,7 @@ function garantirModal(): any {
     modal = document.createElement('ui-modal');
     modal.id = MODAL_ID;
     modal.setAttribute('titulo', 'Ligação de Matrículas e Desenhos');
-    modal.setAttribute('tamanho', 'grande');
-    modal.style.cssText = 'z-index: 12000; --ui-modal-largura: 720px; max-width: 720px;';
+    modal.setAttribute('tamanho', 'medio');
     modal.innerHTML = `<div id="${MODAL_ID}-body" class="p-1 space-y-4 text-xs text-white/90"></div>`;
     document.body.appendChild(modal);
   }

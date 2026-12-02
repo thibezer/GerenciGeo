@@ -153,7 +153,7 @@ export const propriedadesRoute: RouteDef = {
     </div>
 
     <!-- MODAL UNIFICADO DE PROPRIEDADE (CADASTRO, EDIÇÃO, ANEXOS, PROPRIETÁRIOS E MATRÍCULAS) -->
-    <ui-modal id="modal-propriedade" titulo="Nova Propriedade" tamanho="grande" class="modal-compact-header modal-propriedade-amplo" style="--ui-modal-largura: 900px; max-width: 900px; --ui-modal-padding-x: 14px; --ui-modal-header-py: 6px; --ui-modal-header-min-h: 34px; --ui-modal-body-py: 0px;">
+    <ui-modal id="modal-propriedade" titulo="Nova Propriedade" tamanho="grande" body-flush>
        <div class="flex flex-col h-full overflow-hidden">
           <!-- Abas de Navegação (mesma altura da linha 1) -->
           <div class="-mx-[14px] px-[14px] h-9 flex items-stretch border-b border-white/5 bg-white/[0.01] overflow-x-auto scrollbar-none shrink-0 gap-1">

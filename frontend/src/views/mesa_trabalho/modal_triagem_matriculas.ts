@@ -100,8 +100,6 @@ export async function abrirModalTriagemMatriculas(ctx?: MesaTrabalhoContext): Pr
   modal.id = MODAL_ID;
   modal.setAttribute('titulo', 'Lançamento & Absorção IA (Matrículas / SIGEF)');
   modal.setAttribute('tamanho', 'grande');
-  modal.style.cssText =
-    '--ui-modal-largura: 940px; max-width: 940px; --ui-modal-padding-x: 18px; --ui-modal-header-py: 8px; --ui-modal-body-py: 12px;';
 
   modal.innerHTML = `
     <div class="space-y-3 text-xs text-white/90">

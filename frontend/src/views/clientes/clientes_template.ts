@@ -92,8 +92,8 @@ export const renderClientesTemplate = (): string => `
     </div>
 
     <!-- MODAL DE CADASTRO / EDIÇÃO -->
-    <ui-modal id="modal-cliente" titulo="Cadastro de Cliente" tamanho="grande" class="modal-compact-header modal-cliente-amplo" style="--ui-modal-largura: 920px; max-width: 920px; --ui-modal-padding-x: 14px; --ui-modal-header-py: 6px; --ui-modal-header-min-h: 34px; --ui-modal-body-py: 14px; --ui-modal-footer-py: 6px; --ui-modal-footer-min-h: 38px;">
-       <form id="form-cliente" class="space-y-2" style="--ui-altura-minima: 26px; --ui-campo-altura: 26px;">
+    <ui-modal id="modal-cliente" titulo="Cadastro de Cliente" tamanho="grande">
+       <form id="form-cliente" class="space-y-2">
           <input type="hidden" name="tipo_pessoa" id="input-tipo-pessoa" value="PF">
 
           <!-- Seletor PF / PJ (movido para o cabeçalho do modal via JS) -->
@@ -464,7 +464,7 @@ export const renderClientesTemplate = (): string => `
     </ui-modal>
 
     <!-- MODAL DE DETALHES (FICHA COMPACTA: SEÇÕES CONTÍNUAS, RÓTULO/VALOR EM GRADE ÚNICA) -->
-    <ui-modal id="modal-detalhes-cliente" titulo="Detalhes do Cliente" tamanho="extra-grande" class="modal-amplo" style="--ui-modal-largura: 780px; max-width: 780px; --ui-modal-padding-x: 14px; --ui-modal-header-py: 6px; --ui-modal-header-min-h: 34px; --ui-modal-body-py: 14px;">
+    <ui-modal id="modal-detalhes-cliente" titulo="Detalhes do Cliente" tamanho="grande">
        <div class="space-y-2">
           <!-- Cabeçalho: identidade + indicadores + ações -->
           <div class="flex items-start justify-between pb-2 border-b border-white/5 gap-2">
