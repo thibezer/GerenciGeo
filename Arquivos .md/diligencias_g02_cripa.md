@@ -66,7 +66,7 @@
 ### 2.4 Confrontantes com pendências no banco (`confrontantes` `43..54`)
 - [ ] **Elaine Bauermann Lazzari (`CID 44, 45, 48` — Mats. `8.279` e `8.228`):** O CPF cadastrado (`785.285.699-34`) foi rejeitado pelo cartório; obter CPF correto e verificar também a titularidade/cota de **Adauri Batista de Marco** (constava 75% nas certidões antigas).
 - [ ] **`CID 46` (Mat. `23.132`):** Todos os campos pessoais estão `NULL` — preencher proprietário/qualificação completa.
-- [ ] **`CID 50` (Mat. `12.600`):** **Palmira** está sem CPF e RG — completar cadastro.
+- [ ] **`CID 50` (Mat. `12.600`):** **Palmira Adelaide Fregadolli Marin** está sem CPF/RG (não localizado; decidido manter sem — diligência não exigiu CPF dela).
 - [ ] **Confrontações ao longo do Córrego dos Patos e divisa interna (`6.713` item 5b; `6.714` itens 6.1/6.2):** Após retificar no SIGEF, atualizar no banco os confrontantes do Córrego dos Patos (`CAR PR-4108320-B4130DD5E5C94E22B8FC25B1470AC7FC` e `CAR PR-4108320-84EBCD0DE4D94AD3A8805221A89AFF9B`) e corrigir o trecho `V-0007 -> V-0011` (de `Mat. 6.714` para `Mat. 6.715`).
 
 ---
@@ -98,6 +98,27 @@
   - [ ] **Anuência do credor fiduciário (Sicredi)** — item 1 da diligência.
   - [ ] Resolver divergência de CPF/titularidade dos confrontantes das matrículas `8.279` / `8.228` (Elaine Bauermann Lazzari / Adauri Batista de Marco).
 - **Matrícula `11.748`:**
-  - [ ] Cópia autenticada do RG/CNH de **Francisco Antônio Cripa**.
-  - [ ] Verificar/apresentar documentação referente a **"Neusa Ferreira Pereira"** apontada na diligência `4326/2026`.
+  - [x] **SIGEF:** Alteração protocolada (itens 6a `Lote de terras nº 220-B`, 6b `Lotes de terras nº 187-Parte e 186-D`, 6c `Lotes de terras nº 222 e 222-A`, `Estrada do Bagre`).
+  - [x] **Verificação "Neusa Ferreira Pereira":** Conferida a certidão da Mat. `11.748` (`Matricula_11_Certidao.pdf`, folha única) — não existe nenhuma Neusa; R.01 registra apenas **Francisco Antônio Cripa** e **Zilda Aparecida Cripa** (equívoco de digitação do cartório no item 2).
+  - [ ] Cópia autenticada do RG/CNH de **Francisco Antônio Cripa** e **Zilda Aparecida Cripa** (+ nota esclarecendo o equívoco quanto ao nome "Neusa Ferreira Pereira").
   - [ ] Reprotocolar (prenotação `146010` vencida em `23/11/2026`).
+
+---
+
+## 5. 📦 Checklist de Entrega no Cartório (CRI de Iporã/PR) — Matrícula `11.748`
+
+### Gerados pelo GerenciGeo (gerar novos agora e colher assinaturas)
+- [ ] **1. Requerimento de Georreferenciamento individualizado da Mat. `11.748`** — assinado por **Francisco Antônio Cripa** e **Zilda Aparecida Cripa**, com **firma reconhecida** (item 1).
+- [ ] **2. Declaração de Dispensa de Anuência de Via Pública (`Estrada do Bagre`)** — citando art. 440-AX, § 3º, II, "b" do Prov. CNJ 195/2025, com **assinatura digital (ICP-Brasil)** do RT e dos proprietários (item 4).
+- [ ] **3. Laudo Técnico e Memorial Justificativo** — já com medição pessoal, ciência do art. 213, § 14 da LRP e motivos da retificação, com **assinatura digital ICP-Brasil** (ou firma reconhecida) do RT (item 9).
+- [ ] **4. Declaração de Responsabilidade dos Proprietários** — já com **Francisco** e **Zilda** qualificados e assinando via **ICP-Brasil** (item 10).
+- [ ] **5. DRL — Matrícula `12.600` (Osvaldo Marin / Palmira)** — gerar nova com quadro corrigido (`XRXR-M-0003` -> `XRXR-P-0011` -> `XRXR-V-0004`), colher assinaturas de **todos os envolvidos** com **firma reconhecida** (item 3).
+- [ ] **6. DRLs — Matrícula `6.020` e Matrícula `6.713`** *(se já não tiverem sido apresentadas/aceitas ou caso precisem acompanhar o novo memorial SIGEF)*.
+
+### Documentos Externos / Anexos
+- [ ] **7. Cópia autenticada do RG ou CNH** de **Francisco Antônio Cripa** e de **Zilda Aparecida Cripa** + esclarecimento de que **Neusa Ferreira Pereira** não consta na Mat. `11.748` (item 2).
+- [ ] **8. TRT substitutiva nº `BR20261107791`** (`18/11/2026`, área `88,4077 ha` / `884.077,00 m²`) + comprovante de quitação (item 5).
+- [ ] **9. Memorial Descritivo e Planta SIGEF retificados** (assim que a retificação protocolada no SIGEF for homologada, conferindo a TRT `BR20261107791` e confrontações 6a/6b/6c) (itens 5 e 6).
+- [ ] **10. ITR 2026 retificado + CND do ITR** (`CIB 0.426.604-8`, área corrigida para **`85,91 ha`**) (item 7).
+- [ ] **11. CAR retificado** com município corrigido de `Porecatu/PR` para **`Francisco Alves/PR`** (item 8).
+- [ ] **12. Reprotocolo + Emolumentos** no CRI de Iporã/PR (item 11).
