@@ -896,11 +896,25 @@ def gerar_laudo_tecnico_html(lev_id: int, matricula_id: int, numero_trt: str = N
 
     rotulo_pontos = "ponto" if total_pontos == 1 else "pontos"
 
+    motivo_retificacao_html = (
+        "<p>O presente procedimento de retificação de registro imobiliário e georreferenciamento decorre da "
+        "necessidade de atendimento à obrigatoriedade legal instituída pela <strong>Lei nº 10.267/2001</strong> e "
+        "pelo <strong>Decreto nº 4.449/2002</strong>, bem como pela <strong>Lei nº 6.015/1973 (art. 213)</strong>, "
+        "visando à certificação do perímetro junto ao INCRA/SIGEF e à atualização técnica da descrição tabular do imóvel. "
+        "A matrícula originária apresentava descrição perimetral sem amarração geodésica oficial ao Sistema Geodésico "
+        "Brasileiro (SIRGAS 2000), tornando necessária a definição precisa dos vértices, coordenadas, azimutes, "
+        "distâncias e confrontações atuais. Eventuais diferenças apuradas entre as dimensões históricas constantes no "
+        "registro e o levantamento georreferenciado decorrem exclusivamente do maior rigor técnico e precisão dos "
+        "equipamentos GNSS contemporâneos em substituição aos métodos topográficos antigos, permanecendo integralmente "
+        "preservadas as divisas físicas consolidadas.</p>"
+    )
+
     template = carregar_template("laudo_tecnico.html")
     return renderizar_template(template, {
         "aviso_pendencias_html": Html(aviso_pendencias_html),
         "nome_lote": nome_lote,
         "texto_inicial_laudo_html": Html(texto_inicial_laudo_html),
+        "motivo_retificacao_html": Html(motivo_retificacao_html),
         "cabecalho_tabela_html": Html(cabecalho_tabela_html),
         "proprietarios_str": proprietarios_str,
         "municipio": _municipio(dados),

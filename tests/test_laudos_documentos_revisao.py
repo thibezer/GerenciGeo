@@ -127,6 +127,11 @@ class TestLaudosDocumentosRevisao(unittest.TestCase):
         # Deve conter a assinatura do RT no rodapé
         self.assertIn("Dr. Engenheiro Cartógrafo", html)
         self.assertIn("Engenheiro Cartógrafo", html)
+        # Deve conter as declarações obrigatórias exigidas pelo CRI
+        self.assertIn("realizou pessoalmente a medição", html)
+        self.assertIn("realizei pessoalmente a medição", html)
+        self.assertIn("art. 213, § 14, da Lei nº 6.015/1973", html)
+        self.assertIn("Motivos da Retificação e do Georreferenciamento", html)
 
     def test_rotas_legadas_compatibilidade(self):
         """Verifica que as rotas legadas /documentos/gerar-requerimento funcionam delegando para o novo motor"""

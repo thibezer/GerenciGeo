@@ -18,30 +18,42 @@
             {texto_inicial_laudo_html}
 
             <div>
-                <h3 class="font-bold text-slate-900 mb-1 break-after-avoid">1. Metodologia de Posicionamento e Coleta de Dados</h3>
-                <p>Para a coleta de coordenadas dos vértices limites do perímetro do imóvel, utilizou-se o método de
+                <h3 class="font-bold text-slate-900 mb-1 break-after-avoid">1. Motivos da Retificação e do Georreferenciamento</h3>
+                {motivo_retificacao_html}
+            </div>
+
+            <div>
+                <h3 class="font-bold text-slate-900 mb-1 break-after-avoid">2. Metodologia de Posicionamento e Coleta de Dados</h3>
+                <p>Para a coleta de coordenadas dos vértices limites do perímetro do imóvel, este responsável técnico
+                    <strong>realizou pessoalmente a medição</strong> e os levantamentos em campo, utilizando o método de
                     posicionamento por satélite GNSS com o equipamento <strong>{equipamento_f}</strong>.</p>
             </div>
 
             <div>
-                <h3 class="font-bold text-slate-900 mb-1 break-after-avoid">2. Padrões Cartográficos e Datum de Referência</h3>
+                <h3 class="font-bold text-slate-900 mb-1 break-after-avoid">3. Padrões Cartográficos e Datum de Referência</h3>
                 <p>O processamento topográfico final e a planta do imóvel rural foram gerados de forma rigorosa no
                     Sistema Geodésico de Referência <strong>SIRGAS 2000</strong>, projetado em coordenadas planas
                     <strong>UTM Zona {zona_utm}S (EPSG:{epsg_utm})</strong> com Meridiano Central {meridiano_central}° W e Elipsoide de Referência GRS80.</p>
             </div>
 
             <div>
-                <h3 class="font-bold text-slate-900 mb-1 break-after-avoid">3. Vértices Homologados Cadastrados ({total_pontos}
+                <h3 class="font-bold text-slate-900 mb-1 break-after-avoid">4. Vértices Homologados Cadastrados ({total_pontos}
                     {rotulo_pontos})</h3>
                 {tabela_pontos_html}
             </div>
 
             <div>
-                <h3 class="font-bold text-slate-900 mb-1 break-after-avoid">4. Parecer e Conclusão Técnico-Legal</h3>
-                <p>ATESTO, na qualidade de responsável técnico credenciado no INCRA sob o código
-                    <strong>{credencial_incra}</strong>, sob o amparo da TRT/ART nº <strong>{final_trt}</strong>
-                    quitada em <strong>{data_trt_f}</strong>, que os limites descritos representam com exatidão
-                    física a realidade de posse de fato consolidada em campo.
+                <h3 class="font-bold text-slate-900 mb-1 break-after-avoid">5. Parecer, Responsabilidade Pessoal e Conclusão Técnico-Legal</h3>
+                <p>ATESTO E DECLARO, na qualidade de responsável técnico credenciado no INCRA sob o código
+                    <strong>{credencial_incra}</strong> e sob o amparo da TRT/ART nº <strong>{final_trt}</strong>
+                    quitada em <strong>{data_trt_f}</strong>, que <strong>realizei pessoalmente a medição</strong> do
+                    imóvel em campo e que os limites descritos representam com exatidão física a realidade de posse de
+                    fato consolidada, não invadindo áreas de terceiros nem terras públicas.
+                </p>
+                <p class="mt-2">Declaro ainda estar plenamente ciente do disposto no
+                    <strong>art. 213, § 14, da Lei nº 6.015/1973</strong> (Lei de Registros Públicos), assumindo integral
+                    responsabilidade técnica, civil, administrativa e penal pela veracidade das informações prestadas e
+                    pela exatidão dos dados georreferenciados apresentados.
                 </p>
             </div>
 
