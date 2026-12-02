@@ -46,16 +46,9 @@
 ## 2. O que AINDA PRECISA DE CORREÇÃO no Banco de Dados (`gerencigeo.db` — G02)
 
 ### 2.1 Vértices compartilhados ausentes na tabela `pontos` (`levantamento_id = 5`)
-- **Problema:** 6 vértices existem na tabela `banco_pontos`, mas estão **ausentes na tabela `pontos`**:
-  - `XRXR-V-0005` (`3501`)
-  - `XRXR-V-0006` (`3502`)
-  - `XRXR-V-0007` (`3543`)
-  - `XRXR-V-0009` (`3544`)
-  - `XRXR-V-0010` (`3553`)
-  - `XRXR-V-0011` (`3554`)
-- **Impacto direto:** Quebra os segmentos `378, 379, 402, 419, 420, 421, 429, 430, 431`, fazendo `dispensa_via` falhar nas matrículas `6.713`, `6.715` e `11.748`, e omitindo trechos nas tabelas de divisas (DRL) de `6.715` (Mat. `8.279`) e `11.748` (Mat. `6.020`).
-- **Ação:**
-  - [ ] Restaurar/vincular os 6 pontos na tabela `pontos` para os respectivos `desenho_id` (`2, 3, 4, 5`) sem perder a ordem perimetral.
+- **Status por matrícula:**
+  - [x] **Mat. `11.748` (`desenho_id = 5`):** 7 vértices (`XRXR-M-0003`..`XRXR-V-0009`) restaurados, segmento órfão `420` removido, segmentos `24598..24604` fechados e vinculados aos confrontantes (`50, 51, 47, 49`). Todos os 7 documentos da `11.748` validados sem erro.
+  - [ ] **Mats. `6.713`, `6.714`, `6.715` (`desenhos 2, 3, 4`):** Ainda restam os vértices compartilhados ausentes (`3553, 3554, 3501, 3502`), quebrando segmentos `378, 379, 402, 429, 430, 431`.
 
 ### 2.2 Áreas invertidas (`area_ha` vs `area_sigef_ha`) — ✅ CONCLUÍDO
 - **Ação executada:** `area_ha` ajustada para a área de registro da matrícula e `area_sigef_ha` para a área medida no SIGEF nas 4 matrículas:
