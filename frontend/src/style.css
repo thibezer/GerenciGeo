@@ -707,8 +707,8 @@ thead th,
 ui-modal,
 ui-dialog {
   --ui-modal-padding-x: 14px;
-  --ui-modal-header-py: 6px;
-  --ui-modal-header-min-h: 34px;
+  --ui-modal-header-py: 3px;
+  --ui-modal-header-min-h: 28px;
   --ui-modal-body-py: 12px;
   --ui-modal-footer-py: 6px;
   --ui-modal-footer-min-h: 38px;

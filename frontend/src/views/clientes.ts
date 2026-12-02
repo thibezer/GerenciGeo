@@ -130,19 +130,19 @@ export const clientesRoute: RouteDef = {
           .pf-pj-group {
             display: inline-flex;
             align-items: center;
-            gap: 3px;
+            gap: 2px;
             padding: 2px;
             background: rgba(0, 0, 0, 0.4);
             border: 1px solid rgba(255, 255, 255, 0.12);
-            border-radius: 6px;
+            border-radius: 5px;
             margin-right: auto;
           }
           .pf-pj-btn {
-            padding: 2px 10px;
-            font-size: 11px;
+            padding: 1px 8px;
+            font-size: 10.5px;
             font-weight: 700;
-            line-height: 1.3;
-            border-radius: 4px;
+            line-height: 1.25;
+            border-radius: 3px;
             border: none;
             cursor: pointer;
             background: transparent;

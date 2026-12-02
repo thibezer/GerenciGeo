@@ -94,15 +94,25 @@ export const patchModalShadow = (modalEl: HTMLElement) => {
       max-width: min(var(--ui-modal-largura, 1080px), var(--ui-modal-max-largura, 95vw)) !important;
     }
     .ui-modal__header {
-      padding: var(--ui-modal-header-py, 6px) var(--modal-pad-x) !important;
-      min-height: var(--ui-modal-header-min-h, 34px) !important;
+      padding: var(--ui-modal-header-py, 3px) var(--modal-pad-x) !important;
+      min-height: var(--ui-modal-header-min-h, 28px) !important;
       box-sizing: border-box !important;
     }
     .ui-modal__titulo {
-      font-size: 13.5px !important;
+      font-size: 13px !important;
       font-weight: 700 !important;
+      line-height: 1.2 !important;
       letter-spacing: -0.01em !important;
       color: #ffffff !important;
+    }
+    .ui-modal__close {
+      width: 24px !important;
+      height: 24px !important;
+      min-height: 24px !important;
+      padding: 0 !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
     }
     .ui-modal__body {
       padding: var(--ui-modal-body-py, 12px) var(--modal-pad-x) !important;
