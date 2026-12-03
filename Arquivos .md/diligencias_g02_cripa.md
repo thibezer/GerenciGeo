@@ -64,10 +64,11 @@
 - [x] **`pessoas` (`id=3` — Francisco Antonio Cripa):** endereço completo preenchido (**`Rua Governador Ney Braga, nº 5153, Bairro Zona I, Umuarama/PR, CEP 87501-330`**).
 
 ### 2.4 Confrontantes com pendências no banco (`confrontantes` `43..54`)
-- [ ] **Elaine Bauermann Lazzari (`CID 44, 45, 48` — Mats. `8.279` e `8.228`):** O CPF cadastrado (`785.285.699-34`) foi rejeitado pelo cartório; obter CPF correto e verificar também a titularidade/cota de **Adauri Batista de Marco** (constava 75% nas certidões antigas).
-- [ ] **`CID 46` (Mat. `23.132`):** Todos os campos pessoais estão `NULL` — preencher proprietário/qualificação completa.
-- [ ] **`CID 50` (Mat. `12.600`):** **Palmira Adelaide Fregadolli Marin** está sem CPF/RG (não localizado; decidido manter sem — diligência não exigiu CPF dela).
-- [ ] **Confrontações ao longo do Córrego dos Patos e divisa interna (`6.713` item 5b; `6.714` itens 6.1/6.2):** Após retificar no SIGEF, atualizar no banco os confrontantes do Córrego dos Patos (`CAR PR-4108320-B4130DD5E5C94E22B8FC25B1470AC7FC` e `CAR PR-4108320-84EBCD0DE4D94AD3A8805221A89AFF9B`) e corrigir o trecho `V-0007 -> V-0011` (de `Mat. 6.714` para `Mat. 6.715`).
+- [ ] **Elaine Bauermann Lazzari (`CID 44, 45, 48` — Mats. `8.279` e `8.228`):** Coproprietário **Adauri Batista de Marco** (75%) e cônjuge **Adriana Lazzari de Marco** já cadastrados em `confrontante_coproprietarios` (confirmado em `8279.pdf` e `Matricula 8228.pdf`). Falta apenas obter o **CPF correto da Elaine** (as certidões `8279.pdf` e `Matricula 8228.pdf` não informam o CPF dela, e `785.285.699-34` foi rejeitado pelo cartório).
+- [x] **`CID 46` (Mat. `23.132`):** Preenchido com os dados de `Matricula23132.pdf` (**Milton Bauermann** e **Geralda Tereza de Oliveira Bauermann**, Assis Chateaubriand/PR).
+- [x] **`CID 50` (Mat. `12.600`):** **Palmira Adelaide Fregadolli Marin** sem CPF/RG (decidido manter sem — diligência não exigiu CPF dela).
+- [x] **Trecho `V-0007 -> V-0011` na Mat. `6.714` (`segmentos.id = 442`):** Corrigido no banco de `CID 54` (`Mat. 6.714`) para `CID 436` (**`Mat. 6.715` / `Lote de terras nº 224`**).
+- [ ] **Confrontações ao longo do Córrego dos Patos (`6.713` item 5b; `6.714` item 6.1):** Após conferir/retificar no SIGEF, dividir os segmentos do Córrego dos Patos entre os confrontantes (`CAR PR-4108320-B4130DD5E5C94E22B8FC25B1470AC7FC` e `CAR PR-4108320-84EBCD0DE4D94AD3A8805221A89AFF9B`) com os respectivos proprietários.
 
 ---
 
