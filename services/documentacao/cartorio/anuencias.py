@@ -672,7 +672,7 @@ def gerar_declaracao_anuencia_html(
 
     # Anexo gráfico (Página 2) e mapa Leaflet
     mapa_divisa_leaflet, map_data = gerar_anexo_grafico_html(
-        lev_id, mat_desenho_id, confrontante_id, c_nome_exib, rotulo_confrontante_croqui,
+        lev_id, matricula_id, confrontante_id, c_nome_exib, rotulo_confrontante_croqui,
         rotulo_matricula=rotulo_matricula, num_matricula=num_matricula_exibicao,
         contexto=contexto_mapa, segmentos=pre["segs"],
     )

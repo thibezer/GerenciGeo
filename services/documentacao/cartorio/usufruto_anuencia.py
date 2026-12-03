@@ -542,7 +542,7 @@ def gerar_anexo_usufruto_drl_html(
     tabela_divisas_html = gerar_tabela_divisas_html(mat_desenho_id, confrontante_id, segmentos=pre["segs"])
     mapa_divisa_leaflet, map_data = gerar_anexo_grafico_html(
         lev_id,
-        mat_desenho_id,
+        matricula_id,
         confrontante_id,
         c_nome_exib,
         rotulo_confrontante_croqui,
