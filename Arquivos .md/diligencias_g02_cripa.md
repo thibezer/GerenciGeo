@@ -48,7 +48,7 @@
 ### 2.1 Vértices compartilhados ausentes na tabela `pontos` (`levantamento_id = 5`)
 - **Status por matrícula:**
   - [x] **Mat. `11.748` (`desenho_id = 5`):** 7 vértices (`XRXR-M-0003`..`XRXR-V-0009`) restaurados, segmento órfão `420` removido, segmentos `24598..24604` fechados e vinculados aos confrontantes (`50, 51, 47, 49`). Todos os 7 documentos da `11.748` validados sem erro.
-  - [ ] **Mats. `6.713`, `6.714`, `6.715` (`desenhos 2, 3, 4`):** Ainda restam os vértices compartilhados ausentes (`3553, 3554, 3501, 3502`), quebrando segmentos `378, 379, 402, 429, 430, 431`.
+  - [x] **Mats. `6.713`, `6.714`, `6.715` (`desenhos 2, 3, 4`):** Vértices compartilhados ausentes restaurados (`3553` `XRXR-V-0006`, `3554` `XRXR-V-0010` no desenho `2`; `3501` `XRXR-V-0011`, `3502` `XRXR-V-0007` no desenho `4`) e `origem_homologada = 1` aplicado nos desenhos `2, 3, 4`. Todos os segmentos (`10/10`, `12/12`, `25/25`, `7/7`) íntegros.
 
 ### 2.2 Áreas invertidas (`area_ha` vs `area_sigef_ha`) — ✅ CONCLUÍDO
 - **Ação executada:** `area_ha` ajustada para a área de registro da matrícula e `area_sigef_ha` para a área medida no SIGEF nas 4 matrículas:
