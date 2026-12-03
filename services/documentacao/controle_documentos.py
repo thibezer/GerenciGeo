@@ -146,6 +146,13 @@ CATALOGO_PECAS: dict[str, dict[str, Any]] = {
     },
 }
 
+# Peças cujo conteúdo depende de dados digitados na hora de imprimir (TRT, CNS, parcelas, faixas...).
+# O painel não os conhece: hash diferente aqui não prova que a peça mudou.
+PECAS_COM_PARAMETROS = {
+    "req_cartorio", "laudo_tec", "termo_sigef", "anuencia_desmembramento",
+    "averbacao_casamento", "dispensa_via", "laudo_fronteira",
+}
+
 ORDEM_DOSSIE = [
     "req_cartorio",
     "laudo_tec",
@@ -990,6 +997,8 @@ def obter_painel_controle_matricula(lev_id: int, matricula_id: int) -> dict:
                 item["hash_curto_atual"] = hash_atual[:6]
                 if hash_atual == (ultimo["hash_conteudo"] or "").upper():
                     item["estado"] = "atualizado"
+                elif tipo_peca in PECAS_COM_PARAMETROS:
+                    item["estado"] = "impresso_nao_verificado"
                 else:
                     item["estado"] = "desatualizado"
             except Exception as exc:
@@ -1008,11 +1017,17 @@ def obter_painel_controle_matricula(lev_id: int, matricula_id: int) -> dict:
             if tipo_peca == "anuencia_ind":
                 from services.documentacao.cartorio.anuencias import gerar_declaracao_anuencia_html
                 html_conf = gerar_declaracao_anuencia_html(lev_id, matricula_id, conf_id, validar_dispensa=False)
+                corpo_conf = gerar_declaracao_anuencia_html(
+                    lev_id, matricula_id, conf_id, apenas_corpo=True, validar_dispensa=False
+                )
             else:
                 from services.documentacao.cartorio.usufruto_anuencia import gerar_anexo_usufruto_drl_html
                 html_conf = gerar_anexo_usufruto_drl_html(lev_id, matricula_id, conf_id)
+                corpo_conf = gerar_anexo_usufruto_drl_html(lev_id, matricula_id, conf_id, apenas_corpo=True)
             hash_atual = calcular_hash_conteudo_html(html_conf)
-            estado = "atualizado" if hash_atual == (ultimo["hash_conteudo"] or "").upper() else "desatualizado"
+            # Impressão individual grava o hash do documento completo; lote/dossiê gravam o do corpo.
+            hashes_validos = {hash_atual, calcular_hash_conteudo_html(corpo_conf)}
+            estado = "atualizado" if (ultimo["hash_conteudo"] or "").upper() in hashes_validos else "desatualizado"
         except Exception as exc:
             logger.debug(f"Não foi possível recalcular hash da anuência conf={conf_id}: {exc}")
         confrontantes_resultado[str(conf_id)] = {
@@ -1261,10 +1276,29 @@ def gerar_dossie_lote_html(
                         })
                     except Exception as exc_c:
                         logger.warning(f"Confrontante {cid} omitido do dossiê: {exc_c}")
+                        nome_om = ((pre.get(cid) or {}).get("conf") or {}).get("nome") or f"Confrontante #{cid}"
+                        itens_resumo.append({
+                            "tipo_peca": "anuencia_ind",
+                            "confrontante_id": cid,
+                            "rotulo": f"Anuência — {nome_om}",
+                            "codigo_documento": None,
+                            "hash_conteudo": None,
+                            "status": "omitida",
+                            "motivo": str(exc_c),
+                        })
                 if mapas_data:
                     scripts_mapas = gerar_js_inicializacao_mapas(mapas_data)
         except Exception as exc_anu:
             logger.warning(f"Não foi possível anexar anuências ao dossiê: {exc_anu}")
+            itens_resumo.append({
+                "tipo_peca": "anuencia_ind",
+                "confrontante_id": None,
+                "rotulo": "Anuências dos confrontantes (todas)",
+                "codigo_documento": None,
+                "hash_conteudo": None,
+                "status": "omitida",
+                "motivo": str(exc_anu),
+            })
 
     itens_incluidos = [i for i in itens_resumo if i["status"] == "incluida"]
     if not itens_incluidos:
@@ -1306,6 +1340,17 @@ def gerar_dossie_lote_html(
         }] if dados_capa else None,
         classe_wrapper="w-full",
     )
+
+    omitidas = [i for i in itens_resumo if i["status"] != "incluida"]
+    aviso_omitidas = ""
+    if omitidas:
+        lis = "".join(f"<li><strong>{esc(i['rotulo'])}</strong>: {esc(i.get('motivo') or '')}</li>" for i in omitidas)
+        aviso_omitidas = (
+            '<div class="no-print print:hidden w-full max-w-[21cm] mb-4 p-4 rounded-xl border-2 border-red-400 '
+            'bg-red-50 text-red-800 text-xs" role="alert"><p class="font-bold uppercase mb-1">'
+            f'Atenção: dossiê incompleto — {len(omitidas)} peça(s) NÃO incluída(s):</p>'
+            f'<ul class="list-disc pl-5">{lis}</ul></div>'
+        )
 
     capa_html = f"""
     <div class="page folha-a4 folha-a4--fluxo">
@@ -1414,6 +1459,7 @@ def gerar_dossie_lote_html(
         </button>
     </div>
     <!-- BARRA_ACOES_FIM -->
+    {aviso_omitidas}
     {capa_html}
     {"".join(blocos_pecas)}
     {scripts_mapas}
