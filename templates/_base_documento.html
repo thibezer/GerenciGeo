@@ -181,16 +181,28 @@
                 <p class="text-[10px] text-white/40 mt-0.5"><!--slot:barra_subtitulo--></p>
             </div>
         </div>
-        <button onclick="window.print()"
-            class="no-print print:hidden px-5 py-2.5 bg-[#00f5a0] hover:bg-[#00d48a] text-[#0c1510] font-bold rounded-lg shadow-md transition-all flex items-center gap-2 text-xs uppercase tracking-wider cursor-pointer">
-            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none"
-                stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="6 9 6 2 18 2 18 9" />
-                <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
-                <rect x="6" y="14" width="12" height="8" />
-            </svg>
-            Imprimir / Salvar PDF
-        </button>
+        <div class="no-print print:hidden flex items-center gap-2">
+            <button onclick="window.print()" data-acao-imprimir
+                class="no-print print:hidden px-5 py-2.5 bg-[#00f5a0] hover:bg-[#00d48a] text-[#0c1510] font-bold rounded-lg shadow-md transition-all flex items-center gap-2 text-xs uppercase tracking-wider cursor-pointer">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="6 9 6 2 18 2 18 9" />
+                    <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+                    <rect x="6" y="14" width="12" height="8" />
+                </svg>
+                Imprimir
+            </button>
+            <button onclick="window.print()" data-acao-salvar-pdf title="Registra a emissão e abre a janela do navegador: escolha &quot;Salvar como PDF&quot; como destino"
+                class="no-print print:hidden px-5 py-2.5 bg-transparent hover:bg-[#00f5a0]/10 text-[#00f5a0] border border-[#00f5a0]/50 font-bold rounded-lg transition-all flex items-center gap-2 text-xs uppercase tracking-wider cursor-pointer">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                Salvar PDF
+            </button>
+        </div>
     </div>
     <!-- BARRA_ACOES_FIM -->
 
