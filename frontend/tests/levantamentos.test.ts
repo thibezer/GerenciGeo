@@ -8,9 +8,14 @@ import {
   filtrarLevantamentos,
   ordenarLevantamentos,
   renderLinhasLevHtml,
-  resumirProprietariosLev
+  resumirProprietariosLev,
+  filtrarPropriedadesOpcoes,
+  formatarRotuloPropriedade,
+  formatarRotuloProfissional,
+  resumirProprietarioProp,
+  validarDadosModalLevantamento
 } from '../src/views/levantamentos/levantamentos_helpers';
-import type { Levantamento } from '../src/views/levantamentos/levantamentos_helpers';
+import type { Levantamento, PropriedadeOpcao } from '../src/views/levantamentos/levantamentos_helpers';
 
 const lev = (extra: Partial<Levantamento>): Levantamento => ({
   id: 1, nome_propriedade: 'Fazenda X', status: 'EM_ANDAMENTO', data_inicio: '2026-06-17',
@@ -109,4 +114,31 @@ test('ordenação por última alteração: usa ultima_alteracao/updated_at/creat
   ];
   assert.deepEqual(ids(ordenarLevantamentos(comAlt, 'ultima_alteracao', 'desc')), [3, 4, 1, 2]);
   assert.deepEqual(ids(ordenarLevantamentos(comAlt, 'ultima_alteracao', 'asc')), [1, 4, 3, 2]);
+});
+
+test('combobox de propriedades: ignora acentos, lida com campos nulos e busca por proprietário/CCIR', () => {
+  const props: PropriedadeOpcao[] = [
+    { id: 1, nome_propriedade: 'Fazenda São José', municipio: 'Umuarama', uf: 'PR', codigo_car: 'PR-4128104-ABC', codigo_ccir: '1234567890123', clientes: [{ nome_completo: 'Maria Aparecida', percentual_participacao: 100 }] },
+    { id: 2, nome_propriedade: 'Sítio Sem Local', municipio: null, uf: null, codigo_car: null, codigo_ccir: null, clientes: null }
+  ];
+  assert.deepEqual(filtrarPropriedadesOpcoes(props, 'sao jose').map(p => p.id), [1]);
+  assert.deepEqual(filtrarPropriedadesOpcoes(props, 'maria').map(p => p.id), [1]);
+  assert.deepEqual(filtrarPropriedadesOpcoes(props, '123.456').map(p => p.id), [1]);
+  assert.deepEqual(filtrarPropriedadesOpcoes(props, 'sem local').map(p => p.id), [2]);
+  assert.equal(formatarRotuloPropriedade(props[0]), 'Fazenda São José (Umuarama/PR)');
+  assert.equal(formatarRotuloPropriedade(props[1]), 'Sítio Sem Local');
+  assert.equal(resumirProprietarioProp(props[0]), 'Maria Aparecida');
+  assert.equal(resumirProprietarioProp(props[1]), null);
+});
+
+test('formatação de profissional e validação de formulário/TRT no modal', () => {
+  assert.equal(formatarRotuloProfissional({ id: 1, nome: 'Dimas', registro: '12345', conselho: 'CFT' }), 'Dimas (CFT 12345)');
+  assert.equal(formatarRotuloProfissional({ id: 2, nome: 'Dimas', registro: '12345', conselho: null }), 'Dimas (12345)');
+  assert.equal(formatarRotuloProfissional({ id: 3, nome: 'Dimas', registro: '' }), 'Dimas (Sem registro)');
+
+  assert.equal(validarDadosModalLevantamento({ propriedadeId: 0, profissionalId: 1, dataInicio: '2026-12-08', numeroTrt: null, dataTrt: null })?.campo, 'propriedade');
+  assert.equal(validarDadosModalLevantamento({ propriedadeId: 1, profissionalId: 0, dataInicio: '2026-12-08', numeroTrt: null, dataTrt: null })?.campo, 'profissional');
+  assert.equal(validarDadosModalLevantamento({ propriedadeId: 1, profissionalId: 1, dataInicio: '', numeroTrt: null, dataTrt: null })?.campo, 'data_inicio');
+  assert.equal(validarDadosModalLevantamento({ propriedadeId: 1, profissionalId: 1, dataInicio: '2026-12-08', numeroTrt: null, dataTrt: '2026-12-08' })?.campo, 'numero_trt');
+  assert.equal(validarDadosModalLevantamento({ propriedadeId: 1, profissionalId: 1, dataInicio: '2026-12-08', numeroTrt: 'TRT-01', dataTrt: null }), null);
 });

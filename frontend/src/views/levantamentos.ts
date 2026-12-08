@@ -10,9 +10,25 @@ import {
    contarSegmentosLev,
    ordenarLevantamentos,
    renderLinhasLevHtml,
-   renderCardsLevHtml
+   renderCardsLevHtml,
+   filtrarPropriedadesOpcoes,
+   formatarRotuloPropriedade,
+   formatarRotuloProfissional,
+   resumirProprietarioProp,
+   validarDadosModalLevantamento
 } from './levantamentos/levantamentos_helpers';
-import type { SegmentoLev, CampoOrdemLev, DirecaoOrdem } from './levantamentos/levantamentos_helpers';
+import type {
+   SegmentoLev,
+   CampoOrdemLev,
+   DirecaoOrdem,
+   PropriedadeOpcao,
+   ProfissionalOpcao
+} from './levantamentos/levantamentos_helpers';
+
+type UIModalEl = HTMLElement & { abrir?: () => void; fechar?: () => void; aberto: boolean };
+type UICampoEl = HTMLElement & { value: string; disabled: boolean; focus: () => void };
+type UIListaEl = HTMLElement & { value: string; disabled: boolean; carregarItensFilhos?: () => void };
+type UIBotaoEl = HTMLElement & { disabled: boolean; carregando: boolean };
 
 
 let clickOutsideHandler: ((e: MouseEvent) => void) | null = null;
@@ -79,59 +95,110 @@ export const levantamentosRoute: RouteDef = {
       <div id="grid-projetos" class="lp-card"></div>
 
       <!-- MODAL NOVO/EDITAR LEVANTAMENTO -->
-      <div id="modal-levantamento" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
-         <div class="glass-card w-full max-w-md">
-            <div class="p-6 border-b border-white/5 flex justify-between items-center bg-white/[0.02]">
-               <h3 class="text-lg font-bold flex items-center gap-2">
-                  <i data-lucide="plus" class="w-5 h-5 text-mint-vibrant"></i>
-                  <span id="modal-lev-titulo">Novo Levantamento</span>
-               </h3>
-               <button class="text-white/40 hover:text-white" id="btn-fechar-modal-lev">
-                  <i data-lucide="x" class="w-5 h-5"></i>
-               </button>
+      <ui-modal id="modal-levantamento" titulo="Novo Levantamento" tamanho="pequeno">
+         <form id="form-levantamento" class="space-y-2.5" novalidate>
+            <div id="banner-lev-arquivado" class="hidden rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200 flex items-center gap-2">
+               <i data-lucide="lock" class="w-3.5 h-3.5 shrink-0 text-amber-400"></i>
+               <span>Levantamento arquivado (somente leitura). Desarquive na listagem para editar.</span>
             </div>
-            <form id="form-levantamento" class="p-6 space-y-4">
+
+            <div id="banner-lev-pasta-aviso" class="hidden rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-[11px] text-sky-200 flex items-center gap-2">
+               <i data-lucide="folder-sync" class="w-3.5 h-3.5 shrink-0 text-sky-400"></i>
+               <span>Alterar a propriedade ou o ano de início moverá a pasta física do projeto no disco.</span>
+            </div>
+
+            <div id="banner-lev-prop-vazia" class="hidden rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200 flex items-center justify-between gap-2">
+               <span>Nenhuma propriedade cadastrada.</span>
+               <a href="#propriedades" class="text-mint-vibrant font-semibold hover:underline shrink-0">Cadastrar propriedade</a>
+            </div>
+
+            <div class="relative">
+               <label for="input-lev-prop-busca" class="block text-[10px] font-bold uppercase tracking-wider text-white/60 mb-1">
+                  Propriedade <span class="text-mint-vibrant">*</span>
+               </label>
                <div class="relative">
-                  <label class="block text-[10px] text-white/40 uppercase font-bold mb-1">Selecionar Propriedade *</label>
-                  <input type="text" id="input-lev-prop-busca" placeholder="Digite para buscar propriedade..." class="glass-input w-full text-xs py-3 md:py-2 pr-8" autocomplete="off" required />
-                  <input type="hidden" id="select-lev-propriedade" required />
-                  <div id="lista-flutuante-propriedades" class="absolute left-0 right-0 mt-1 max-h-48 overflow-y-auto bg-[#0a100d] border border-white/10 rounded-technical shadow-2xl z-50 hidden divide-y divide-white/5">
-                     <!-- Opções renderizadas dinamicamente -->
-                  </div>
+                  <i data-lucide="search" class="w-3.5 h-3.5 text-white/35 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                  <input
+                     type="text"
+                     id="input-lev-prop-busca"
+                     placeholder="Buscar por nome, município, CAR, CCIR ou proprietário..."
+                     class="glass-input w-full text-xs !pl-8 !pr-7 h-[28px]"
+                     autocomplete="off"
+                     role="combobox"
+                     aria-autocomplete="list"
+                     aria-expanded="false"
+                     aria-controls="lista-flutuante-propriedades"
+                  />
+                  <button
+                     type="button"
+                     id="btn-limpar-prop-busca"
+                     class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-white/40 hover:text-white transition-colors p-0.5 cursor-pointer"
+                     title="Limpar propriedade"
+                     aria-label="Limpar propriedade selecionada"
+                  >
+                     <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                  </button>
+                  <input type="hidden" id="select-lev-propriedade" />
                </div>
+               <p id="erro-lev-prop" class="hidden text-[10px] text-rose-400 mt-1"></p>
+               <div
+                  id="lista-flutuante-propriedades"
+                  role="listbox"
+                  class="absolute left-0 right-0 mt-1 max-h-40 overflow-y-auto bg-[#141619] border border-white/15 rounded-lg shadow-2xl z-[1050] hidden divide-y divide-white/5"
+               ></div>
+            </div>
+
+            <div>
+               <label for="select-lev-profissional" class="block text-[10px] font-bold uppercase tracking-wider text-white/60 mb-1">
+                  Responsável Técnico <span class="text-mint-vibrant">*</span>
+               </label>
+               <ui-lista-flutuante id="select-lev-profissional" texto-padrao="Carregando profissionais..." class="w-full"></ui-lista-flutuante>
+               <p id="erro-lev-profissional" class="hidden text-[10px] text-rose-400 mt-1"></p>
+            </div>
+
+            <div id="grid-lev-data-status" class="grid grid-cols-1 gap-2.5">
                <div>
-                  <label class="block text-[10px] text-white/40 uppercase font-bold mb-1">Responsável Técnico *</label>
-                  <select id="select-lev-profissional" required class="glass-input w-full text-xs py-3 md:py-2">
-                     <option value="">Carregando profissionais...</option>
-                  </select>
-               </div>
-               <div>
-                  <label class="block text-[10px] text-white/40 uppercase font-bold mb-1">Data de Início *</label>
-                  <input type="date" id="input-lev-data" required class="glass-input w-full text-sm py-3 md:py-2" />
-               </div>
-               <div>
-                  <label class="block text-[10px] text-white/40 uppercase font-bold mb-1">Número TRT (Opcional)</label>
-                  <input type="text" id="input-lev-trt-numero" class="glass-input w-full text-xs py-3 md:py-2" placeholder="Ex: 2026123456" />
-               </div>
-               <div>
-                  <label class="block text-[10px] text-white/40 uppercase font-bold mb-1">Data Quitação TRT (Opcional)</label>
-                  <input type="date" id="input-lev-trt-data" class="glass-input w-full text-sm py-3 md:py-2" />
+                  <label for="input-lev-data" class="block text-[10px] font-bold uppercase tracking-wider text-white/60 mb-1">
+                     Data de Início <span class="text-mint-vibrant">*</span>
+                  </label>
+                  <ui-campo-texto id="input-lev-data" tipo="date" class="w-full"></ui-campo-texto>
                </div>
                <div id="container-lev-status" class="hidden">
-                  <label class="block text-[10px] text-white/40 uppercase font-bold mb-1">Status *</label>
-                  <select id="select-lev-status" class="glass-input w-full text-xs py-3 md:py-2">
+                  <label for="select-lev-status" class="block text-[10px] font-bold uppercase tracking-wider text-white/60 mb-1">
+                     Status <span class="text-mint-vibrant">*</span>
+                  </label>
+                  <ui-lista-flutuante id="select-lev-status" class="w-full" value="EM_ANDAMENTO">
                      <option value="EM_ANDAMENTO">Em Andamento</option>
-                     <option value="CONCLUIDO">Concluido</option>
+                     <option value="CONCLUIDO">Concluído</option>
                      <option value="ARQUIVADO">Arquivado</option>
-                  </select>
+                  </ui-lista-flutuante>
                </div>
-               <div class="flex justify-end gap-3 pt-4 border-t border-white/5">
-                  <button type="button" class="btn-secondary text-xs" id="btn-cancelar-lev">Cancelar</button>
-                  <button type="submit" class="btn-primary text-xs" id="btn-submit-lev">Criar Levantamento</button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+               <div>
+                  <label for="input-lev-trt-numero" class="block text-[10px] font-bold uppercase tracking-wider text-white/60 mb-1">
+                     Número TRT
+                  </label>
+                  <ui-campo-texto id="input-lev-trt-numero" placeholder="Ex: 2026123456" class="w-full"></ui-campo-texto>
                </div>
-            </form>
+               <div>
+                  <label for="input-lev-trt-data" class="block text-[10px] font-bold uppercase tracking-wider text-white/60 mb-1">
+                     Data Quitação TRT
+                  </label>
+                  <ui-campo-texto id="input-lev-trt-data" tipo="date" class="w-full"></ui-campo-texto>
+               </div>
+            </div>
+         </form>
+
+         <div slot="rodape" class="flex items-center justify-between gap-3 w-full">
+            <span id="modal-lev-hint-trt" class="text-[11px] text-white/45 truncate min-w-0"></span>
+            <div class="flex items-center gap-2 shrink-0">
+               <ui-botao inline variante="secundario" tamanho="sm" id="btn-cancelar-lev" class="whitespace-nowrap shrink-0" style="white-space: nowrap;" dismiss-modal>Cancelar</ui-botao>
+               <ui-botao inline variante="primario" tamanho="sm" id="btn-submit-lev" type="submit" form="form-levantamento" class="whitespace-nowrap shrink-0" style="white-space: nowrap;">Criar Levantamento</ui-botao>
+            </div>
          </div>
-      </div>
+      </ui-modal>
 
       <!-- MODAL ÁREA DE TRIAGEM -->
       <div id="modal-triagem" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
@@ -242,13 +309,121 @@ export const levantamentosRoute: RouteDef = {
   `,
    setup: () => {
       let levantamentosList: any[] = [];
-      let globalPropriedadesList: any[] = [];
+      let globalPropriedadesList: PropriedadeOpcao[] = [];
+      let profissionaisList: ProfissionalOpcao[] = [];
+      let loadProfissionaisPromise: Promise<ProfissionalOpcao[]> | null = null;
       let editandoLevId: number | null = null;
+      let editandoSomenteLeitura = false;
+      let editandoOrigPropId: number | null = null;
+      let editandoOrigAno = '';
       let viewMode: 'grid' | 'list' = (localStorage.getItem('lev_view_mode') as 'grid' | 'list') || 'list';
       let segmentoAtual: SegmentoLev = 'todos';
       let termoBusca = '';
       let campoOrdem: CampoOrdemLev = 'data';
       let direcaoOrdem: DirecaoOrdem = 'desc';
+
+      const obterRefsModalLev = () => ({
+         modal: document.getElementById('modal-levantamento') as UIModalEl | null,
+         form: document.getElementById('form-levantamento') as HTMLFormElement | null,
+         inputBusca: document.getElementById('input-lev-prop-busca') as HTMLInputElement | null,
+         inputHidden: document.getElementById('select-lev-propriedade') as HTMLInputElement | null,
+         btnLimparProp: document.getElementById('btn-limpar-prop-busca') as HTMLButtonElement | null,
+         listaFlutuante: document.getElementById('lista-flutuante-propriedades') as HTMLDivElement | null,
+         erroProp: document.getElementById('erro-lev-prop') as HTMLElement | null,
+         selectProf: document.getElementById('select-lev-profissional') as UIListaEl | null,
+         erroProf: document.getElementById('erro-lev-profissional') as HTMLElement | null,
+         inputData: document.getElementById('input-lev-data') as UICampoEl | null,
+         selectStatus: document.getElementById('select-lev-status') as UIListaEl | null,
+         containerStatus: document.getElementById('container-lev-status') as HTMLElement | null,
+         gridDataStatus: document.getElementById('grid-lev-data-status') as HTMLElement | null,
+         inputTrtNumero: document.getElementById('input-lev-trt-numero') as UICampoEl | null,
+         inputTrtData: document.getElementById('input-lev-trt-data') as UICampoEl | null,
+         bannerArquivado: document.getElementById('banner-lev-arquivado') as HTMLElement | null,
+         bannerPastaAviso: document.getElementById('banner-lev-pasta-aviso') as HTMLElement | null,
+         bannerPropVazia: document.getElementById('banner-lev-prop-vazia') as HTMLElement | null,
+         hintTrt: document.getElementById('modal-lev-hint-trt') as HTMLElement | null,
+         btnCancelar: document.getElementById('btn-cancelar-lev') as UIBotaoEl | null,
+         btnSubmit: document.getElementById('btn-submit-lev') as UIBotaoEl | null
+      });
+
+      const definirValorSelectUI = (el: UIListaEl | null, val: string) => {
+         if (!el) return;
+         el.value = val;
+         el.setAttribute('value', val);
+      };
+
+      const limparErrosModalLev = () => {
+         const { inputBusca, erroProp, erroProf, inputData, inputTrtNumero } = obterRefsModalLev();
+         inputBusca?.classList.remove('!border-rose-500/70');
+         if (erroProp) { erroProp.textContent = ''; erroProp.classList.add('hidden'); }
+         if (erroProf) { erroProf.textContent = ''; erroProf.classList.add('hidden'); }
+         inputData?.removeAttribute('erro');
+         inputData?.removeAttribute('mensagem-erro');
+         inputTrtNumero?.removeAttribute('erro');
+         inputTrtNumero?.removeAttribute('mensagem-erro');
+      };
+
+      const atualizarHintTrt = () => {
+         const { inputTrtNumero, hintTrt } = obterRefsModalLev();
+         if (!hintTrt) return;
+         if (editandoSomenteLeitura) {
+            hintTrt.textContent = 'Registro protegido contra alterações';
+            return;
+         }
+         const temTrt = Boolean((inputTrtNumero?.value || '').trim());
+         hintTrt.textContent = temTrt ? '' : 'Sem TRT entra na aba Pendências';
+      };
+
+      const atualizarAvisoMovimentacaoPasta = () => {
+         const { inputHidden, inputData, bannerPastaAviso } = obterRefsModalLev();
+         if (!bannerPastaAviso) return;
+         if (!editandoLevId || editandoSomenteLeitura) {
+            bannerPastaAviso.classList.add('hidden');
+            return;
+         }
+         const propAtual = parseInt(inputHidden?.value || '0', 10);
+         const anoAtual = (inputData?.value || '').slice(0, 4);
+         const mudouProp = Boolean(propAtual && editandoOrigPropId && propAtual !== editandoOrigPropId);
+         const mudouAno = Boolean(anoAtual && editandoOrigAno && anoAtual !== editandoOrigAno);
+         bannerPastaAviso.classList.toggle('hidden', !mudouProp && !mudouAno);
+      };
+
+      const atualizarBotaoLimparProp = () => {
+         const { inputBusca, btnLimparProp } = obterRefsModalLev();
+         if (!btnLimparProp) return;
+         const mostrar = !editandoSomenteLeitura && Boolean((inputBusca?.value || '').length > 0);
+         btnLimparProp.classList.toggle('hidden', !mostrar);
+      };
+
+      const aplicarEstadoSomenteLeituraModal = (somenteLeitura: boolean) => {
+         editandoSomenteLeitura = somenteLeitura;
+         const {
+            inputBusca, selectProf, inputData, selectStatus,
+            inputTrtNumero, inputTrtData, bannerArquivado,
+            btnSubmit, btnCancelar
+         } = obterRefsModalLev();
+
+         if (inputBusca) inputBusca.disabled = somenteLeitura;
+         if (selectProf) selectProf.disabled = somenteLeitura;
+         if (inputData) inputData.disabled = somenteLeitura;
+         if (selectStatus) selectStatus.disabled = somenteLeitura;
+         if (inputTrtNumero) inputTrtNumero.disabled = somenteLeitura;
+         if (inputTrtData) inputTrtData.disabled = somenteLeitura;
+
+         bannerArquivado?.classList.toggle('hidden', !somenteLeitura);
+         btnSubmit?.classList.toggle('hidden', somenteLeitura);
+         if (btnCancelar) btnCancelar.textContent = somenteLeitura ? 'Fechar' : 'Cancelar';
+         atualizarBotaoLimparProp();
+         atualizarHintTrt();
+      };
+
+      const fecharModalLev = () => {
+         const { modal, listaFlutuante, inputBusca } = obterRefsModalLev();
+         listaFlutuante?.classList.add('hidden');
+         inputBusca?.setAttribute('aria-expanded', 'false');
+         if (modal?.fechar) modal.fechar();
+         else if (modal) modal.aberto = false;
+      };
 
       const updateToggleButtonsState = () => {
          const ativar = (id: string, ativo: boolean) => {
@@ -265,59 +440,145 @@ export const levantamentosRoute: RouteDef = {
          ordenarLevantamentos(filtrarLevantamentos(filtrarPorSegmento(levantamentosList, segmentoAtual), termoBusca), campoOrdem, direcaoOrdem);
 
       const configurarComboboxPropriedades = () => {
-         const inputBusca = document.getElementById('input-lev-prop-busca') as HTMLInputElement;
-         const inputHidden = document.getElementById('select-lev-propriedade') as HTMLInputElement;
-         const listaFlutuante = document.getElementById('lista-flutuante-propriedades');
-
+         const { inputBusca, inputHidden, listaFlutuante, btnLimparProp, modal } = obterRefsModalLev();
          if (!inputBusca || !inputHidden || !listaFlutuante) return;
 
-         const renderOpcoes = (termo: string) => {
-            const t = termo.toLowerCase();
-            const filtradas = globalPropriedadesList.filter(p =>
-               p.nome_propriedade.toLowerCase().includes(t) ||
-               p.municipio.toLowerCase().includes(t) ||
-               p.uf.toLowerCase().includes(t) ||
-               (p.codigo_car && p.codigo_car.toLowerCase().includes(t))
-            );
+         let indiceAtivo = -1;
 
-            if (filtradas.length === 0) {
-               listaFlutuante.innerHTML = '<div class="p-3 text-xs text-white/30 italic">Nenhuma propriedade localizada.</div>';
-            } else {
-               listaFlutuante.innerHTML = filtradas.map(p => `
-            <div class="opcao-prop-item p-3 hover:bg-mint-vibrant/10 cursor-pointer text-xs transition-colors flex flex-col" data-id="${p.id}" data-nome="${escapeHtml(`${p.nome_propriedade} (${p.municipio}/${p.uf})`)}">
-              <span class="font-bold text-white">${escapeHtml(p.nome_propriedade)}</span>
-              <span class="text-[10px] text-white/40 font-mono mt-0.5">CAR: ${escapeHtml(p.codigo_car || 'N/I')} • ${escapeHtml(p.municipio)}/${escapeHtml(p.uf)}</span>
-            </div>
-          `).join('');
-
-               listaFlutuante.querySelectorAll('.opcao-prop-item').forEach(item => {
-                  item.addEventListener('click', () => {
-                     const id = item.getAttribute('data-id') || '';
-                     const nome = item.getAttribute('data-nome') || '';
-
-                     inputBusca.value = nome;
-                     inputHidden.value = id;
-                     listaFlutuante.classList.add('hidden');
-                  });
-               });
-            }
+         const fecharLista = () => {
+            listaFlutuante.classList.add('hidden');
+            inputBusca.setAttribute('aria-expanded', 'false');
+            indiceAtivo = -1;
          };
 
-         inputBusca.addEventListener('focus', () => {
+         const selecionarOpcao = (id: string, nome: string) => {
+            inputBusca.value = nome;
+            inputHidden.value = id;
+            fecharLista();
+            limparErrosModalLev();
+            atualizarBotaoLimparProp();
+            atualizarAvisoMovimentacaoPasta();
+         };
+
+         const destacarItem = (novoIndice: number) => {
+            const itens = Array.from(listaFlutuante.querySelectorAll<HTMLElement>('.opcao-prop-item'));
+            if (itens.length === 0) { indiceAtivo = -1; return; }
+            indiceAtivo = ((novoIndice % itens.length) + itens.length) % itens.length;
+            itens.forEach((el, idx) => {
+               const ativo = idx === indiceAtivo;
+               el.classList.toggle('bg-mint-vibrant/15', ativo);
+               el.setAttribute('aria-selected', String(ativo));
+               if (ativo) el.scrollIntoView({ block: 'nearest' });
+            });
+         };
+
+         const renderOpcoes = (termo: string) => {
+            const propsArquivadasIds = new Set(
+               levantamentosList.filter(l => l.status === 'ARQUIVADO').map(l => Number(l.propriedade_id))
+            );
+            const filtradas = filtrarPropriedadesOpcoes(globalPropriedadesList, termo);
+            indiceAtivo = -1;
+
+            if (globalPropriedadesList.length === 0) {
+               listaFlutuante.innerHTML = '<div class="p-3 text-xs text-white/40 italic">Nenhuma propriedade disponível.</div>';
+               return;
+            }
+            if (filtradas.length === 0) {
+               listaFlutuante.innerHTML = '<div class="p-3 text-xs text-white/40 italic">Nenhuma propriedade localizada para esta busca.</div>';
+               return;
+            }
+
+            listaFlutuante.innerHTML = filtradas.map(p => {
+               const rotulo = formatarRotuloPropriedade(p);
+               const dono = resumirProprietarioProp(p);
+               const local = [(p.municipio || '').trim(), (p.uf || '').trim()].filter(Boolean).join('/');
+               const arquivada = propsArquivadasIds.has(Number(p.id));
+               const meta = [local || 'Sem município', dono, `CAR: ${p.codigo_car || 'N/I'}`].filter(Boolean).join(' • ');
+
+               return `
+                  <div class="opcao-prop-item px-3 py-2 hover:bg-mint-vibrant/10 cursor-pointer text-xs transition-colors flex flex-col gap-0.5" role="option" aria-selected="false" data-id="${p.id}" data-nome="${escapeHtml(rotulo)}">
+                     <div class="flex items-center justify-between gap-2">
+                        <span class="font-semibold text-white truncate">${escapeHtml((p.nome_propriedade || '').trim() || `Propriedade #${p.id}`)}</span>
+                        ${arquivada ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-amber-500/15 text-amber-300 border border-amber-500/25 shrink-0">Arquivada</span>' : ''}
+                     </div>
+                     <span class="text-[10px] text-white/45 truncate">${escapeHtml(meta)}</span>
+                  </div>
+               `;
+            }).join('');
+
+            listaFlutuante.querySelectorAll<HTMLElement>('.opcao-prop-item').forEach(item => {
+               // mousedown evita perder a seleção antes de blur/focusout fechar a lista
+               item.addEventListener('mousedown', (e) => {
+                  e.preventDefault();
+                  selecionarOpcao(item.getAttribute('data-id') || '', item.getAttribute('data-nome') || '');
+               });
+            });
+         };
+
+         const abrirLista = () => {
+            if (editandoSomenteLeitura) return;
             listaFlutuante.classList.remove('hidden');
+            inputBusca.setAttribute('aria-expanded', 'true');
             renderOpcoes(inputBusca.value);
-         });
+         };
+
+         inputBusca.addEventListener('focus', abrirLista);
 
          inputBusca.addEventListener('input', () => {
             // Texto digitado manualmente invalida a seleção anterior
             inputHidden.value = '';
-            listaFlutuante.classList.remove('hidden');
-            renderOpcoes(inputBusca.value);
+            atualizarBotaoLimparProp();
+            atualizarAvisoMovimentacaoPasta();
+            limparErrosModalLev();
+            abrirLista();
+         });
+
+         inputBusca.addEventListener('keydown', (e: KeyboardEvent) => {
+            const listaAberta = !listaFlutuante.classList.contains('hidden');
+            if (e.key === 'ArrowDown') {
+               e.preventDefault();
+               if (!listaAberta) abrirLista();
+               destacarItem(indiceAtivo + 1);
+            } else if (e.key === 'ArrowUp') {
+               e.preventDefault();
+               if (!listaAberta) abrirLista();
+               destacarItem(indiceAtivo <= 0 ? 0 : indiceAtivo - 1);
+            } else if (e.key === 'Enter' && listaAberta) {
+               const itens = Array.from(listaFlutuante.querySelectorAll<HTMLElement>('.opcao-prop-item'));
+               const alvo = indiceAtivo >= 0 ? itens[indiceAtivo] : (itens.length === 1 ? itens[0] : null);
+               if (alvo) {
+                  e.preventDefault();
+                  selecionarOpcao(alvo.getAttribute('data-id') || '', alvo.getAttribute('data-nome') || '');
+               }
+            } else if (e.key === 'Escape' && listaAberta) {
+               e.preventDefault();
+               e.stopPropagation();
+               fecharLista();
+            } else if (e.key === 'Tab') {
+               fecharLista();
+            }
+         });
+
+         btnLimparProp?.addEventListener('click', () => {
+            if (editandoSomenteLeitura) return;
+            inputBusca.value = '';
+            inputHidden.value = '';
+            atualizarBotaoLimparProp();
+            atualizarAvisoMovimentacaoPasta();
+            limparErrosModalLev();
+            inputBusca.focus();
+            abrirLista();
+         });
+
+         modal?.addEventListener('ui-fechar', () => {
+            fecharLista();
+            limparErrosModalLev();
          });
 
          clickOutsideHandler = (e: MouseEvent) => {
-            if (!inputBusca.contains(e.target as Node) && !listaFlutuante.contains(e.target as Node)) {
-               listaFlutuante.classList.add('hidden');
+            const alvo = e.target as Node;
+            if (!inputBusca.contains(alvo) && !listaFlutuante.contains(alvo) && !btnLimparProp?.contains(alvo)) {
+               fecharLista();
             }
          };
          document.addEventListener('click', clickOutsideHandler);
@@ -480,36 +741,49 @@ export const levantamentosRoute: RouteDef = {
                (async () => {
                   const l = levantamentosList.find(x => x.id === id);
                   if (!l) return;
+
                   editandoLevId = id;
-                  try {
-                     const res = await fetch(`${API_BASE}/propriedades`);
-                     globalPropriedadesList = await res.json();
-                  } catch (err) { console.error("Erro:", err); }
+                  editandoOrigPropId = Number(l.propriedade_id) || null;
+                  editandoOrigAno = String(l.data_inicio || '').slice(0, 4);
 
-                  const modalTitulo = document.getElementById('modal-lev-titulo');
-                  if (modalTitulo) modalTitulo.innerText = "Editar Levantamento";
-                  const submitBtn = document.getElementById('btn-submit-lev');
-                  if (submitBtn) submitBtn.innerText = "Salvar Alterações";
+                  const somenteLeitura = l.status === 'ARQUIVADO';
+                  const refs = obterRefsModalLev();
+                  limparErrosModalLev();
 
-                  const inputBusca = document.getElementById('input-lev-prop-busca') as HTMLInputElement;
-                  const inputHidden = document.getElementById('select-lev-propriedade') as HTMLInputElement;
-                  const selectProf = document.getElementById('select-lev-profissional') as HTMLSelectElement;
-                  const inputData = document.getElementById('input-lev-data') as HTMLInputElement;
-                  const inputTrtNumero = document.getElementById('input-lev-trt-numero') as HTMLInputElement;
-                  const inputTrtData = document.getElementById('input-lev-trt-data') as HTMLInputElement;
-                  const selectStatus = document.getElementById('select-lev-status') as HTMLSelectElement;
-                  const containerStatus = document.getElementById('container-lev-status');
+                  refs.modal?.setAttribute('titulo', somenteLeitura ? 'Detalhes do Levantamento' : 'Editar Levantamento');
+                  if (refs.btnSubmit) refs.btnSubmit.textContent = 'Salvar Alterações';
+                  refs.containerStatus?.classList.remove('hidden');
+                  refs.gridDataStatus?.classList.add('sm:grid-cols-2');
+                  refs.bannerPropVazia?.classList.add('hidden');
+                  refs.bannerPastaAviso?.classList.add('hidden');
 
-                  const propObj = globalPropriedadesList.find(p => p.id === l.propriedade_id);
-                  if (inputBusca && propObj) inputBusca.value = `${propObj.nome_propriedade} (${propObj.municipio}/${propObj.uf})`;
-                  if (inputHidden) inputHidden.value = l.propriedade_id.toString();
-                  if (selectProf) selectProf.value = l.profissional_id.toString();
-                  if (inputData) inputData.value = l.data_inicio;
-                  if (inputTrtNumero) inputTrtNumero.value = l.numero_trt || '';
-                  if (inputTrtData) inputTrtData.value = l.data_trt || '';
-                  if (selectStatus) selectStatus.value = l.status;
-                  if (containerStatus) containerStatus.classList.remove('hidden');
-                  document.getElementById('modal-levantamento')?.classList.remove('hidden');
+                  if (refs.inputHidden) refs.inputHidden.value = String(l.propriedade_id || '');
+                  if (refs.inputBusca) refs.inputBusca.value = l.nome_propriedade
+                     ? formatarRotuloPropriedade({ id: l.propriedade_id, nome_propriedade: l.nome_propriedade, municipio: l.municipio, uf: l.uf })
+                     : '';
+                  if (refs.inputData) refs.inputData.value = l.data_inicio || '';
+                  if (refs.inputTrtNumero) refs.inputTrtNumero.value = l.numero_trt || '';
+                  if (refs.inputTrtData) refs.inputTrtData.value = l.data_trt || '';
+                  definirValorSelectUI(refs.selectStatus, l.status || 'EM_ANDAMENTO');
+
+                  aplicarEstadoSomenteLeituraModal(somenteLeitura);
+                  if (refs.modal?.abrir) refs.modal.abrir();
+                  else if (refs.modal) refs.modal.aberto = true;
+                  initIcons();
+
+                  const [, propsOk] = await Promise.all([
+                     loadProfissionais(profissionaisList.length === 0),
+                     carregarPropriedadesParaModal()
+                  ]);
+
+                  if (refs.selectProf) {
+                     definirValorSelectUI(refs.selectProf, String(l.profissional_id || ''));
+                  }
+                  if (propsOk && refs.inputBusca) {
+                     const propObj = globalPropriedadesList.find(p => Number(p.id) === Number(l.propriedade_id));
+                     if (propObj) refs.inputBusca.value = formatarRotuloPropriedade(propObj);
+                  }
+                  atualizarBotaoLimparProp();
                })();
             } else if (btn.classList.contains('btn-limpar-dados-lev')) {
                 (async () => {
@@ -645,92 +919,190 @@ export const levantamentosRoute: RouteDef = {
          else if (acao === 'limpar') { segmentoAtual = 'todos'; limparBusca(); }
       });
 
-      document.getElementById('btn-novo-lev')?.addEventListener('click', async () => {
-         editandoLevId = null;
-
-         const modalTitulo = document.getElementById('modal-lev-titulo');
-         if (modalTitulo) modalTitulo.innerText = "Novo Levantamento";
-
-         const submitBtn = document.getElementById('btn-submit-lev');
-         if (submitBtn) submitBtn.innerText = "Criar Levantamento";
-
-         const containerStatus = document.getElementById('container-lev-status');
-         if (containerStatus) containerStatus.classList.add('hidden');
-
-         const modalLev = document.getElementById('modal-levantamento');
-         const inputBusca = document.getElementById('input-lev-prop-busca') as HTMLInputElement;
-         const inputHidden = document.getElementById('select-lev-propriedade') as HTMLInputElement;
-         const inputData = document.getElementById('input-lev-data') as HTMLInputElement;
-         const inputTrtNumero = document.getElementById('input-lev-trt-numero') as HTMLInputElement;
-         const inputTrtData = document.getElementById('input-lev-trt-data') as HTMLInputElement;
-
-         if (inputData) {
-            inputData.value = dataLocalHoje();
-         }
-         if (inputBusca) inputBusca.value = '';
-         if (inputHidden) inputHidden.value = '';
-         if (inputTrtNumero) inputTrtNumero.value = '';
-         if (inputTrtData) inputTrtData.value = '';
-
+      const carregarPropriedadesParaModal = async (): Promise<boolean> => {
+         const { bannerPropVazia } = obterRefsModalLev();
          try {
             const res = await fetch(`${API_BASE}/propriedades`);
-            globalPropriedadesList = await res.json();
-            if (globalPropriedadesList.length === 0) {
-               alert("Cadastre uma propriedade no módulo de Propriedades primeiro!");
-               return;
-            }
-            modalLev?.classList.remove('hidden');
-         } catch (e) {
-            alert("Erro ao buscar propriedades.");
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const lista = await res.json();
+            globalPropriedadesList = Array.isArray(lista) ? lista : [];
+            bannerPropVazia?.classList.toggle('hidden', globalPropriedadesList.length > 0);
+            return true;
+         } catch (err) {
+            console.error('Erro ao buscar propriedades:', err);
+            showToast('Erro ao carregar propriedades. Tente novamente.', 'error');
+            return false;
          }
-      });
+      };
 
-      document.getElementById('btn-fechar-modal-lev')?.addEventListener('click', () => {
-         document.getElementById('modal-levantamento')?.classList.add('hidden');
+      const loadProfissionais = (forcar = false): Promise<ProfissionalOpcao[]> => {
+         if (!forcar && loadProfissionaisPromise) return loadProfissionaisPromise;
+         const { selectProf } = obterRefsModalLev();
+
+         loadProfissionaisPromise = fetch(`${API_BASE}/profissionais`)
+            .then(res => {
+               if (!res.ok) throw new Error(`HTTP ${res.status}`);
+               return res.json();
+            })
+            .then((data: ProfissionalOpcao[]) => {
+               profissionaisList = Array.isArray(data) ? data : [];
+               if (!selectProf) return profissionaisList;
+               if (profissionaisList.length === 0) {
+                  selectProf.innerHTML = '<option value="">Nenhum profissional cadastrado</option>';
+                  selectProf.carregarItensFilhos?.();
+                  definirValorSelectUI(selectProf, '');
+                  return profissionaisList;
+               }
+               selectProf.innerHTML = profissionaisList
+                  .map(p => `<option value="${p.id}">${escapeHtml(formatarRotuloProfissional(p))}</option>`)
+                  .join('');
+               selectProf.carregarItensFilhos?.();
+               // Em modo criação (sem valor definido), seleciona o primeiro profissional por conveniência
+               if (!editandoLevId && !selectProf.value) {
+                  definirValorSelectUI(selectProf, String(profissionaisList[0].id));
+               }
+               return profissionaisList;
+            })
+            .catch(err => {
+               console.error('Erro ao carregar profissionais:', err);
+               profissionaisList = [];
+               loadProfissionaisPromise = null;
+               if (selectProf) {
+                  selectProf.innerHTML = '<option value="">Erro ao carregar profissionais</option>';
+                  selectProf.carregarItensFilhos?.();
+                  definirValorSelectUI(selectProf, '');
+               }
+               return [];
+            });
+
+         return loadProfissionaisPromise;
+      };
+
+      const refsModalInit = obterRefsModalLev();
+      refsModalInit.inputTrtNumero?.addEventListener('ui-input', () => {
+         limparErrosModalLev();
+         atualizarHintTrt();
       });
-      document.getElementById('btn-cancelar-lev')?.addEventListener('click', () => {
-         document.getElementById('modal-levantamento')?.classList.add('hidden');
+      refsModalInit.inputTrtNumero?.addEventListener('input', () => {
+         limparErrosModalLev();
+         atualizarHintTrt();
+      });
+      refsModalInit.inputData?.addEventListener('ui-change', () => {
+         limparErrosModalLev();
+         atualizarAvisoMovimentacaoPasta();
+      });
+      refsModalInit.selectProf?.addEventListener('ui-selecionar', limparErrosModalLev);
+
+      document.getElementById('btn-novo-lev')?.addEventListener('click', async () => {
+         editandoLevId = null;
+         editandoOrigPropId = null;
+         editandoOrigAno = '';
+
+         const refs = obterRefsModalLev();
+         limparErrosModalLev();
+
+         refs.modal?.setAttribute('titulo', 'Novo Levantamento');
+         if (refs.btnSubmit) refs.btnSubmit.textContent = 'Criar Levantamento';
+         refs.containerStatus?.classList.add('hidden');
+         refs.gridDataStatus?.classList.remove('sm:grid-cols-2');
+         refs.bannerPastaAviso?.classList.add('hidden');
+         refs.bannerPropVazia?.classList.add('hidden');
+
+         if (refs.inputBusca) refs.inputBusca.value = '';
+         if (refs.inputHidden) refs.inputHidden.value = '';
+         if (refs.inputData) refs.inputData.value = dataLocalHoje();
+         if (refs.inputTrtNumero) refs.inputTrtNumero.value = '';
+         if (refs.inputTrtData) refs.inputTrtData.value = '';
+         definirValorSelectUI(refs.selectStatus, 'EM_ANDAMENTO');
+
+         aplicarEstadoSomenteLeituraModal(false);
+         if (refs.modal?.abrir) refs.modal.abrir();
+         else if (refs.modal) refs.modal.aberto = true;
+         initIcons();
+
+         await Promise.all([
+            loadProfissionais(profissionaisList.length === 0),
+            carregarPropriedadesParaModal()
+         ]);
+
+         if (refs.selectProf && profissionaisList.length > 0) {
+            definirValorSelectUI(refs.selectProf, String(profissionaisList[0].id));
+         }
+         requestAnimationFrame(() => refs.inputBusca?.focus());
       });
 
       document.getElementById('form-levantamento')?.addEventListener('submit', async (e) => {
          e.preventDefault();
-         const propriedade_id = parseInt((document.getElementById('select-lev-propriedade') as HTMLSelectElement).value);
-         const profissional_id = parseInt((document.getElementById('select-lev-profissional') as HTMLSelectElement).value);
-         const data_inicio = (document.getElementById('input-lev-data') as HTMLInputElement).value;
-         const numero_trt = (document.getElementById('input-lev-trt-numero') as HTMLInputElement).value.trim() || null;
-         const data_trt = (document.getElementById('input-lev-trt-data') as HTMLInputElement).value || null;
+         if (editandoSomenteLeitura) return;
 
-         // O input hidden não participa da validação nativa do formulário
-         if (!propriedade_id) {
-            showToast('Selecione uma propriedade da lista de sugestões.', 'error');
-            document.getElementById('input-lev-prop-busca')?.focus();
-            return;
-         }
-         if (!profissional_id) {
-            showToast('Selecione um responsável técnico válido.', 'error');
+         const refs = obterRefsModalLev();
+         limparErrosModalLev();
+
+         const propriedade_id = parseInt(refs.inputHidden?.value || '0', 10);
+         const profissional_id = parseInt(refs.selectProf?.value || '0', 10);
+         const data_inicio = (refs.inputData?.value || '').trim();
+         const numero_trt = (refs.inputTrtNumero?.value || '').trim() || null;
+         const data_trt = (refs.inputTrtData?.value || '').trim() || null;
+
+         const erroValidacao = validarDadosModalLevantamento({
+            propriedadeId: propriedade_id,
+            profissionalId: profissional_id,
+            dataInicio: data_inicio,
+            numeroTrt: numero_trt,
+            dataTrt: data_trt
+         });
+
+         if (erroValidacao) {
+            showToast(erroValidacao.mensagem, 'error');
+            if (erroValidacao.campo === 'propriedade') {
+               refs.inputBusca?.classList.add('!border-rose-500/70');
+               if (refs.erroProp) {
+                  refs.erroProp.textContent = erroValidacao.mensagem;
+                  refs.erroProp.classList.remove('hidden');
+               }
+               refs.inputBusca?.focus();
+            } else if (erroValidacao.campo === 'profissional') {
+               if (refs.erroProf) {
+                  refs.erroProf.textContent = erroValidacao.mensagem;
+                  refs.erroProf.classList.remove('hidden');
+               }
+            } else if (erroValidacao.campo === 'data_inicio') {
+               refs.inputData?.setAttribute('erro', '');
+               refs.inputData?.setAttribute('mensagem-erro', erroValidacao.mensagem);
+               refs.inputData?.focus();
+            } else if (erroValidacao.campo === 'numero_trt') {
+               refs.inputTrtNumero?.setAttribute('erro', '');
+               refs.inputTrtNumero?.setAttribute('mensagem-erro', erroValidacao.mensagem);
+               refs.inputTrtNumero?.focus();
+            }
             return;
          }
 
          const payload: any = { propriedade_id, profissional_id, data_inicio, numero_trt, data_trt };
 
          if (editandoLevId) {
-            const selectStatus = document.getElementById('select-lev-status') as HTMLSelectElement;
-            payload.status = selectStatus.value;
-            if (payload.status === 'ARQUIVADO' && !confirm("ATENÇÃO: Arquivar este levantamento gera o snapshot de fechamento, trava as pastas físicas como Somente Leitura e bloqueia a edição de dados. Deseja continuar?")) {
-               return;
+            payload.status = refs.selectStatus?.value || 'EM_ANDAMENTO';
+            if (payload.status === 'ARQUIVADO') {
+               const confirmarArquivo = await customConfirm(
+                  'Arquivar este levantamento gera o snapshot de fechamento, trava as pastas físicas como Somente Leitura e bloqueia a edição de dados. Deseja continuar?',
+                  'Arquivar Levantamento'
+               );
+               if (!confirmarArquivo) return;
             }
          }
 
          const url = editandoLevId ? `${API_BASE}/levantamentos/${editandoLevId}` : `${API_BASE}/levantamentos`;
          const method = editandoLevId ? 'PUT' : 'POST';
 
-         // Desabilita o botão submit para evitar double-submit durante a requisição
-         const btnSubmit = document.getElementById('btn-submit-lev') as HTMLButtonElement;
-         if (btnSubmit) { btnSubmit.disabled = true; btnSubmit.textContent = 'Salvando...'; }
+         if (refs.btnSubmit) {
+            refs.btnSubmit.disabled = true;
+            refs.btnSubmit.carregando = true;
+            refs.btnSubmit.textContent = 'Salvando...';
+         }
 
          try {
             const res = await fetch(url, {
-               method: method,
+               method,
                headers: { 'Content-Type': 'application/json' },
                body: JSON.stringify(payload)
             });
@@ -739,40 +1111,20 @@ export const levantamentosRoute: RouteDef = {
                showToast(extrairMensagemErro(data, `Erro ao salvar levantamento (HTTP ${res.status}).`), 'error');
                return;
             }
-            document.getElementById('modal-levantamento')?.classList.add('hidden');
+            fecharModalLev();
             showToast(data.message || (editandoLevId ? 'Levantamento atualizado.' : 'Levantamento criado.'), 'success');
             loadLevantamentos();
-         } catch (e) {
-            console.error('Erro ao salvar levantamento:', e);
+         } catch (err) {
+            console.error('Erro ao salvar levantamento:', err);
             showToast('Erro de comunicação com o servidor ao salvar levantamento.', 'error');
          } finally {
-            if (btnSubmit) { btnSubmit.disabled = false; btnSubmit.textContent = editandoLevId ? 'Salvar Alterações' : 'Criar Levantamento'; }
+            if (refs.btnSubmit) {
+               refs.btnSubmit.carregando = false;
+               refs.btnSubmit.disabled = false;
+               refs.btnSubmit.textContent = editandoLevId ? 'Salvar Alterações' : 'Criar Levantamento';
+            }
          }
       });
-
-      const loadProfissionais = () => {
-         const selectProf = document.getElementById('select-lev-profissional') as HTMLSelectElement;
-         if (!selectProf) return;
-
-         fetch(`${API_BASE}/profissionais`)
-            .then(res => {
-               if (!res.ok) throw new Error(`HTTP ${res.status}`);
-               return res.json();
-            })
-            .then(data => {
-               if (!data || data.length === 0) {
-                  selectProf.innerHTML = '<option value="">Nenhum profissional cadastrado</option>';
-                  return;
-               }
-               selectProf.innerHTML = data.map((p: any) => `
-               <option value="${p.id}">${escapeHtml(p.nome)} (${escapeHtml(p.registro || 'Sem Registro')})</option>
-             `).join('');
-            })
-            .catch(err => {
-               console.error("Erro ao carregar profissionais:", err);
-               selectProf.innerHTML = '<option value="">Erro ao carregar profissionais</option>';
-            });
-      };
 
       // =========================================================================
       // LÓGICA DA ÁREA DE TRIAGEM ESPACIAL
@@ -1258,6 +1610,11 @@ export const levantamentosRoute: RouteDef = {
       loadProfissionais();
    },
    cleanup: () => {
+      const modalLev = document.getElementById('modal-levantamento') as UIModalEl | null;
+      if (modalLev?.aberto) {
+         if (modalLev.fechar) modalLev.fechar();
+         else modalLev.aberto = false;
+      }
       if (atalhoBuscaLev) {
          document.removeEventListener('keydown', atalhoBuscaLev);
          atalhoBuscaLev = null;

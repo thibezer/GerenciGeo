@@ -39,6 +39,28 @@ export interface PendenciaLev {
   rotulo: string;
 }
 
+export interface PropriedadeOpcao {
+  id: number;
+  nome_propriedade?: string | null;
+  municipio?: string | null;
+  uf?: string | null;
+  codigo_car?: string | null;
+  codigo_ccir?: string | null;
+  clientes?: Array<{ nome_completo?: string | null; percentual_participacao?: number | null }> | null;
+}
+
+export interface ProfissionalOpcao {
+  id: number;
+  nome: string;
+  registro?: string | null;
+  conselho?: string | null;
+}
+
+export interface ErroValidacaoModalLev {
+  campo: 'propriedade' | 'profissional' | 'data_inicio' | 'numero_trt';
+  mensagem: string;
+}
+
 const semAcento = (texto: string): string =>
   texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -254,3 +276,69 @@ export const renderCardsLevHtml = (lista: Levantamento[]): string => lista.map(l
       </div>
     </div>`;
 }).join('');
+
+/** Formata o rótulo curto exibido no input de propriedade do modal. */
+export const formatarRotuloPropriedade = (p: PropriedadeOpcao): string => {
+  const nome = (p.nome_propriedade || '').trim() || `Propriedade #${p.id}`;
+  const local = [(p.municipio || '').trim(), (p.uf || '').trim()].filter(Boolean).join('/');
+  return local ? `${nome} (${local})` : nome;
+};
+
+/** Resume o proprietário principal de uma propriedade para exibição no combobox. */
+export const resumirProprietarioProp = (p: PropriedadeOpcao): string | null => {
+  const clientes = (p.clientes || []).filter(c => (c.nome_completo || '').trim());
+  if (clientes.length === 0) return null;
+  const ordenados = [...clientes].sort((a, b) => (b.percentual_participacao || 0) - (a.percentual_participacao || 0));
+  const principal = (ordenados[0].nome_completo || '').trim();
+  return clientes.length > 1 ? `${principal} +${clientes.length - 1}` : principal;
+};
+
+/** Filtra propriedades no combobox por nome, município/UF, CAR, CCIR (com/sem máscara) ou proprietário, ignorando acentos. */
+export const filtrarPropriedadesOpcoes = <T extends PropriedadeOpcao>(lista: T[], termo: string): T[] => {
+  const t = semAcento((termo || '').trim());
+  if (!t) return lista;
+  const tDigitos = t.replace(/\D/g, '');
+  return lista.filter(p => {
+    const texto = semAcento([
+      p.nome_propriedade,
+      p.municipio,
+      p.uf,
+      p.codigo_car,
+      (p.clientes || []).map(c => c.nome_completo || '').join(' ')
+    ].map(v => v || '').join('|'));
+    if (texto.includes(t)) return true;
+    return tDigitos.length >= 3 && (p.codigo_ccir || '').replace(/\D/g, '').includes(tDigitos);
+  });
+};
+
+/** Formata o rótulo limpo do responsável técnico no seletor (conselho + registro quando houver). */
+export const formatarRotuloProfissional = (p: ProfissionalOpcao): string => {
+  const nome = (p.nome || '').trim();
+  const registro = (p.registro || '').trim();
+  const conselho = (p.conselho || '').trim();
+  if (!registro) return `${nome} (Sem registro)`;
+  return conselho ? `${nome} (${conselho} ${registro})` : `${nome} (${registro})`;
+};
+
+/** Valida os campos do modal de levantamento antes do envio ao servidor. */
+export const validarDadosModalLevantamento = (dados: {
+  propriedadeId: number;
+  profissionalId: number;
+  dataInicio: string;
+  numeroTrt: string | null;
+  dataTrt: string | null;
+}): ErroValidacaoModalLev | null => {
+  if (!Number.isFinite(dados.propriedadeId) || dados.propriedadeId <= 0) {
+    return { campo: 'propriedade', mensagem: 'Selecione uma propriedade da lista de sugestões.' };
+  }
+  if (!Number.isFinite(dados.profissionalId) || dados.profissionalId <= 0) {
+    return { campo: 'profissional', mensagem: 'Selecione um responsável técnico válido.' };
+  }
+  if (!(dados.dataInicio || '').trim()) {
+    return { campo: 'data_inicio', mensagem: 'Informe a data de início do levantamento.' };
+  }
+  if ((dados.dataTrt || '').trim() && !(dados.numeroTrt || '').trim()) {
+    return { campo: 'numero_trt', mensagem: 'Informe o número da TRT quando houver data de quitação.' };
+  }
+  return null;
+};
