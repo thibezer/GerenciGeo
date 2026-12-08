@@ -824,8 +824,6 @@ async def sincronizar_arquivos_matriculas() -> dict:
                             logger.warning(f"Erro ao enviar {slot} da matrícula {mid} para nuvem: {ex_up}")
                 elif cloud_info and cloud_info.get("exists"):
                     try:
-                        sep = "&" if "?" in down_route else ""
-                        url_down = f"{CLOUD_BASE_URL}?__route=/matriculas/{mid}/{down_route}".replace("?", "&", 1)
                         # Mantém exatamente 1 '?' para ?__route=
                         url_down = f"{CLOUD_BASE_URL}?__route=/matriculas/{mid}/{down_route.split('?')[0]}"
                         if "?" in down_route:

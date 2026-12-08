@@ -3349,14 +3349,18 @@ if ($method === 'GET' && $route === '/matriculas') {
         $mid = (int)$r['id'];
         $pid = (int)($r['propriedade_id'] ?? 0);
         $r['proprietarios_nomes'] = isset($propsMap[$pid]) ? implode(', ', array_keys($propsMap[$pid])) : '';
-        $r['tem_pdf'] = ggResolverArquivoMatriculaNuvem($mid, 'original') !== null || !empty($r['caminho_arquivo_pdf']) || !empty($r['caminho_pdf']);
-        $r['tem_pdf_limpo'] = ggResolverArquivoMatriculaNuvem($mid, 'limpo') !== null || !empty($r['caminho_arquivo_pdf_limpo']);
-        $r['tem_memorial_sigef'] = ggResolverArquivoMatriculaNuvem($mid, 'memorial') !== null || !empty($r['caminho_arquivo_memorial_sigef']);
-        $r['tem_mapa_sigef'] = ggResolverArquivoMatriculaNuvem($mid, 'mapa') !== null || !empty($r['caminho_arquivo_mapa_sigef']);
-        $r['tem_pdf_nuvem'] = ggResolverArquivoMatriculaNuvem($mid, 'original') !== null;
-        $r['tem_pdf_limpo_nuvem'] = ggResolverArquivoMatriculaNuvem($mid, 'limpo') !== null;
-        $r['tem_memorial_nuvem'] = ggResolverArquivoMatriculaNuvem($mid, 'memorial') !== null;
-        $r['tem_mapa_nuvem'] = ggResolverArquivoMatriculaNuvem($mid, 'mapa') !== null;
+        $temOrigNuvem = ggResolverArquivoMatriculaNuvem($mid, 'original') !== null;
+        $temLimpoNuvem = ggResolverArquivoMatriculaNuvem($mid, 'limpo') !== null;
+        $temMemNuvem = ggResolverArquivoMatriculaNuvem($mid, 'memorial') !== null;
+        $temMapaNuvem = ggResolverArquivoMatriculaNuvem($mid, 'mapa') !== null;
+        $r['tem_pdf'] = $temOrigNuvem || !empty($r['caminho_arquivo_pdf']) || !empty($r['caminho_pdf']);
+        $r['tem_pdf_limpo'] = $temLimpoNuvem || !empty($r['caminho_arquivo_pdf_limpo']);
+        $r['tem_memorial_sigef'] = $temMemNuvem || !empty($r['caminho_arquivo_memorial_sigef']);
+        $r['tem_mapa_sigef'] = $temMapaNuvem || !empty($r['caminho_arquivo_mapa_sigef']);
+        $r['tem_pdf_nuvem'] = $temOrigNuvem;
+        $r['tem_pdf_limpo_nuvem'] = $temLimpoNuvem;
+        $r['tem_memorial_nuvem'] = $temMemNuvem;
+        $r['tem_mapa_nuvem'] = $temMapaNuvem;
     }
     unset($r);
     jsonResponse($rows);
@@ -3442,7 +3446,7 @@ if (preg_match('#^/matriculas/([0-9]+)(?:/([a-zA-Z0-9_-]+))?$#', $route, $matche
         $dir = ggMatriculasUploadDir($matId);
         $antigo = ggResolverArquivoMatriculaNuvem($matId, $slot);
         if ($antigo && is_file($antigo)) @unlink($antigo);
-        $nomeDest = $slot === 'limpo' ? "Matricula_{$matId}_Certidao_Sem_Marca.pdf" : "Matricula_{$matId}_Certidao_Original.{$ext}";
+        $nomeDest = $slot === 'limpo' ? "Matricula_{$matId}_Certidao_Sem_Marca.{$ext}" : "Matricula_{$matId}_Certidao_Original.{$ext}";
         $dest = $dir . '/' . $nomeDest;
         if (!move_uploaded_file($_FILES['file']['tmp_name'], $dest)) {
             jsonResponse(['error' => 'Falha ao salvar arquivo no servidor.'], 500);
@@ -3476,11 +3480,41 @@ if (preg_match('#^/matriculas/([0-9]+)(?:/([a-zA-Z0-9_-]+))?$#', $route, $matche
         $atualMat = $stAtualMat->fetch();
         $desenhoAntes = ($atualMat && !empty($atualMat['desenho_id'])) ? (int)$atualMat['desenho_id'] : null;
 
+        $temNum = array_key_exists('numero', $input) || array_key_exists('numero_matricula', $input);
         $num = $input['numero'] ?? ($input['numero_matricula'] ?? null);
+        $temLivro = array_key_exists('livro', $input) || array_key_exists('livro_registro', $input);
+        $livroVal = $input['livro'] ?? ($input['livro_registro'] ?? null);
+        $temFolha = array_key_exists('folha', $input) || array_key_exists('folha_registro', $input);
+        $folhaVal = $input['folha'] ?? ($input['folha_registro'] ?? null);
+        $temCartorio = array_key_exists('cartorio', $input) || array_key_exists('cri_comarca', $input);
+        $cartorioVal = $input['cartorio'] ?? ($input['cri_comarca'] ?? null);
+        $temCriComarca = array_key_exists('cri_comarca', $input);
+        $temCriCirc = array_key_exists('cri_circunscricao', $input);
+        $temLivroReg = array_key_exists('livro_registro', $input) || array_key_exists('livro', $input);
+        $livroRegVal = $input['livro_registro'] ?? ($input['livro'] ?? null);
+        $temFolhaReg = array_key_exists('folha_registro', $input) || array_key_exists('folha', $input);
+        $folhaRegVal = $input['folha_registro'] ?? ($input['folha'] ?? null);
+        $temCnm = array_key_exists('cnm', $input);
+        $temMunLoc = array_key_exists('municipio_localizacao', $input);
+        $temUfLoc = array_key_exists('uf_localizacao', $input);
+        $temDataAbertura = array_key_exists('data_abertura', $input);
+        $temDataEmissao = array_key_exists('data_emissao_certidao', $input);
+        $temAreaHa = array_key_exists('area_ha', $input) || array_key_exists('area_registrada_ha', $input);
+        $areaHaRaw = $input['area_ha'] ?? ($input['area_registrada_ha'] ?? null);
+        $areaHaVal = ($areaHaRaw !== null && $areaHaRaw !== '') ? (float)$areaHaRaw : null;
         $temAreaSigef = array_key_exists('area_sigef_ha', $input);
         $areaSigefRaw = $temAreaSigef && $input['area_sigef_ha'] !== null && $input['area_sigef_ha'] !== '' ? (float)$input['area_sigef_ha'] : null;
         $areaSigefVal = ($areaSigefRaw !== null && $areaSigefRaw > 0) ? round($areaSigefRaw, 4) : null;
-        $valorItr = isset($input['valor_itr']) && $input['valor_itr'] !== '' ? (float)$input['valor_itr'] : null;
+        $temPerimetro = array_key_exists('perimetro_m', $input);
+        $perimetroVal = ($temPerimetro && $input['perimetro_m'] !== null && $input['perimetro_m'] !== '') ? (float)$input['perimetro_m'] : null;
+        $temCcir = array_key_exists('ccir', $input) || array_key_exists('codigo_ccir', $input);
+        $ccirVal = $input['ccir'] ?? ($input['codigo_ccir'] ?? null);
+        $temItr = array_key_exists('itr', $input) || array_key_exists('codigo_itr', $input);
+        $itrVal = $input['itr'] ?? ($input['codigo_itr'] ?? null);
+        $temValorItr = array_key_exists('valor_itr', $input);
+        $valorItr = ($temValorItr && $input['valor_itr'] !== null && $input['valor_itr'] !== '') ? (float)$input['valor_itr'] : null;
+        $temDenom = array_key_exists('denominacao', $input) || array_key_exists('denominacao_gleba', $input);
+        $denomVal = $input['denominacao'] ?? ($input['denominacao_gleba'] ?? null);
         $temGeorref = array_key_exists('georreferenciamento', $input);
         $georrefVal = $temGeorref && $input['georreferenciamento'] !== null && trim((string)$input['georreferenciamento']) !== '' ? trim((string)$input['georreferenciamento']) : null;
         $temDesenhoId = array_key_exists('desenho_id', $input);
@@ -3492,58 +3526,55 @@ if (preg_match('#^/matriculas/([0-9]+)(?:/([a-zA-Z0-9_-]+))?$#', $route, $matche
             }
         }
         $stmt = $pdo->prepare("UPDATE matriculas SET
-            numero = COALESCE(?, numero),
-            numero_matricula = COALESCE(?, numero_matricula),
-            livro = COALESCE(?, livro),
-            folha = COALESCE(?, folha),
-            cartorio = COALESCE(?, cartorio),
-            cri_comarca = COALESCE(?, cri_comarca),
-            cri_circunscricao = COALESCE(?, cri_circunscricao),
-            livro_registro = COALESCE(?, livro_registro),
-            folha_registro = COALESCE(?, folha_registro),
-            cnm = COALESCE(?, cnm),
-            municipio_localizacao = COALESCE(?, municipio_localizacao),
-            uf_localizacao = COALESCE(?, uf_localizacao),
-            data_abertura = COALESCE(?, data_abertura),
-            data_emissao_certidao = COALESCE(?, data_emissao_certidao),
-            area_ha = COALESCE(?, area_ha),
+            numero = CASE WHEN ? THEN ? ELSE numero END,
+            numero_matricula = CASE WHEN ? THEN ? ELSE numero_matricula END,
+            livro = CASE WHEN ? THEN ? ELSE livro END,
+            folha = CASE WHEN ? THEN ? ELSE folha END,
+            cartorio = CASE WHEN ? THEN ? ELSE cartorio END,
+            cri_comarca = CASE WHEN ? THEN ? ELSE cri_comarca END,
+            cri_circunscricao = CASE WHEN ? THEN ? ELSE cri_circunscricao END,
+            livro_registro = CASE WHEN ? THEN ? ELSE livro_registro END,
+            folha_registro = CASE WHEN ? THEN ? ELSE folha_registro END,
+            cnm = CASE WHEN ? THEN ? ELSE cnm END,
+            municipio_localizacao = CASE WHEN ? THEN ? ELSE municipio_localizacao END,
+            uf_localizacao = CASE WHEN ? THEN ? ELSE uf_localizacao END,
+            data_abertura = CASE WHEN ? THEN ? ELSE data_abertura END,
+            data_emissao_certidao = CASE WHEN ? THEN ? ELSE data_emissao_certidao END,
+            area_ha = CASE WHEN ? THEN ? ELSE area_ha END,
             area_sigef_ha = CASE WHEN ? THEN ? ELSE area_sigef_ha END,
-            perimetro_m = COALESCE(?, perimetro_m),
-            ccir = COALESCE(?, ccir),
-            itr = COALESCE(?, itr),
-            valor_itr = COALESCE(?, valor_itr),
-            denominacao = COALESCE(?, denominacao),
+            perimetro_m = CASE WHEN ? THEN ? ELSE perimetro_m END,
+            ccir = CASE WHEN ? THEN ? ELSE ccir END,
+            itr = CASE WHEN ? THEN ? ELSE itr END,
+            valor_itr = CASE WHEN ? THEN ? ELSE valor_itr END,
+            denominacao = CASE WHEN ? THEN ? ELSE denominacao END,
             georreferenciamento = CASE WHEN ? THEN ? ELSE georreferenciamento END,
             desenho_id = CASE WHEN ? THEN ? ELSE desenho_id END,
             matricula_origem_desenho_id = NULL
             WHERE id = ?");
         $stmt->execute([
-            $num,
-            $num,
-            $input['livro'] ?? ($input['livro_registro'] ?? null),
-            $input['folha'] ?? ($input['folha_registro'] ?? null),
-            $input['cartorio'] ?? ($input['cri_comarca'] ?? null),
-            $input['cri_comarca'] ?? null,
-            $input['cri_circunscricao'] ?? null,
-            $input['livro_registro'] ?? ($input['livro'] ?? null),
-            $input['folha_registro'] ?? ($input['folha'] ?? null),
-            $input['cnm'] ?? null,
-            $input['municipio_localizacao'] ?? null,
-            $input['uf_localizacao'] ?? null,
-            $input['data_abertura'] ?? null,
-            $input['data_emissao_certidao'] ?? null,
-            isset($input['area_ha']) ? (float)$input['area_ha'] : (isset($input['area_registrada_ha']) ? (float)$input['area_registrada_ha'] : null),
-            $temAreaSigef ? 1 : 0,
-            $areaSigefVal,
-            isset($input['perimetro_m']) ? (float)$input['perimetro_m'] : null,
-            $input['ccir'] ?? ($input['codigo_ccir'] ?? null),
-            $input['itr'] ?? ($input['codigo_itr'] ?? null),
-            $valorItr,
-            $input['denominacao'] ?? ($input['denominacao_gleba'] ?? null),
-            $temGeorref ? 1 : 0,
-            $georrefVal,
-            $temDesenhoId ? 1 : 0,
-            $desenhoIdVal,
+            $temNum ? 1 : 0, $num,
+            $temNum ? 1 : 0, $num,
+            $temLivro ? 1 : 0, $livroVal,
+            $temFolha ? 1 : 0, $folhaVal,
+            $temCartorio ? 1 : 0, $cartorioVal,
+            $temCriComarca ? 1 : 0, $input['cri_comarca'] ?? null,
+            $temCriCirc ? 1 : 0, $input['cri_circunscricao'] ?? null,
+            $temLivroReg ? 1 : 0, $livroRegVal,
+            $temFolhaReg ? 1 : 0, $folhaRegVal,
+            $temCnm ? 1 : 0, $input['cnm'] ?? null,
+            $temMunLoc ? 1 : 0, $input['municipio_localizacao'] ?? null,
+            $temUfLoc ? 1 : 0, $input['uf_localizacao'] ?? null,
+            $temDataAbertura ? 1 : 0, $input['data_abertura'] ?? null,
+            $temDataEmissao ? 1 : 0, $input['data_emissao_certidao'] ?? null,
+            $temAreaHa ? 1 : 0, $areaHaVal,
+            $temAreaSigef ? 1 : 0, $areaSigefVal,
+            $temPerimetro ? 1 : 0, $perimetroVal,
+            $temCcir ? 1 : 0, $ccirVal,
+            $temItr ? 1 : 0, $itrVal,
+            $temValorItr ? 1 : 0, $valorItr,
+            $temDenom ? 1 : 0, $denomVal,
+            $temGeorref ? 1 : 0, $georrefVal,
+            $temDesenhoId ? 1 : 0, $desenhoIdVal,
             $matId
         ]);
         $desenhoFinal = $temDesenhoId ? $desenhoIdVal : $desenhoAntes;

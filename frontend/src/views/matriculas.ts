@@ -12,6 +12,44 @@ const ehAmbienteLocal = (): boolean =>
 
 type SegmentoMatricula = 'todas' | 'com_pdf' | 'sem_pdf' | 'com_sigef' | 'sem_marca';
 
+interface MatriculaGlobal {
+  id: number;
+  propriedade_id: number;
+  levantamento_id?: number | null;
+  numero_matricula?: string | null;
+  numero?: string | null;
+  cnm?: string | null;
+  denominacao?: string | null;
+  nome_propriedade?: string | null;
+  proprietarios_nomes?: string | null;
+  cri_comarca?: string | null;
+  cartorio?: string | null;
+  municipio_localizacao?: string | null;
+  propriedade_municipio?: string | null;
+  uf_localizacao?: string | null;
+  propriedade_uf?: string | null;
+  livro_registro?: string | null;
+  livro?: string | null;
+  folha_registro?: string | null;
+  folha?: string | null;
+  area_ha?: number | string | null;
+  area_sigef_ha?: number | string | null;
+  ccir?: string | null;
+  itr?: string | null;
+  georreferenciamento?: string | null;
+  data_abertura?: string | null;
+  data_emissao_certidao?: string | null;
+  tem_pdf?: boolean;
+  tem_pdf_limpo?: boolean;
+  tem_memorial_sigef?: boolean;
+  tem_mapa_sigef?: boolean;
+}
+
+interface UiModalElement extends HTMLElement {
+  abrir?: () => void;
+  fechar?: () => void;
+}
+
 let atalhoBuscaMat: ((e: KeyboardEvent) => void) | null = null;
 
 export const matriculasRoute: RouteDef = {
@@ -234,18 +272,19 @@ export const matriculasRoute: RouteDef = {
   setup: () => {
     initIcons();
 
-    let todasMatriculas: any[] = [];
+    let todasMatriculas: MatriculaGlobal[] = [];
     let termoBusca = '';
     let segmentoAtual: SegmentoMatricula = 'todas';
     let paginaAtual = 1;
     let limitePorPagina = 25;
-    let matriculaAberta: any | null = null;
+    let matriculaAberta: MatriculaGlobal | null = null;
+    let salvandoModal = false;
 
     const inputBusca = document.getElementById('busca-matriculas') as HTMLInputElement | null;
     const corpoTabela = document.getElementById('tbl-matriculas-corpo');
     const elStatus = document.getElementById('tabela-matriculas-status');
     const elPaginacao = document.getElementById('paginacao-matriculas');
-    const modalEl = document.getElementById('modal-matricula-geral') as any;
+    const modalEl = document.getElementById('modal-matricula-geral') as UiModalElement | null;
     const formEl = document.getElementById('form-matricula-geral') as HTMLFormElement | null;
 
     const abrirUrlAutenticada = async (url: string) => {
@@ -265,13 +304,13 @@ export const matriculasRoute: RouteDef = {
       }
     };
 
-    const formatarArea = (v: any): string => {
+    const formatarArea = (v: number | string | null | undefined): string => {
       const n = Number(v);
       if (!Number.isFinite(n) || n <= 0) return '—';
       return n.toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 }) + ' ha';
     };
 
-    const filtrarLista = (): any[] => {
+    const filtrarLista = (): MatriculaGlobal[] => {
       const q = termoBusca.trim().toLowerCase();
       return todasMatriculas.filter((m) => {
         if (segmentoAtual === 'com_pdf' && !m.tem_pdf) return false;
@@ -360,7 +399,7 @@ export const matriculasRoute: RouteDef = {
       }
 
       corpoTabela.innerHTML = itens
-        .map((m: any) => {
+        .map((m: MatriculaGlobal) => {
           const numMat = escapeHtml(m.numero_matricula || m.numero || `#${m.id}`);
           const livro = m.livro_registro || m.livro;
           const folha = m.folha_registro || m.folha;
@@ -425,7 +464,7 @@ export const matriculasRoute: RouteDef = {
       initIcons();
     };
 
-    const atualizarEstadoBotoesArquivoModal = (m: any) => {
+    const atualizarEstadoBotoesArquivoModal = (m: MatriculaGlobal) => {
       const btnOrig = document.getElementById('btn-mat-abrir-pdf-original') as HTMLButtonElement | null;
       const btnLimpo = document.getElementById('btn-mat-abrir-pdf-limpo') as HTMLButtonElement | null;
       const btnMem = document.getElementById('btn-mat-abrir-memorial') as HTMLButtonElement | null;
@@ -457,7 +496,7 @@ export const matriculasRoute: RouteDef = {
         else btnMesa.classList.add('hidden');
       }
 
-      const setVal = (name: string, val: any) => {
+      const setVal = (name: string, val: string | number | null | undefined) => {
         const inp = formEl.elements.namedItem(name) as HTMLInputElement | null;
         if (inp) inp.value = val !== null && val !== undefined ? String(val) : '';
       };
@@ -535,8 +574,9 @@ export const matriculasRoute: RouteDef = {
       });
     });
 
-    document.getElementById('paginacao-matriculas-limite')?.addEventListener('change', (e: any) => {
-      limitePorPagina = Number(e.target?.value || 25) || 25;
+    document.getElementById('paginacao-matriculas-limite')?.addEventListener('change', (e: Event) => {
+      const target = e.target as HTMLSelectElement | null;
+      limitePorPagina = Number(target?.value || 25) || 25;
       paginaAtual = 1;
       renderTabela();
     });
@@ -549,7 +589,11 @@ export const matriculasRoute: RouteDef = {
         termoBusca = '';
         if (inputBusca) inputBusca.value = '';
         segmentoAtual = 'todas';
-        document.querySelectorAll('[data-seg-mat]').forEach((b) => b.classList.toggle('is-active', b.getAttribute('data-seg-mat') === 'todas'));
+        document.querySelectorAll('[data-seg-mat]').forEach((b) => {
+          const ativo = b.getAttribute('data-seg-mat') === 'todas';
+          b.classList.toggle('is-active', ativo);
+          b.setAttribute('aria-selected', ativo ? 'true' : 'false');
+        });
         paginaAtual = 1;
         renderTabela();
       }
@@ -605,19 +649,26 @@ export const matriculasRoute: RouteDef = {
       window.location.hash = `#mesa_trabalho/${levId}`;
     });
 
-    document.getElementById('btn-salvar-modal-mat-geral')?.addEventListener('click', async () => {
-      if (!matriculaAberta || !formEl) return;
+    const btnSalvarModal = document.getElementById('btn-salvar-modal-mat-geral') as HTMLButtonElement | null;
+    btnSalvarModal?.addEventListener('click', async () => {
+      if (salvandoModal || !matriculaAberta || !formEl) return;
       if (!formEl.reportValidity()) return;
 
       const fd = new FormData(formEl);
       const num = String(fd.get('numero_matricula') || '').trim();
-      const payload: Record<string, any> = {
+      const parseNum = (campo: string): number | null => {
+        const raw = String(fd.get(campo) ?? '').trim();
+        if (!raw) return null;
+        const val = Number(raw);
+        return Number.isFinite(val) ? val : null;
+      };
+      const payload: Record<string, string | number | null> = {
         numero_matricula: num,
         numero: num,
         cnm: String(fd.get('cnm') || '').trim() || null,
         denominacao: String(fd.get('denominacao') || '').trim() || null,
-        area_ha: fd.get('area_ha') !== '' ? Number(fd.get('area_ha')) : null,
-        area_sigef_ha: fd.get('area_sigef_ha') !== '' ? Number(fd.get('area_sigef_ha')) : null,
+        area_ha: parseNum('area_ha'),
+        area_sigef_ha: parseNum('area_sigef_ha'),
         livro_registro: String(fd.get('livro_registro') || '').trim() || null,
         folha_registro: String(fd.get('folha_registro') || '').trim() || null,
         cri_comarca: String(fd.get('cri_comarca') || '').trim() || null,
@@ -630,6 +681,8 @@ export const matriculasRoute: RouteDef = {
         data_emissao_certidao: String(fd.get('data_emissao_certidao') || '').trim() || null,
       };
 
+      salvandoModal = true;
+      if (btnSalvarModal) btnSalvarModal.setAttribute('disabled', 'true');
       try {
         const res = await fetch(`${API_BASE}/matriculas/${matriculaAberta.id}`, {
           method: 'PUT',
@@ -645,17 +698,26 @@ export const matriculasRoute: RouteDef = {
         await loadMatriculas();
       } catch (e) {
         await customAlert('Falha de comunicação ao salvar matrícula.', 'Erro');
+      } finally {
+        salvandoModal = false;
+        if (btnSalvarModal) btnSalvarModal.removeAttribute('disabled');
       }
     });
 
-    const bindUpload = (inputId: string, endpointBuilder: (mid: number) => string, onDone: (m: any) => void) => {
+    const bindUpload = (
+      inputId: string,
+      endpointBuilder: (mid: number) => string,
+      onDone: (m: MatriculaGlobal, data: Record<string, unknown>) => void,
+    ) => {
       const inp = document.getElementById(inputId) as HTMLInputElement | null;
       inp?.addEventListener('change', async () => {
         if (!matriculaAberta || !inp.files || inp.files.length === 0) return;
+        const matIdAtual = matriculaAberta.id;
         const fd = new FormData();
         fd.append('file', inp.files[0]);
+        inp.disabled = true;
         try {
-          const res = await fetch(endpointBuilder(matriculaAberta.id), {
+          const res = await fetch(endpointBuilder(matIdAtual), {
             method: 'POST',
             body: fd,
           });
@@ -664,19 +726,25 @@ export const matriculasRoute: RouteDef = {
             await customAlert(err.detail || err.error || 'Erro ao enviar arquivo.', 'Erro');
             return;
           }
-          onDone(matriculaAberta);
+          const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+          onDone(matriculaAberta, data);
           atualizarEstadoBotoesArquivoModal(matriculaAberta);
           renderTabela();
         } catch (e) {
           await customAlert('Falha ao enviar arquivo.', 'Erro');
         } finally {
+          inp.disabled = false;
           inp.value = '';
         }
       });
     };
 
-    bindUpload('inp-mat-geral-pdf', (id) => `${API_BASE}/matriculas/${id}/upload-pdf`, (m) => {
+    bindUpload('inp-mat-geral-pdf', (id) => `${API_BASE}/matriculas/${id}/upload-pdf`, (m, data) => {
       m.tem_pdf = true;
+      const limpeza = data.limpeza as { sucesso?: boolean } | undefined;
+      if (limpeza?.sucesso || data.caminho_limpo) {
+        m.tem_pdf_limpo = true;
+      }
     });
     bindUpload('inp-mat-geral-memorial', (id) => `${API_BASE}/matriculas/${id}/sigef/memorial`, (m) => {
       m.tem_memorial_sigef = true;

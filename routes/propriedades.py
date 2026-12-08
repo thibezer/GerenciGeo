@@ -610,12 +610,21 @@ def listar_todas_matriculas():
                    p.codigo_car AS propriedade_car,
                    p.municipio AS propriedade_municipio,
                    p.uf AS propriedade_uf,
-                   (
-                       SELECT l.id
-                       FROM levantamentos l
-                       WHERE l.propriedade_id = m.propriedade_id
-                       ORDER BY l.id DESC
-                       LIMIT 1
+                   COALESCE(
+                       (
+                           SELECT pto.levantamento_id
+                           FROM pontos pto
+                           WHERE pto.matricula_id = m.id
+                           ORDER BY pto.levantamento_id DESC
+                           LIMIT 1
+                       ),
+                       (
+                           SELECT l.id
+                           FROM levantamentos l
+                           WHERE l.propriedade_id = m.propriedade_id
+                           ORDER BY l.id DESC
+                           LIMIT 1
+                       )
                    ) AS levantamento_id,
                    (
                        SELECT GROUP_CONCAT(pe.nome, ', ')
