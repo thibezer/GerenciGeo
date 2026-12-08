@@ -11,6 +11,8 @@ const ehAmbienteLocal = (): boolean =>
   );
 
 type SegmentoMatricula = 'todas' | 'com_pdf' | 'sem_pdf' | 'com_sigef' | 'sem_marca';
+type CampoOrdemMat = 'numero' | 'propriedade' | 'cartorio' | 'area' | 'documentos';
+type DirecaoOrdemMat = 'asc' | 'desc';
 
 interface MatriculaGlobal {
   id: number;
@@ -86,11 +88,11 @@ export const matriculasRoute: RouteDef = {
           <table class="lp-tabela" id="tbl-matriculas">
             <thead>
               <tr>
-                <th class="w-44">Matrícula / CNM</th>
-                <th>Propriedade / Proprietário(s)</th>
-                <th class="w-56">Cartório (CRI) / Local</th>
-                <th class="w-32 text-right">Área (ha)</th>
-                <th class="w-52">Documentos</th>
+                <th class="w-44 lp-ordenavel" data-ordem="numero" aria-sort="ascending" tabindex="0">Matrícula / CNM<span class="lp-sort-ico"></span></th>
+                <th class="lp-ordenavel" data-ordem="propriedade" tabindex="0">Propriedade / Proprietário(s)<span class="lp-sort-ico"></span></th>
+                <th class="w-56 lp-ordenavel" data-ordem="cartorio" tabindex="0">Cartório (CRI) / Local<span class="lp-sort-ico"></span></th>
+                <th class="w-32 text-right lp-ordenavel" data-ordem="area" tabindex="0">Área (ha)<span class="lp-sort-ico"></span></th>
+                <th class="w-52 lp-ordenavel" data-ordem="documentos" tabindex="0">Documentos<span class="lp-sort-ico"></span></th>
               </tr>
             </thead>
             <tbody id="tbl-matriculas-corpo"></tbody>
@@ -275,6 +277,8 @@ export const matriculasRoute: RouteDef = {
     let todasMatriculas: MatriculaGlobal[] = [];
     let termoBusca = '';
     let segmentoAtual: SegmentoMatricula = 'todas';
+    let campoOrdem: CampoOrdemMat = 'numero';
+    let direcaoOrdem: DirecaoOrdemMat = 'asc';
     let paginaAtual = 1;
     let limitePorPagina = 25;
     let matriculaAberta: MatriculaGlobal | null = null;
@@ -360,10 +364,43 @@ export const matriculasRoute: RouteDef = {
       `;
     };
 
+    const contarDocs = (m: any): number =>
+      (m.tem_pdf ? 1 : 0) + (m.tem_pdf_limpo ? 1 : 0) + (m.tem_memorial_sigef ? 1 : 0) + (m.tem_mapa_sigef ? 1 : 0);
+
+    const ordenarLista = (lista: any[]): any[] => {
+      const fator = direcaoOrdem === 'asc' ? 1 : -1;
+      return [...lista].sort((a, b) => {
+        let cmp = 0;
+        if (campoOrdem === 'area') {
+          cmp = (Number(a.area_ha) || 0) - (Number(b.area_ha) || 0);
+        } else if (campoOrdem === 'documentos') {
+          cmp = contarDocs(a) - contarDocs(b);
+        } else if (campoOrdem === 'propriedade') {
+          cmp = String(a.nome_propriedade || '').localeCompare(String(b.nome_propriedade || ''), 'pt-BR', { numeric: true, sensitivity: 'base' });
+        } else if (campoOrdem === 'cartorio') {
+          cmp = String(a.cri_comarca || a.cartorio || '').localeCompare(String(b.cri_comarca || b.cartorio || ''), 'pt-BR', { numeric: true, sensitivity: 'base' });
+        } else {
+          cmp = String(a.numero_matricula || a.numero || '').localeCompare(String(b.numero_matricula || b.numero || ''), 'pt-BR', { numeric: true, sensitivity: 'base' });
+        }
+        return cmp !== 0 ? cmp * fator : (Number(b.id) - Number(a.id));
+      });
+    };
+
+    const atualizarHeadersOrdem = () => {
+      document.querySelectorAll<HTMLElement>('#tbl-matriculas th[data-ordem]').forEach((th) => {
+        if (th.getAttribute('data-ordem') === campoOrdem) {
+          th.setAttribute('aria-sort', direcaoOrdem === 'asc' ? 'ascending' : 'descending');
+        } else {
+          th.removeAttribute('aria-sort');
+        }
+      });
+    };
+
     const renderTabela = () => {
       if (!corpoTabela || !elStatus || !elPaginacao) return;
 
-      const filtradas = filtrarLista();
+      atualizarHeadersOrdem();
+      const filtradas = ordenarLista(filtrarLista());
       setTotal(filtradas.length, todasMatriculas.length);
 
       const elInfoPag = document.getElementById('paginacao-matriculas-info');
@@ -571,6 +608,29 @@ export const matriculasRoute: RouteDef = {
         segmentoAtual = (btn.getAttribute('data-seg-mat') as SegmentoMatricula) || 'todas';
         paginaAtual = 1;
         renderTabela();
+      });
+    });
+
+    const alternarOrdem = (th: HTMLElement) => {
+      const campo = th.getAttribute('data-ordem') as CampoOrdemMat | null;
+      if (!campo) return;
+      if (campo === campoOrdem) {
+        direcaoOrdem = direcaoOrdem === 'asc' ? 'desc' : 'asc';
+      } else {
+        campoOrdem = campo;
+        direcaoOrdem = campo === 'area' || campo === 'documentos' ? 'desc' : 'asc';
+      }
+      paginaAtual = 1;
+      renderTabela();
+    };
+
+    document.querySelectorAll<HTMLElement>('#tbl-matriculas th[data-ordem]').forEach((th) => {
+      th.addEventListener('click', () => alternarOrdem(th));
+      th.addEventListener('keydown', (e: KeyboardEvent) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          alternarOrdem(th);
+        }
       });
     });
 
