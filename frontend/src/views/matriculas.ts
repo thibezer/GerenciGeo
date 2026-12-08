@@ -20,45 +20,60 @@ export const matriculasRoute: RouteDef = {
       <div class="lp-bar">
         <div class="lp-bar-left">
           <h2 class="lp-titulo">Matrículas</h2>
-          <span class="lp-total" id="matriculas-total-badge" aria-live="polite">0</span>
-          <div class="lp-segmentos" role="tablist" aria-label="Filtrar matrículas">
-            <button type="button" class="lp-seg ativo" data-seg-mat="todas" role="tab" aria-selected="true">Todas</button>
-            <button type="button" class="lp-seg" data-seg-mat="com_pdf" role="tab" aria-selected="false">Com PDF</button>
-            <button type="button" class="lp-seg" data-seg-mat="sem_pdf" role="tab" aria-selected="false">Sem PDF</button>
-            <button type="button" class="lp-seg" data-seg-mat="com_sigef" role="tab" aria-selected="false">Com SIGEF</button>
-            <button type="button" class="lp-seg" data-seg-mat="sem_marca" role="tab" aria-selected="false">Sem Marca</button>
+          <div class="lp-seg" role="tablist" aria-label="Filtrar matrículas">
+            <button type="button" class="lp-seg-btn is-active" data-seg-mat="todas" role="tab" aria-selected="true">Todas <span class="lp-seg-n" id="matriculas-total-badge">0</span></button>
+            <button type="button" class="lp-seg-btn" data-seg-mat="com_pdf" role="tab" aria-selected="false">Com PDF</button>
+            <button type="button" class="lp-seg-btn" data-seg-mat="sem_pdf" role="tab" aria-selected="false">Sem PDF</button>
+            <button type="button" class="lp-seg-btn" data-seg-mat="com_sigef" role="tab" aria-selected="false">Com SIGEF</button>
+            <button type="button" class="lp-seg-btn" data-seg-mat="sem_marca" role="tab" aria-selected="false">Sem Marca</button>
           </div>
         </div>
         <div class="lp-bar-right">
-          <div class="lp-busca">
-            <i data-lucide="search" class="w-3.5 h-3.5 lp-busca-icone"></i>
+          <label class="lp-busca" style="width:clamp(180px,22vw,340px)">
+            <i data-lucide="search"></i>
             <input type="text" id="busca-matriculas" placeholder="Buscar por nº, CNM, propriedade, proprietário, CRI..." autocomplete="off">
-            <span class="lp-busca-atalho" aria-hidden="true">/</span>
-          </div>
-          <button type="button" id="btn-recarregar-matriculas" class="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-white/70 hover:text-white text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer" title="Atualizar lista">
-            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            <span class="lp-busca-fim">
+              <kbd class="lp-kbd" title="Atalho: pressione / para buscar">/</kbd>
+            </span>
+          </label>
+          <button type="button" id="btn-recarregar-matriculas" class="lp-btn-sec" title="Atualizar lista">
+            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
             <span class="hidden sm:inline">Atualizar</span>
           </button>
         </div>
       </div>
 
-      <div class="lp-tabela-wrap flex-1 min-h-0">
-        <table class="lp-tabela" id="tbl-matriculas">
-          <thead>
-            <tr>
-              <th class="w-44">Matrícula / CNM</th>
-              <th>Propriedade / Proprietário(s)</th>
-              <th class="w-56">Cartório (CRI) / Local</th>
-              <th class="w-32 text-right">Área (ha)</th>
-              <th class="w-52">Documentos</th>
-            </tr>
-          </thead>
-          <tbody id="tbl-matriculas-corpo"></tbody>
-        </table>
-        <div id="tabela-matriculas-status" class="lp-estado"></div>
-      </div>
+      <div class="lp-card">
+        <div class="lp-wrap overflow-x-auto overflow-y-auto flex-1 min-h-0">
+          <table class="lp-tabela" id="tbl-matriculas">
+            <thead>
+              <tr>
+                <th class="w-44">Matrícula / CNM</th>
+                <th>Propriedade / Proprietário(s)</th>
+                <th class="w-56">Cartório (CRI) / Local</th>
+                <th class="w-32 text-right">Área (ha)</th>
+                <th class="w-52">Documentos</th>
+              </tr>
+            </thead>
+            <tbody id="tbl-matriculas-corpo"></tbody>
+          </table>
+          <div id="tabela-matriculas-status" class="hidden" role="status" aria-live="polite"></div>
+        </div>
 
-      <div id="paginacao-matriculas" class="lp-paginacao"></div>
+        <div class="lp-rodape">
+          <div class="flex items-center gap-2">
+            <span>Linhas por página</span>
+            <ui-select id="paginacao-matriculas-limite" value="25" class="w-16 h-7">
+              <option value="10">10</option>
+              <option value="25">25</option>
+              <option value="50">50</option>
+              <option value="100">100</option>
+            </ui-select>
+            <span id="paginacao-matriculas-info">Mostrando 0–0 de 0 matrículas</span>
+          </div>
+          <div class="flex items-center gap-1" id="paginacao-matriculas"></div>
+        </div>
+      </div>
     </div>
 
     <!-- Modal de Detalhes, Abertura Rápida de Arquivos e Edição Permissiva (sem exclusão) -->
@@ -312,9 +327,11 @@ export const matriculasRoute: RouteDef = {
       const filtradas = filtrarLista();
       setTotal(filtradas.length, todasMatriculas.length);
 
+      const elInfoPag = document.getElementById('paginacao-matriculas-info');
       if (todasMatriculas.length === 0) {
         corpoTabela.innerHTML = '';
         elPaginacao.innerHTML = '';
+        if (elInfoPag) elInfoPag.textContent = 'Mostrando 0–0 de 0 matrículas';
         mostrarEstado('vazio', 'Nenhuma matrícula cadastrada', 'As matrículas cadastradas nas propriedades aparecerão aqui para acesso rápido.');
         initIcons();
         return;
@@ -323,6 +340,7 @@ export const matriculasRoute: RouteDef = {
       if (filtradas.length === 0) {
         corpoTabela.innerHTML = '';
         elPaginacao.innerHTML = '';
+        if (elInfoPag) elInfoPag.textContent = 'Mostrando 0–0 de 0 matrículas';
         mostrarEstado('busca-vazia', 'Nenhuma matrícula encontrada', 'Ajuste os termos de busca ou os filtros acima.', true);
         initIcons();
         return;
@@ -336,6 +354,10 @@ export const matriculasRoute: RouteDef = {
       const inicioIdx = (paginaAtual - 1) * limitePorPagina;
       const fimIdx = Math.min(inicioIdx + limitePorPagina, total);
       const itens = filtradas.slice(inicioIdx, fimIdx);
+
+      if (elInfoPag) {
+        elInfoPag.textContent = `Mostrando ${inicioIdx + 1}–${fimIdx} de ${total} matrículas`;
+      }
 
       corpoTabela.innerHTML = itens
         .map((m: any) => {
@@ -390,14 +412,7 @@ export const matriculasRoute: RouteDef = {
         })
         .join('');
 
-      elPaginacao.innerHTML = `
-        <div class="text-[11px] text-white/50">
-          Mostrando <strong class="text-white/80">${inicioIdx + 1}–${fimIdx}</strong> de <strong class="text-white/80">${total}</strong>
-        </div>
-        <div class="flex items-center gap-1">
-          ${renderBotoesPaginacaoHtml(paginaAtual, totalPaginas)}
-        </div>
-      `;
+      elPaginacao.innerHTML = renderBotoesPaginacaoHtml(paginaAtual, totalPaginas);
       elPaginacao.querySelectorAll<HTMLButtonElement>('button[data-pagina]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const p = Number(btn.getAttribute('data-pagina') || 1);
@@ -509,15 +524,21 @@ export const matriculasRoute: RouteDef = {
     document.querySelectorAll('[data-seg-mat]').forEach((btn) => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('[data-seg-mat]').forEach((b) => {
-          b.classList.remove('ativo');
+          b.classList.remove('is-active');
           b.setAttribute('aria-selected', 'false');
         });
-        btn.classList.add('ativo');
+        btn.classList.add('is-active');
         btn.setAttribute('aria-selected', 'true');
         segmentoAtual = (btn.getAttribute('data-seg-mat') as SegmentoMatricula) || 'todas';
         paginaAtual = 1;
         renderTabela();
       });
+    });
+
+    document.getElementById('paginacao-matriculas-limite')?.addEventListener('change', (e: any) => {
+      limitePorPagina = Number(e.target?.value || 25) || 25;
+      paginaAtual = 1;
+      renderTabela();
     });
 
     document.getElementById('btn-recarregar-matriculas')?.addEventListener('click', loadMatriculas);
@@ -528,7 +549,7 @@ export const matriculasRoute: RouteDef = {
         termoBusca = '';
         if (inputBusca) inputBusca.value = '';
         segmentoAtual = 'todas';
-        document.querySelectorAll('[data-seg-mat]').forEach((b) => b.classList.toggle('ativo', b.getAttribute('data-seg-mat') === 'todas'));
+        document.querySelectorAll('[data-seg-mat]').forEach((b) => b.classList.toggle('is-active', b.getAttribute('data-seg-mat') === 'todas'));
         paginaAtual = 1;
         renderTabela();
       }
