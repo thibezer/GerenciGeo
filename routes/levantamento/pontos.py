@@ -42,6 +42,7 @@ from services.gestores.pontos_manager import (
 )
 from services.gestores.matricula_manager import (
     MatriculaErro,
+    adotar_registros_orfaos_para_matricula,
     atualizar_matricula,
     criar_matricula,
     definir_caminho_documento_sigef,
@@ -813,6 +814,9 @@ class PontoVincularMatriculaPayload(BaseModel):
     matricula_id: Optional[int] = None
     modo: Literal['mover', 'compartilhar'] = 'mover'
 
+class PontoVincularOrfaosPayload(BaseModel):
+    matricula_id: int
+
 @router.put("/levantamentos/{id}/pontos/batch")
 def update_pontos_batch(id: int, payload: PontoBatchUpdatePayload):
     try:
@@ -929,6 +933,43 @@ def post_vincular_ponto_matricula(id: int, payload: PontoVincularMatriculaPayloa
         raise
     except Exception as e:
         logging.getLogger(__name__).error(f"Erro ao vincular ponto à matrícula no levantamento {id}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+@router.post("/levantamentos/{id}/pontos/vincular-orfaos")
+def post_vincular_pontos_orfaos(id: int, payload: PontoVincularOrfaosPayload):
+    """
+    Vincula em lote todos os pontos, segmentos e banco_pontos sem matrícula (órfãos)
+    do levantamento à matrícula informada.
+    """
+    try:
+        verificar_levantamento_arquivado(id)
+        lev = execute_query("SELECT propriedade_id FROM levantamentos WHERE id = ?", params=(id,), fetch_one=True)
+        if not lev:
+            raise HTTPException(status_code=404, detail="Levantamento não encontrado.")
+        mat = execute_query("SELECT id, propriedade_id FROM matriculas WHERE id = ?", params=(payload.matricula_id,), fetch_one=True)
+        if not mat:
+            raise HTTPException(status_code=404, detail="Matrícula não encontrada.")
+        if int(mat["propriedade_id"]) != int(lev["propriedade_id"]):
+            raise HTTPException(status_code=400, detail="A matrícula informada não pertence à propriedade deste levantamento.")
+
+        from services.gestores.desenho_manager import garantir_desenho_da_matricula
+        with DatabaseManager() as conn:
+            des_id = garantir_desenho_da_matricula(int(payload.matricula_id), conn=conn)
+            resultado = adotar_registros_orfaos_para_matricula(
+                conn,
+                None,
+                int(payload.matricula_id),
+                int(des_id),
+                levantamento_id=id,
+            )
+            conn.commit()
+
+        sanitizar_ordens_duplicadas(id)
+        return {"sucesso": True, **resultado}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logging.getLogger(__name__).error(f"Erro ao vincular pontos órfãos no levantamento {id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.get("/matriculas/{mid}/auditoria")

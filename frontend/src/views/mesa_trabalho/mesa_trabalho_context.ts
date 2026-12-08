@@ -65,7 +65,7 @@ export interface MesaTrabalhoContext {
   alternarEtapa: (etapa: string) => void;
   /** Hook opcional chamado a cada troca de etapa (ex.: camada de confrontantes no mapa). */
   aoMudarEtapa?: (etapa: string) => void;
-  switchMatriculaTab: (matriculaId: number) => void;
+  switchMatriculaTab: (matriculaId: number | null) => void;
   renderFilaArquivos: () => void;
   inicializarEventosCartorio: () => void;
   inicializarEventosOrdenador?: () => void;

@@ -424,6 +424,107 @@ def sincronizar_area_sigef_no_desenho(
         return total
 
 
+def adotar_registros_orfaos_para_matricula(
+    conn,
+    propriedade_id: int | None,
+    matricula_id: int,
+    desenho_id: int,
+    levantamento_id: int | None = None,
+) -> dict:
+    """
+    Vincula pontos, segmentos e banco_pontos órfãos (matricula_id IS NULL e desenho_id IS NULL)
+    à matrícula e desenho informados, respeitando a restrição UNIQUE de vértices.
+    """
+    cur = conn.cursor()
+    if levantamento_id is not None:
+        lev_ids = [int(levantamento_id)]
+    elif propriedade_id is not None:
+        cur.execute("SELECT id FROM levantamentos WHERE propriedade_id = ?", (int(propriedade_id),))
+        lev_ids = [int(r[0]) for r in cur.fetchall()]
+    else:
+        lev_ids = []
+
+    if not lev_ids:
+        return {"pontos_vinculados": 0, "segmentos_vinculados": 0, "banco_pontos_vinculados": 0, "ignorados_conflito": 0}
+
+    placeholders = ", ".join("?" for _ in lev_ids)
+    cur.execute(
+        f"""
+        SELECT id, levantamento_id, nome_vertice, tipo_ponto
+        FROM pontos
+        WHERE levantamento_id IN ({placeholders})
+          AND matricula_id IS NULL
+          AND desenho_id IS NULL
+        """,
+        tuple(lev_ids),
+    )
+    pontos_orfaos = cur.fetchall()
+
+    pontos_vinculados = 0
+    ignorados_conflito = 0
+    for row in pontos_orfaos:
+        pid = int(row[0])
+        lid = int(row[1])
+        nome = row[2]
+        tipo = row[3]
+        cur.execute(
+            """
+            SELECT id FROM pontos
+            WHERE levantamento_id = ? AND matricula_id = ? AND nome_vertice = ? AND tipo_ponto = ?
+            """,
+            (lid, int(matricula_id), nome, tipo),
+        )
+        if cur.fetchone():
+            ignorados_conflito += 1
+            continue
+        cur.execute(
+            """
+            UPDATE pontos
+            SET matricula_id = ?,
+                desenho_id = ?,
+                camada_ciclo_vida = CASE
+                    WHEN tipo_ponto != 'B' AND (camada_ciclo_vida IS NULL OR camada_ciclo_vida = 'CAMPO')
+                    THEN 'PERIMETRO'
+                    ELSE camada_ciclo_vida
+                END
+            WHERE id = ?
+            """,
+            (int(matricula_id), int(desenho_id), pid),
+        )
+        pontos_vinculados += 1
+
+    cur.execute(
+        f"""
+        UPDATE segmentos
+        SET matricula_id = ?, desenho_id = ?
+        WHERE levantamento_id IN ({placeholders})
+          AND matricula_id IS NULL
+          AND desenho_id IS NULL
+        """,
+        (int(matricula_id), int(desenho_id), *lev_ids),
+    )
+    segmentos_vinculados = cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
+
+    cur.execute(
+        f"""
+        UPDATE banco_pontos
+        SET matricula_id = ?, desenho_id = ?
+        WHERE levantamento_id IN ({placeholders})
+          AND matricula_id IS NULL
+          AND desenho_id IS NULL
+        """,
+        (int(matricula_id), int(desenho_id), *lev_ids),
+    )
+    banco_vinculados = cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
+
+    return {
+        "pontos_vinculados": pontos_vinculados,
+        "segmentos_vinculados": segmentos_vinculados,
+        "banco_pontos_vinculados": banco_vinculados,
+        "ignorados_conflito": ignorados_conflito,
+    }
+
+
 def criar_matricula_propriedade(propriedade_id: int, dados: dict) -> int:
     """Cria a matrícula diretamente na propriedade, garantindo seu `desenho_id`. Retorna o `id` da matrícula criada."""
     from database.connection import DatabaseManager
@@ -441,6 +542,9 @@ def criar_matricula_propriedade(propriedade_id: int, dados: dict) -> int:
 
     with DatabaseManager() as conn:
         cur = conn.cursor()
+        cur.execute("SELECT COUNT(*) FROM matriculas WHERE propriedade_id = ?", (propriedade_id,))
+        qtd_matriculas_antes = int(cur.fetchone()[0] or 0)
+
         if des_id is None:
             cur.execute("INSERT INTO desenhos (propriedade_id, nome) VALUES (?, NULL)", (propriedade_id,))
             des_id = int(cur.lastrowid)
@@ -454,6 +558,8 @@ def criar_matricula_propriedade(propriedade_id: int, dados: dict) -> int:
             (propriedade_id, *(campos[c] for c in COLUNAS_MATRICULA)),
         )
         nova_id = int(cur.lastrowid)
+        if qtd_matriculas_antes == 0:
+            adotar_registros_orfaos_para_matricula(conn, propriedade_id, nova_id, des_id)
         if _parece_codigo_sigef(campos.get("georreferenciamento")):
             sincronizar_sigef_no_desenho(
                 des_id,

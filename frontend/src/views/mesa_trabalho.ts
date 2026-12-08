@@ -43,7 +43,10 @@ function popularSeletorMatriculasRibbon(
   dropdownMat: HTMLSelectElement,
   matriculasList: any[],
   currentMatriculaId: number | null,
+  pontosList: any[] = [],
 ): void {
+  const orfaosCount = (pontosList || []).filter((p: any) => p && p.matricula_id == null && p.desenho_id == null).length;
+
   if (!matriculasList || matriculasList.length === 0) {
     dropdownMat.innerHTML = `<option value="" class="bg-[#0c1510]">[Sem Matrícula]</option>`;
     return;
@@ -68,8 +71,12 @@ function popularSeletorMatriculasRibbon(
     return `<option value="${m.id}" class="bg-[#0c1510]" ${sel}>Mat. ${num} · ${areaStr} ha</option>`;
   };
 
+  const optOrfaos = orfaosCount > 0
+    ? `<option value="" class="bg-[#0c1510] text-amber-300" ${!currentMatriculaId ? 'selected' : ''}>[Sem Matrícula · ${orfaosCount} pts]</option>`
+    : '';
+
   if (!temGlebaCompartilhada) {
-    dropdownMat.innerHTML = matriculasList.map(renderOption).join('');
+    dropdownMat.innerHTML = matriculasList.map(renderOption).join('') + optOrfaos;
   } else {
     const blocos: string[] = [];
     const individuais: any[] = [];
@@ -91,11 +98,13 @@ function popularSeletorMatriculasRibbon(
         `<optgroup label="Individuais" class="bg-[#0c1510] text-white/60">${individuais.map(renderOption).join('')}</optgroup>`
       );
     }
-    dropdownMat.innerHTML = blocos.join('');
+    dropdownMat.innerHTML = blocos.join('') + optOrfaos;
   }
 
   if (currentMatriculaId) {
     dropdownMat.value = String(currentMatriculaId);
+  } else {
+    dropdownMat.value = '';
   }
 }
 
@@ -382,14 +391,14 @@ export const mesaTrabalhoRoute: RouteDef = {
 
         const dropdownMat = document.getElementById('select-matricula-ribbon') as HTMLSelectElement;
         if (dropdownMat) {
-          popularSeletorMatriculasRibbon(dropdownMat, ctx.matriculasList, ctx.currentMatriculaId);
+          popularSeletorMatriculasRibbon(dropdownMat, ctx.matriculasList, ctx.currentMatriculaId, ctx.pontosList);
 
           if (!dropdownMat.getAttribute('data-has-listener')) {
             dropdownMat.setAttribute('data-has-listener', 'true');
             dropdownMat.addEventListener('change', (e: Event) => {
               const target = e.target as HTMLSelectElement;
-              const mId = parseInt(target.value || '0');
-              if (mId && typeof ctx.switchMatriculaTab === 'function') {
+              const mId = target.value ? parseInt(target.value, 10) : null;
+              if (typeof ctx.switchMatriculaTab === 'function') {
                 ctx.switchMatriculaTab(mId);
               }
             });
@@ -663,22 +672,26 @@ export const mesaTrabalhoRoute: RouteDef = {
       }
     };
 
-    ctx.switchMatriculaTab = (matriculaId: number) => {
+    ctx.switchMatriculaTab = (matriculaId: number | null) => {
       const matAnterior = ctx.matriculasList.find(m => m.id === ctx.currentMatriculaId);
       const desenhoAnteriorId = matAnterior?.desenho_id != null ? Number(matAnterior.desenho_id) : null;
 
-      ctx.currentMatriculaId = matriculaId;
+      ctx.currentMatriculaId = matriculaId || null;
       try {
-        localStorage.setItem(`ultima_matricula_lev_${ctx.currentLevId}`, String(matriculaId));
+        if (matriculaId) {
+          localStorage.setItem(`ultima_matricula_lev_${ctx.currentLevId}`, String(matriculaId));
+        } else {
+          localStorage.removeItem(`ultima_matricula_lev_${ctx.currentLevId}`);
+        }
       } catch (e) {}
 
       const selectMat = document.getElementById('select-matricula-ribbon') as HTMLSelectElement;
       if (selectMat) {
-        selectMat.value = matriculaId.toString();
+        selectMat.value = matriculaId ? matriculaId.toString() : '';
       }
       atualizarIndicadorDesenhoRibbon(ctx.matriculasList, ctx.currentMatriculaId);
 
-      const matObj = ctx.matriculasList.find(m => m.id === ctx.currentMatriculaId);
+      const matObj = matriculaId ? ctx.matriculasList.find(m => m.id === ctx.currentMatriculaId) : null;
       const desenhoNovoId = matObj?.desenho_id != null ? Number(matObj.desenho_id) : null;
       const mesmoDesenho = desenhoAnteriorId !== null && desenhoNovoId !== null && desenhoAnteriorId === desenhoNovoId;
 

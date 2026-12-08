@@ -6,7 +6,71 @@ import { pontosParaMapa } from '../coordenadas_mapa';
 import { atualizarCamadaRascunhoVirtual } from '../camada_rascunho_virtual';
 import type { MesaTrabalhoContext } from '../mesa_trabalho_context';
 
+function atualizarBannerPontosOrfaos(ctx: MesaTrabalhoContext): void {
+  const banner = document.getElementById('banner-pontos-orfaos');
+  const txt = document.getElementById('txt-banner-pontos-orfaos');
+  const btnVer = document.getElementById('btn-ver-pontos-orfaos') as HTMLButtonElement | null;
+  const btnVincular = document.getElementById('btn-vincular-pontos-orfaos') as HTMLButtonElement | null;
+  if (!banner || !txt || !btnVincular) return;
+
+  const matriculas = ctx.matriculasList || [];
+  const orfaos = (ctx.pontosList || []).filter((p: any) => p && p.matricula_id == null && p.desenho_id == null);
+
+  if (orfaos.length === 0 || matriculas.length === 0) {
+    banner.classList.add('hidden');
+    return;
+  }
+
+  const targetMatId = ctx.currentMatriculaId || matriculas[0]?.id;
+  const targetMat = matriculas.find((m: any) => String(m.id) === String(targetMatId)) || matriculas[0];
+  const matLabel = targetMat ? `Mat. ${targetMat.numero_matricula || targetMat.num_matricula || targetMat.id}` : 'matrícula atual';
+
+  if (ctx.currentMatriculaId) {
+    txt.textContent = `Existem ${orfaos.length} ponto(s) neste levantamento sem matrícula vinculada (ocultos nesta matrícula).`;
+    if (btnVer) {
+      btnVer.classList.remove('hidden');
+      btnVer.onclick = () => ctx.switchMatriculaTab(null);
+    }
+  } else {
+    txt.textContent = `Visualizando ${orfaos.length} ponto(s) sem matrícula vinculada.`;
+    if (btnVer) btnVer.classList.add('hidden');
+  }
+
+  btnVincular.textContent = `Vincular à ${matLabel}`;
+  btnVincular.disabled = false;
+  btnVincular.onclick = async () => {
+    if (!ctx.currentLevId || !targetMat?.id) return;
+    btnVincular.disabled = true;
+    const textoOriginal = btnVincular.textContent;
+    btnVincular.textContent = 'Vinculando...';
+    try {
+      const res = await fetch(`${API_BASE}/levantamentos/${ctx.currentLevId}/pontos/vincular-orfaos`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ matricula_id: Number(targetMat.id) }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.detail || data.error || 'Erro ao vincular pontos à matrícula.');
+      }
+      ctx.currentMatriculaId = Number(targetMat.id);
+      try {
+        localStorage.setItem(`ultima_matricula_lev_${ctx.currentLevId}`, String(targetMat.id));
+      } catch (e) {}
+      showToast(`${data.pontos_vinculados ?? orfaos.length} ponto(s) vinculados à ${matLabel}!`, 'success');
+      await ctx.loadLevantamentoDetails();
+    } catch (err: any) {
+      showToast(err?.message || 'Erro ao vincular pontos sem matrícula.', 'error');
+      btnVincular.disabled = false;
+      btnVincular.textContent = textoOriginal;
+    }
+  };
+
+  banner.classList.remove('hidden');
+}
+
 export const renderTabelaMesaGeodesica = (ctx: MesaTrabalhoContext): void => {
+  atualizarBannerPontosOrfaos(ctx);
   const isIgnoradoOuBase = (p: any) => p.ignorar_poligono === 1 || p.tipo_ponto === 'B' || p.tipo === 'B';
 
   let pontosMat = (ctx.currentMatriculaId && ctx.obterPontosParaOrdenacao)

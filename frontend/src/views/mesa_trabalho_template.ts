@@ -334,6 +334,17 @@ export const renderMesaTrabalho = (): string => {
                   </div>
                 </div>
 
+                <div id="banner-pontos-orfaos" class="hidden flex items-center justify-between gap-3 px-3 py-1.5 bg-amber-500/10 border-b border-amber-500/25 text-[11px] text-amber-200 shrink-0">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="inline-block w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>
+                    <span id="txt-banner-pontos-orfaos" class="truncate">Existem pontos sem matrícula vinculada neste levantamento.</span>
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <button id="btn-ver-pontos-orfaos" type="button" class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/15 border border-white/15 text-white/90 text-[10px] font-medium transition-colors whitespace-nowrap">Ver sem matrícula</button>
+                    <button id="btn-vincular-pontos-orfaos" type="button" class="px-2.5 py-0.5 rounded bg-emerald-500/25 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 text-[10px] font-semibold transition-colors whitespace-nowrap">Vincular à matrícula atual</button>
+                  </div>
+                </div>
+
                 <div class="vtx-table-container">
                   <ui-tabela id="ui-tbl-pontos-triagem" densidade="compacta" virtualizar="true" texto-vazio="Nenhum ponto carregado."></ui-tabela>
                 </div>
