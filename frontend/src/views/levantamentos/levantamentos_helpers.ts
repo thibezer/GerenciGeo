@@ -46,6 +46,7 @@ export interface PropriedadeOpcao {
   uf?: string | null;
   codigo_car?: string | null;
   codigo_ccir?: string | null;
+  total_levantamentos?: number | null;
   clientes?: Array<{ nome_completo?: string | null; percentual_participacao?: number | null }> | null;
 }
 
@@ -308,6 +309,21 @@ export const filtrarPropriedadesOpcoes = <T extends PropriedadeOpcao>(lista: T[]
     ].map(v => v || '').join('|'));
     if (texto.includes(t)) return true;
     return tDigitos.length >= 3 && (p.codigo_ccir || '').replace(/\D/g, '').includes(tDigitos);
+  });
+};
+
+/** Restringe a propriedades sem levantamento (mantendo a propriedade atual em edição, se informada). */
+export const filtrarPropriedadesSemLevantamento = <T extends PropriedadeOpcao>(
+  lista: T[],
+  propsComLevantamentoIds: Set<number>,
+  opcoes?: { incluirComLevantamento?: boolean; propriedadeAtualId?: number | null }
+): T[] => {
+  if (opcoes?.incluirComLevantamento) return lista;
+  const atualId = opcoes?.propriedadeAtualId ? Number(opcoes.propriedadeAtualId) : null;
+  return lista.filter(p => {
+    const id = Number(p.id);
+    if (atualId && id === atualId) return true;
+    return (p.total_levantamentos ?? 0) === 0 && !propsComLevantamentoIds.has(id);
   });
 };
 

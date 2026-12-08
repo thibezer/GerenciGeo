@@ -12,6 +12,7 @@ import {
    renderLinhasLevHtml,
    renderCardsLevHtml,
    filtrarPropriedadesOpcoes,
+   filtrarPropriedadesSemLevantamento,
    formatarRotuloPropriedade,
    formatarRotuloProfissional,
    resumirProprietarioProp,
@@ -33,6 +34,7 @@ type UIBotaoEl = HTMLElement & { disabled: boolean; carregando: boolean };
 
 let clickOutsideHandler: ((e: MouseEvent) => void) | null = null;
 let atalhoBuscaLev: ((e: KeyboardEvent) => void) | null = null;
+let comboboxScrollResizeCleanup: (() => void) | null = null;
 // Em escopo de módulo para que o cleanup consiga destruir o mapa se a tela for trocada com o modal aberto
 let mapaTriagem: L.Map | null = null;
 
@@ -113,38 +115,44 @@ export const levantamentosRoute: RouteDef = {
             </div>
 
             <div class="relative">
-               <label for="input-lev-prop-busca" class="block text-[10px] font-bold uppercase tracking-wider text-white/60 mb-1">
-                  Propriedade <span class="text-mint-vibrant">*</span>
-               </label>
-               <div class="relative">
-                  <i data-lucide="search" class="w-3.5 h-3.5 text-white/35 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-                  <input
-                     type="text"
-                     id="input-lev-prop-busca"
-                     placeholder="Buscar por nome, município, CAR, CCIR ou proprietário..."
-                     class="glass-input w-full text-xs !pl-8 !pr-7 h-[28px]"
-                     autocomplete="off"
-                     role="combobox"
-                     aria-autocomplete="list"
-                     aria-expanded="false"
-                     aria-controls="lista-flutuante-propriedades"
-                  />
+               <div class="flex items-center justify-between gap-2 mb-1">
+                  <label for="input-lev-prop-busca" class="block text-[10px] font-bold uppercase tracking-wider text-white/60">
+                     Propriedade <span class="text-mint-vibrant">*</span>
+                  </label>
+                  <label id="wrap-chk-props-com-lev" class="flex items-center gap-1.5 text-[10px] text-white/45 hover:text-white/75 cursor-pointer select-none">
+                     <input type="checkbox" id="chk-mostrar-props-com-lev" class="accent-[#00E08A] w-3 h-3 rounded cursor-pointer" />
+                     <span>Incluir com levantamento</span>
+                  </label>
+               </div>
+               <ui-campo-texto
+                  id="input-lev-prop-busca"
+                  placeholder="Buscar por nome, município, CAR, CCIR ou proprietário..."
+                  autocomplete="off"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded="false"
+                  aria-controls="lista-flutuante-propriedades"
+                  class="w-full"
+               >
+                  <i data-lucide="search" slot="icone-esquerda" class="w-3.5 h-3.5 text-white/40 mr-1.5 pointer-events-none"></i>
                   <button
                      type="button"
+                     slot="icone-direita"
                      id="btn-limpar-prop-busca"
-                     class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-white/40 hover:text-white transition-colors p-0.5 cursor-pointer"
+                     class="hidden text-white/40 hover:text-white transition-colors p-0.5 cursor-pointer ml-1"
                      title="Limpar propriedade"
                      aria-label="Limpar propriedade selecionada"
                   >
                      <i data-lucide="x" class="w-3.5 h-3.5"></i>
                   </button>
-                  <input type="hidden" id="select-lev-propriedade" />
-               </div>
-               <p id="erro-lev-prop" class="hidden text-[10px] text-rose-400 mt-1"></p>
+               </ui-campo-texto>
+               <input type="hidden" id="select-lev-propriedade" />
                <div
                   id="lista-flutuante-propriedades"
+                  popover="manual"
                   role="listbox"
-                  class="absolute left-0 right-0 mt-1 max-h-40 overflow-y-auto bg-[#141619] border border-white/15 rounded-lg shadow-2xl z-[1050] hidden divide-y divide-white/5"
+                  style="inset: auto; margin: 0;"
+                  class="max-h-56 overflow-y-auto bg-[#141619] border border-white/15 rounded-lg shadow-2xl z-[1050] hidden divide-y divide-white/5"
                ></div>
             </div>
 
@@ -316,6 +324,7 @@ export const levantamentosRoute: RouteDef = {
       let editandoSomenteLeitura = false;
       let editandoOrigPropId: number | null = null;
       let editandoOrigAno = '';
+      let modalLevAbertoEmMs = 0;
       let viewMode: 'grid' | 'list' = (localStorage.getItem('lev_view_mode') as 'grid' | 'list') || 'list';
       let segmentoAtual: SegmentoLev = 'todos';
       let termoBusca = '';
@@ -325,11 +334,12 @@ export const levantamentosRoute: RouteDef = {
       const obterRefsModalLev = () => ({
          modal: document.getElementById('modal-levantamento') as UIModalEl | null,
          form: document.getElementById('form-levantamento') as HTMLFormElement | null,
-         inputBusca: document.getElementById('input-lev-prop-busca') as HTMLInputElement | null,
+         inputBusca: document.getElementById('input-lev-prop-busca') as UICampoEl | null,
          inputHidden: document.getElementById('select-lev-propriedade') as HTMLInputElement | null,
          btnLimparProp: document.getElementById('btn-limpar-prop-busca') as HTMLButtonElement | null,
+         chkIncluirPropsComLev: document.getElementById('chk-mostrar-props-com-lev') as HTMLInputElement | null,
+         wrapChkPropsComLev: document.getElementById('wrap-chk-props-com-lev') as HTMLElement | null,
          listaFlutuante: document.getElementById('lista-flutuante-propriedades') as HTMLDivElement | null,
-         erroProp: document.getElementById('erro-lev-prop') as HTMLElement | null,
          selectProf: document.getElementById('select-lev-profissional') as UIListaEl | null,
          erroProf: document.getElementById('erro-lev-profissional') as HTMLElement | null,
          inputData: document.getElementById('input-lev-data') as UICampoEl | null,
@@ -353,9 +363,9 @@ export const levantamentosRoute: RouteDef = {
       };
 
       const limparErrosModalLev = () => {
-         const { inputBusca, erroProp, erroProf, inputData, inputTrtNumero } = obterRefsModalLev();
-         inputBusca?.classList.remove('!border-rose-500/70');
-         if (erroProp) { erroProp.textContent = ''; erroProp.classList.add('hidden'); }
+         const { inputBusca, erroProf, inputData, inputTrtNumero } = obterRefsModalLev();
+         inputBusca?.removeAttribute('erro');
+         inputBusca?.removeAttribute('mensagem-erro');
          if (erroProf) { erroProf.textContent = ''; erroProf.classList.add('hidden'); }
          inputData?.removeAttribute('erro');
          inputData?.removeAttribute('mensagem-erro');
@@ -398,12 +408,15 @@ export const levantamentosRoute: RouteDef = {
       const aplicarEstadoSomenteLeituraModal = (somenteLeitura: boolean) => {
          editandoSomenteLeitura = somenteLeitura;
          const {
-            inputBusca, selectProf, inputData, selectStatus,
+            inputBusca, chkIncluirPropsComLev, wrapChkPropsComLev,
+            selectProf, inputData, selectStatus,
             inputTrtNumero, inputTrtData, bannerArquivado,
             btnSubmit, btnCancelar
          } = obterRefsModalLev();
 
          if (inputBusca) inputBusca.disabled = somenteLeitura;
+         if (chkIncluirPropsComLev) chkIncluirPropsComLev.disabled = somenteLeitura;
+         wrapChkPropsComLev?.classList.toggle('hidden', somenteLeitura);
          if (selectProf) selectProf.disabled = somenteLeitura;
          if (inputData) inputData.disabled = somenteLeitura;
          if (selectStatus) selectStatus.disabled = somenteLeitura;
@@ -419,8 +432,13 @@ export const levantamentosRoute: RouteDef = {
 
       const fecharModalLev = () => {
          const { modal, listaFlutuante, inputBusca } = obterRefsModalLev();
-         listaFlutuante?.classList.add('hidden');
+         if (listaFlutuante) {
+            try { (listaFlutuante as any).hidePopover?.(); } catch { /* popover já fechado */ }
+            listaFlutuante.classList.add('hidden');
+         }
          inputBusca?.setAttribute('aria-expanded', 'false');
+         comboboxScrollResizeCleanup?.();
+         comboboxScrollResizeCleanup = null;
          if (modal?.fechar) modal.fechar();
          else if (modal) modal.aberto = false;
       };
@@ -440,15 +458,38 @@ export const levantamentosRoute: RouteDef = {
          ordenarLevantamentos(filtrarLevantamentos(filtrarPorSegmento(levantamentosList, segmentoAtual), termoBusca), campoOrdem, direcaoOrdem);
 
       const configurarComboboxPropriedades = () => {
-         const { inputBusca, inputHidden, listaFlutuante, btnLimparProp, modal } = obterRefsModalLev();
+         const { inputBusca, inputHidden, listaFlutuante, btnLimparProp, chkIncluirPropsComLev, modal } = obterRefsModalLev();
          if (!inputBusca || !inputHidden || !listaFlutuante) return;
 
          let indiceAtivo = -1;
 
+         const posicionarLista = () => {
+            const rect = inputBusca.getBoundingClientRect();
+            const espacoAbaixo = window.innerHeight - rect.bottom - 12;
+            const espacoAcima = rect.top - 12;
+            const abrirAcima = espacoAbaixo < 150 && espacoAcima > espacoAbaixo;
+            const maxH = Math.max(110, Math.min(240, abrirAcima ? espacoAcima : espacoAbaixo));
+
+            listaFlutuante.style.position = 'fixed';
+            listaFlutuante.style.left = `${Math.round(rect.left)}px`;
+            listaFlutuante.style.width = `${Math.round(rect.width)}px`;
+            listaFlutuante.style.maxHeight = `${Math.round(maxH)}px`;
+            if (abrirAcima) {
+               listaFlutuante.style.top = 'auto';
+               listaFlutuante.style.bottom = `${Math.round(window.innerHeight - rect.top + 4)}px`;
+            } else {
+               listaFlutuante.style.bottom = 'auto';
+               listaFlutuante.style.top = `${Math.round(rect.bottom + 4)}px`;
+            }
+         };
+
          const fecharLista = () => {
+            try { (listaFlutuante as any).hidePopover?.(); } catch { /* popover já fechado */ }
             listaFlutuante.classList.add('hidden');
             inputBusca.setAttribute('aria-expanded', 'false');
             indiceAtivo = -1;
+            comboboxScrollResizeCleanup?.();
+            comboboxScrollResizeCleanup = null;
          };
 
          const selecionarOpcao = (id: string, nome: string) => {
@@ -476,11 +517,34 @@ export const levantamentosRoute: RouteDef = {
             const propsArquivadasIds = new Set(
                levantamentosList.filter(l => l.status === 'ARQUIVADO').map(l => Number(l.propriedade_id))
             );
-            const filtradas = filtrarPropriedadesOpcoes(globalPropriedadesList, termo);
+            const propsComLevIds = new Set(
+               levantamentosList.map(l => Number(l.propriedade_id))
+            );
+            const incluirComLev = Boolean(chkIncluirPropsComLev?.checked);
+            const baseDisponivel = filtrarPropriedadesSemLevantamento(globalPropriedadesList, propsComLevIds, {
+               incluirComLevantamento: incluirComLev,
+               propriedadeAtualId: editandoLevId ? editandoOrigPropId : null
+            });
+            const filtradas = filtrarPropriedadesOpcoes(baseDisponivel, termo);
             indiceAtivo = -1;
 
             if (globalPropriedadesList.length === 0) {
                listaFlutuante.innerHTML = '<div class="p-3 text-xs text-white/40 italic">Nenhuma propriedade disponível.</div>';
+               return;
+            }
+            if (baseDisponivel.length === 0 && !incluirComLev) {
+               listaFlutuante.innerHTML = `
+                  <div class="p-3 text-xs text-white/55 flex items-center justify-between gap-2">
+                     <span>Todas as propriedades já possuem levantamento.</span>
+                     <button type="button" id="btn-mostrar-todas-props-vazio" class="text-mint-vibrant font-semibold hover:underline shrink-0 cursor-pointer">Mostrar todas</button>
+                  </div>
+               `;
+               listaFlutuante.querySelector('#btn-mostrar-todas-props-vazio')?.addEventListener('mousedown', (e) => {
+                  e.preventDefault();
+                  if (chkIncluirPropsComLev) chkIncluirPropsComLev.checked = true;
+                  renderOpcoes(inputBusca.value);
+                  posicionarLista();
+               });
                return;
             }
             if (filtradas.length === 0) {
@@ -492,14 +556,19 @@ export const levantamentosRoute: RouteDef = {
                const rotulo = formatarRotuloPropriedade(p);
                const dono = resumirProprietarioProp(p);
                const local = [(p.municipio || '').trim(), (p.uf || '').trim()].filter(Boolean).join('/');
-               const arquivada = propsArquivadasIds.has(Number(p.id));
+               const idNum = Number(p.id);
+               const arquivada = propsArquivadasIds.has(idNum);
+               const temLev = (p.total_levantamentos ?? 0) > 0 || propsComLevIds.has(idNum);
                const meta = [local || 'Sem município', dono, `CAR: ${p.codigo_car || 'N/I'}`].filter(Boolean).join(' • ');
+               const badgeHtml = arquivada
+                  ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-amber-500/15 text-amber-300 border border-amber-500/25 shrink-0">Arquivada</span>'
+                  : (temLev ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase bg-white/5 text-white/55 border border-white/10 shrink-0">Com lev.</span>' : '');
 
                return `
                   <div class="opcao-prop-item px-3 py-2 hover:bg-mint-vibrant/10 cursor-pointer text-xs transition-colors flex flex-col gap-0.5" role="option" aria-selected="false" data-id="${p.id}" data-nome="${escapeHtml(rotulo)}">
                      <div class="flex items-center justify-between gap-2">
                         <span class="font-semibold text-white truncate">${escapeHtml((p.nome_propriedade || '').trim() || `Propriedade #${p.id}`)}</span>
-                        ${arquivada ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-amber-500/15 text-amber-300 border border-amber-500/25 shrink-0">Arquivada</span>' : ''}
+                        ${badgeHtml}
                      </div>
                      <span class="text-[10px] text-white/45 truncate">${escapeHtml(meta)}</span>
                   </div>
@@ -518,13 +587,33 @@ export const levantamentosRoute: RouteDef = {
          const abrirLista = () => {
             if (editandoSomenteLeitura) return;
             listaFlutuante.classList.remove('hidden');
+            try { (listaFlutuante as any).showPopover?.(); } catch { /* popover já aberto */ }
             inputBusca.setAttribute('aria-expanded', 'true');
             renderOpcoes(inputBusca.value);
+            posicionarLista();
+
+            if (!comboboxScrollResizeCleanup) {
+               const aoReposicionar = () => {
+                  if (!listaFlutuante.classList.contains('hidden')) posicionarLista();
+               };
+               window.addEventListener('resize', aoReposicionar, { passive: true });
+               window.addEventListener('scroll', aoReposicionar, { capture: true, passive: true });
+               comboboxScrollResizeCleanup = () => {
+                  window.removeEventListener('resize', aoReposicionar);
+                  window.removeEventListener('scroll', aoReposicionar, { capture: true });
+               };
+            }
          };
 
-         inputBusca.addEventListener('focus', abrirLista);
+         inputBusca.addEventListener('click', abrirLista);
+         inputBusca.addEventListener('focusin', () => {
+            // Evita abrir o dropdown automaticamente no autofoco inicial ao abrir o modal
+            if (Date.now() - modalLevAbertoEmMs > 180) {
+               abrirLista();
+            }
+         });
 
-         inputBusca.addEventListener('input', () => {
+         inputBusca.addEventListener('ui-input', () => {
             // Texto digitado manualmente invalida a seleção anterior
             inputHidden.value = '';
             atualizarBotaoLimparProp();
@@ -559,7 +648,18 @@ export const levantamentosRoute: RouteDef = {
             }
          });
 
-         btnLimparProp?.addEventListener('click', () => {
+         chkIncluirPropsComLev?.addEventListener('change', () => {
+            if (!listaFlutuante.classList.contains('hidden')) {
+               renderOpcoes(inputBusca.value);
+               posicionarLista();
+            } else {
+               inputBusca.focus();
+               abrirLista();
+            }
+         });
+
+         btnLimparProp?.addEventListener('click', (e) => {
+            e.stopPropagation();
             if (editandoSomenteLeitura) return;
             inputBusca.value = '';
             inputHidden.value = '';
@@ -577,7 +677,12 @@ export const levantamentosRoute: RouteDef = {
 
          clickOutsideHandler = (e: MouseEvent) => {
             const alvo = e.target as Node;
-            if (!inputBusca.contains(alvo) && !listaFlutuante.contains(alvo) && !btnLimparProp?.contains(alvo)) {
+            if (
+               !inputBusca.contains(alvo) &&
+               !listaFlutuante.contains(alvo) &&
+               !btnLimparProp?.contains(alvo) &&
+               !chkIncluirPropsComLev?.contains(alvo)
+            ) {
                fecharLista();
             }
          };
@@ -758,6 +863,7 @@ export const levantamentosRoute: RouteDef = {
                   refs.bannerPastaAviso?.classList.add('hidden');
 
                   if (refs.inputHidden) refs.inputHidden.value = String(l.propriedade_id || '');
+                  if (refs.chkIncluirPropsComLev) refs.chkIncluirPropsComLev.checked = false;
                   if (refs.inputBusca) refs.inputBusca.value = l.nome_propriedade
                      ? formatarRotuloPropriedade({ id: l.propriedade_id, nome_propriedade: l.nome_propriedade, municipio: l.municipio, uf: l.uf })
                      : '';
@@ -767,6 +873,7 @@ export const levantamentosRoute: RouteDef = {
                   definirValorSelectUI(refs.selectStatus, l.status || 'EM_ANDAMENTO');
 
                   aplicarEstadoSomenteLeituraModal(somenteLeitura);
+                  modalLevAbertoEmMs = Date.now();
                   if (refs.modal?.abrir) refs.modal.abrir();
                   else if (refs.modal) refs.modal.aberto = true;
                   initIcons();
@@ -1010,12 +1117,14 @@ export const levantamentosRoute: RouteDef = {
 
          if (refs.inputBusca) refs.inputBusca.value = '';
          if (refs.inputHidden) refs.inputHidden.value = '';
+         if (refs.chkIncluirPropsComLev) refs.chkIncluirPropsComLev.checked = false;
          if (refs.inputData) refs.inputData.value = dataLocalHoje();
          if (refs.inputTrtNumero) refs.inputTrtNumero.value = '';
          if (refs.inputTrtData) refs.inputTrtData.value = '';
          definirValorSelectUI(refs.selectStatus, 'EM_ANDAMENTO');
 
          aplicarEstadoSomenteLeituraModal(false);
+         modalLevAbertoEmMs = Date.now();
          if (refs.modal?.abrir) refs.modal.abrir();
          else if (refs.modal) refs.modal.aberto = true;
          initIcons();
@@ -1028,7 +1137,6 @@ export const levantamentosRoute: RouteDef = {
          if (refs.selectProf && profissionaisList.length > 0) {
             definirValorSelectUI(refs.selectProf, String(profissionaisList[0].id));
          }
-         requestAnimationFrame(() => refs.inputBusca?.focus());
       });
 
       document.getElementById('form-levantamento')?.addEventListener('submit', async (e) => {
@@ -1055,11 +1163,8 @@ export const levantamentosRoute: RouteDef = {
          if (erroValidacao) {
             showToast(erroValidacao.mensagem, 'error');
             if (erroValidacao.campo === 'propriedade') {
-               refs.inputBusca?.classList.add('!border-rose-500/70');
-               if (refs.erroProp) {
-                  refs.erroProp.textContent = erroValidacao.mensagem;
-                  refs.erroProp.classList.remove('hidden');
-               }
+               refs.inputBusca?.setAttribute('erro', '');
+               refs.inputBusca?.setAttribute('mensagem-erro', erroValidacao.mensagem);
                refs.inputBusca?.focus();
             } else if (erroValidacao.campo === 'profissional') {
                if (refs.erroProf) {
@@ -1610,6 +1715,8 @@ export const levantamentosRoute: RouteDef = {
       loadProfissionais();
    },
    cleanup: () => {
+      comboboxScrollResizeCleanup?.();
+      comboboxScrollResizeCleanup = null;
       const modalLev = document.getElementById('modal-levantamento') as UIModalEl | null;
       if (modalLev?.aberto) {
          if (modalLev.fechar) modalLev.fechar();

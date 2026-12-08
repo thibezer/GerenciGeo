@@ -10,6 +10,7 @@ import {
   renderLinhasLevHtml,
   resumirProprietariosLev,
   filtrarPropriedadesOpcoes,
+  filtrarPropriedadesSemLevantamento,
   formatarRotuloPropriedade,
   formatarRotuloProfissional,
   resumirProprietarioProp,
@@ -118,13 +119,16 @@ test('ordenação por última alteração: usa ultima_alteracao/updated_at/creat
 
 test('combobox de propriedades: ignora acentos, lida com campos nulos e busca por proprietário/CCIR', () => {
   const props: PropriedadeOpcao[] = [
-    { id: 1, nome_propriedade: 'Fazenda São José', municipio: 'Umuarama', uf: 'PR', codigo_car: 'PR-4128104-ABC', codigo_ccir: '1234567890123', clientes: [{ nome_completo: 'Maria Aparecida', percentual_participacao: 100 }] },
-    { id: 2, nome_propriedade: 'Sítio Sem Local', municipio: null, uf: null, codigo_car: null, codigo_ccir: null, clientes: null }
+    { id: 1, nome_propriedade: 'Fazenda São José', municipio: 'Umuarama', uf: 'PR', codigo_car: 'PR-4128104-ABC', codigo_ccir: '1234567890123', total_levantamentos: 1, clientes: [{ nome_completo: 'Maria Aparecida', percentual_participacao: 100 }] },
+    { id: 2, nome_propriedade: 'Sítio Sem Local', municipio: null, uf: null, codigo_car: null, codigo_ccir: null, total_levantamentos: 0, clientes: null }
   ];
   assert.deepEqual(filtrarPropriedadesOpcoes(props, 'sao jose').map(p => p.id), [1]);
   assert.deepEqual(filtrarPropriedadesOpcoes(props, 'maria').map(p => p.id), [1]);
   assert.deepEqual(filtrarPropriedadesOpcoes(props, '123.456').map(p => p.id), [1]);
   assert.deepEqual(filtrarPropriedadesOpcoes(props, 'sem local').map(p => p.id), [2]);
+  assert.deepEqual(filtrarPropriedadesSemLevantamento(props, new Set([1])).map(p => p.id), [2]);
+  assert.deepEqual(filtrarPropriedadesSemLevantamento(props, new Set([1]), { propriedadeAtualId: 1 }).map(p => p.id), [1, 2]);
+  assert.deepEqual(filtrarPropriedadesSemLevantamento(props, new Set([1]), { incluirComLevantamento: true }).map(p => p.id), [1, 2]);
   assert.equal(formatarRotuloPropriedade(props[0]), 'Fazenda São José (Umuarama/PR)');
   assert.equal(formatarRotuloPropriedade(props[1]), 'Sítio Sem Local');
   assert.equal(resumirProprietarioProp(props[0]), 'Maria Aparecida');
