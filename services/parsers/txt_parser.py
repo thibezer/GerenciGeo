@@ -153,6 +153,79 @@ class TxtGeodesicParser:
             
         return linhas_csv
 
+    @staticmethod
+    def _eh_dms(valor: str) -> bool:
+        """Verifica se o texto representa uma coordenada em Graus:Minutos:Segundos (ex: -24:09:49.78113)."""
+        return bool(re.match(r"^[+-]?\d{1,3}:\d{1,2}:\d{1,2}(?:\.\d+)?$", valor.strip()))
+
+    @staticmethod
+    def _eh_float(valor: str) -> bool:
+        v = valor.strip()
+        if not v:
+            return False
+        try:
+            float(v)
+            return True
+        except ValueError:
+            return False
+
+    @staticmethod
+    def _safe_float(valor: str, default: float = 0.0) -> float:
+        v = valor.strip()
+        if not v:
+            return default
+        try:
+            return float(v)
+        except ValueError:
+            return default
+
+    def _extrair_atributos_linha(self, partes: list, layout: str) -> tuple:
+        """
+        Extrai (descricao, sig_n, sig_e, sig_z) de forma adaptativa para os layouts reais de campo:
+        - 4 cols: Nome, N, E, Alt
+        - 5-6 cols: Nome, N, E, Alt, Desc
+        - 7 cols: Topcon (Nome, N, E, Alt, SigN, SigE, SigZ) ou com DMS
+        - 8 cols RTK padrão: Nome, N, E, Alt, Desc, SigN, SigE, SigZ
+        - 8 cols RTK com Lat/Lon GMS: Nome, N, E, Alt, Lat_DMS, Lon_DMS, Alt2, Desc
+        - 9+ cols RTK com FixCode: Nome, N, E, Alt, Desc, FixCode, SigN, SigE, SigZ
+        """
+        n_cols = len(partes)
+        if n_cols == 4:
+            return "", 0.0, 0.0, 0.0
+
+        if n_cols in (5, 6):
+            desc = "" if self._eh_float(partes[4]) else partes[4].strip().lower()
+            return desc, 0.0, 0.0, 0.0
+
+        if n_cols == 7:
+            if self._eh_dms(partes[4]) and self._eh_dms(partes[5]):
+                return "", 0.0, 0.0, 0.0
+            if self._eh_float(partes[4]) and self._eh_float(partes[5]) and self._eh_float(partes[6]):
+                return "", self._safe_float(partes[4]), self._safe_float(partes[5]), self._safe_float(partes[6])
+            desc = "" if self._eh_float(partes[4]) else partes[4].strip().lower()
+            return desc, 0.0, 0.0, 0.0
+
+        # 8 ou mais colunas
+        if self._eh_dms(partes[4]) and self._eh_dms(partes[5]):
+            # Formato RTK com Lat/Lon em GMS nas colunas 4 e 5, altitude repetida na 6 e descrição na 7
+            desc = partes[7].strip().lower() if n_cols >= 8 else ""
+            return desc, 0.0, 0.0, 0.0
+
+        if n_cols >= 9 and partes[5].strip().isdigit() and self._eh_float(partes[6]) and self._eh_float(partes[7]):
+            # Formato RTK com código de solução (ex: 1=Single, 4=Fixed) na coluna 5
+            desc = "" if self._eh_float(partes[4]) else partes[4].strip().lower()
+            return desc, self._safe_float(partes[6]), self._safe_float(partes[7]), self._safe_float(partes[8])
+
+        if self._eh_float(partes[4]) and self._eh_float(partes[5]) and self._eh_float(partes[6]) and not self._eh_float(partes[7]):
+            # Formato com sigmas nas colunas 4..6 e descrição na coluna 7
+            return partes[7].strip().lower(), self._safe_float(partes[4]), self._safe_float(partes[5]), self._safe_float(partes[6])
+
+        if layout == "rtk" or partes[4].strip() == "" or not self._eh_float(partes[4]):
+            desc = partes[4].strip().lower()
+            return desc, self._safe_float(partes[5]), self._safe_float(partes[6]), self._safe_float(partes[7])
+
+        return "", self._safe_float(partes[4]), self._safe_float(partes[5]), self._safe_float(partes[6])
+
     def ler_arquivo(self, caminho_arquivo: str) -> tuple:
         """
         Lê o arquivo de texto ou planilha, normaliza o delimitador, detecta o layout e extrai os
@@ -218,28 +291,7 @@ class TxtGeodesicParser:
                     norte = n1
                     este = e1
                 
-                desc = ""
-                sig_n = 0.0
-                sig_e = 0.0
-                sig_z = 0.0
-
-                if layout == "rtk":
-                    if len(partes) >= 5:
-                        desc = partes[4].lower()
-                    if len(partes) >= 8:
-                        sig_n = float(partes[5]) if partes[5] else 0.0
-                        sig_e = float(partes[6]) if partes[6] else 0.0
-                        sig_z = float(partes[7]) if partes[7] else 0.0
-                else:
-                    if len(partes) >= 8 and (partes[4] == "" or not partes[4].replace('.', '', 1).replace('-', '', 1).isdigit()):
-                        desc = partes[4].lower()
-                        sig_n = float(partes[5]) if partes[5] else 0.0
-                        sig_e = float(partes[6]) if partes[6] else 0.0
-                        sig_z = float(partes[7]) if partes[7] else 0.0
-                    elif len(partes) >= 7:
-                        sig_n = float(partes[4]) if partes[4] else 0.0
-                        sig_e = float(partes[5]) if partes[5] else 0.0
-                        sig_z = float(partes[6]) if partes[6] else 0.0
+                desc, sig_n, sig_e, sig_z = self._extrair_atributos_linha(partes, layout)
 
                 ponto_dict = {
                     "nome": nome,

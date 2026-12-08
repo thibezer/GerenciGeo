@@ -166,3 +166,56 @@ class TestImportacaoVerticesDuplicados(unittest.TestCase):
         self.assertEqual(response.status_code, 200, f"Falha na importação: {response.text}")
         data = response.json()
         self.assertEqual(data.get("pontos_importados"), 2)
+
+    def test_triagem_rtk_com_gms_e_set_base_no_final(self):
+        """Valida que a triagem aceita RTK 8 colunas com Lat/Lon GMS nas colunas 4-5 e set_base na coluna 7."""
+        conteudo_txt = (
+            "B030709,7324769.4899,214571.7479,279.9370,-24:09:49.78113,-53:48:32.68858,279.9370,set_base\n"
+            "mdv01,7324774.1083,214731.0695,267.7544,-24:09:49.73504,-53:48:27.04585,267.7544,\n"
+        )
+        response = self.client.post(
+            "/pontos/analisar-txt",
+            data={"fuso_utm": 22},
+            files={"file": ("rtk_gms.txt", io.BytesIO(conteudo_txt.encode("utf-8")), "text/plain")}
+        )
+        self.assertEqual(response.status_code, 200, f"Falha na triagem: {response.text}")
+        data = response.json()
+        self.assertEqual(data.get("layout_detectado"), "RTK")
+        pts = data.get("pontos", [])
+        self.assertEqual(len(pts), 2)
+        self.assertEqual(pts[0]["descricao"], "set_base")
+        self.assertEqual(pts[1]["descricao"], "")
+
+    def test_triagem_rtk_9_colunas_com_fixcode(self):
+        """Valida que RTK 9 colunas ignora o FixCode (col 5) e lê os sigmas das colunas 6-8."""
+        conteudo_txt = (
+            "B011021,7358263.9724,228380.5969,310.9936,set_base,1,0.0000,0.0000,0.0000\n"
+            "r1,7358655.8837,228920.1247,273.4804,,4,0.0060,0.0060,0.0160\n"
+        )
+        response = self.client.post(
+            "/pontos/analisar-txt",
+            data={"fuso_utm": 22},
+            files={"file": ("rtk_9col.txt", io.BytesIO(conteudo_txt.encode("utf-8")), "text/plain")}
+        )
+        self.assertEqual(response.status_code, 200, f"Falha na triagem: {response.text}")
+        pts = response.json().get("pontos", [])
+        self.assertEqual(len(pts), 2)
+        self.assertEqual(pts[0]["descricao"], "set_base")
+        self.assertAlmostEqual(pts[1]["sigma_n"], 0.006, places=4)
+        self.assertAlmostEqual(pts[1]["sigma_e"], 0.006, places=4)
+        self.assertAlmostEqual(pts[1]["sigma_z"], 0.016, places=4)
+
+    def test_triagem_5_colunas_ponto_e_virgula(self):
+        """Valida arquivo de 5 colunas com separador ';' e inversão automática E/N."""
+        conteudo_txt = "1;626446.5359;7737795.2897;1111.8487;P\n"
+        response = self.client.post(
+            "/pontos/analisar-txt",
+            data={"fuso_utm": 22},
+            files={"file": ("5col.txt", io.BytesIO(conteudo_txt.encode("utf-8")), "text/plain")}
+        )
+        self.assertEqual(response.status_code, 200, f"Falha na triagem: {response.text}")
+        pts = response.json().get("pontos", [])
+        self.assertEqual(len(pts), 1)
+        self.assertAlmostEqual(pts[0]["norte"], 7737795.2897, places=4)
+        self.assertAlmostEqual(pts[0]["este"], 626446.5359, places=4)
+        self.assertEqual(pts[0]["descricao"], "p")
