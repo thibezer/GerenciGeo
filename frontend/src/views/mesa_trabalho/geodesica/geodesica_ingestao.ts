@@ -2,6 +2,24 @@ import { API_BASE } from '../../../config';
 import { initIcons, escapeHtml, showToast } from '../../../utils';
 import type { MesaTrabalhoContext } from '../mesa_trabalho_context';
 
+export function adicionarArquivosTriagem(ctx: MesaTrabalhoContext, files: FileList | File[]): number {
+  let adicionados = 0;
+  Array.from(files).forEach(f => {
+    const jaExiste = ctx.filesQueue.some(
+      item =>
+        item.file.name === f.name &&
+        item.file.size === f.size &&
+        item.file.lastModified === f.lastModified
+    );
+    if (jaExiste) return;
+
+    const isGns = f.name.toLowerCase().endsWith('.gns');
+    ctx.filesQueue.push({ file: f, destination: isGns ? 'base' : 'rover_rtk' });
+    adicionados++;
+  });
+  return adicionados;
+}
+
 export function setupIngestaoArquivos(ctx: MesaTrabalhoContext): void {
   const dropzone = document.getElementById('triagem-dropzone');
   const fileInput = document.getElementById('triagem-file-input') as HTMLInputElement | null;
@@ -167,34 +185,37 @@ export function setupIngestaoArquivos(ctx: MesaTrabalhoContext): void {
   dropzone?.addEventListener('click', () => fileInput?.click());
 
   fileInput?.addEventListener('change', (e: any) => {
-    if (e.target.files) {
-      Array.from(e.target.files as FileList).forEach(f => {
-        const isGns = f.name.toLowerCase().endsWith('.gns');
-        ctx.filesQueue.push({ file: f, destination: isGns ? 'base' : 'rover_rtk' });
-      });
+    if (e.target.files && e.target.files.length > 0) {
+      adicionarArquivosTriagem(ctx, e.target.files as FileList);
       ctx.renderFilaArquivos();
     }
     fileInput.value = '';
   });
 
+  dropzone?.addEventListener('dragenter', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dropzone.classList.add('border-mint-vibrant', 'bg-mint-vibrant/[0.02]');
+  });
+
   dropzone?.addEventListener('dragover', (e) => {
     e.preventDefault();
+    e.stopPropagation();
     dropzone.classList.add('border-mint-vibrant', 'bg-mint-vibrant/[0.02]');
   });
 
   dropzone?.addEventListener('dragleave', (e) => {
     e.preventDefault();
+    e.stopPropagation();
     dropzone.classList.remove('border-mint-vibrant', 'bg-mint-vibrant/[0.02]');
   });
 
   dropzone?.addEventListener('drop', (e) => {
     e.preventDefault();
+    e.stopPropagation();
     dropzone.classList.remove('border-mint-vibrant', 'bg-mint-vibrant/[0.02]');
-    if (e.dataTransfer && e.dataTransfer.files) {
-      Array.from(e.dataTransfer.files).forEach(f => {
-        const isGns = f.name.toLowerCase().endsWith('.gns');
-        ctx.filesQueue.push({ file: f, destination: isGns ? 'base' : 'rover_rtk' });
-      });
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      adicionarArquivosTriagem(ctx, e.dataTransfer.files);
       ctx.renderFilaArquivos();
     }
   });

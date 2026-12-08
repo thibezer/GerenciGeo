@@ -1,7 +1,15 @@
 import { initIcons, showToast } from '../../../utils';
 import type { MesaTrabalhoContext } from '../mesa_trabalho_context';
+import { adicionarArquivosTriagem } from '../geodesica/geodesica_ingestao';
 
 export function inicializarDragDropGlobal(ctx: MesaTrabalhoContext): () => void {
+  const modalTriagemAberto = (): boolean => {
+    const modalIngestao = document.getElementById('container-ingestao-arquivos');
+    const modalMatriculas = document.getElementById('modal-triagem-matriculas');
+    const ingestaoVisivel = Boolean(modalIngestao && !modalIngestao.classList.contains('hidden'));
+    const matriculasVisivel = Boolean(modalMatriculas && !modalMatriculas.classList.contains('hidden'));
+    return ingestaoVisivel || matriculasVisivel;
+  };
   let dragCounter = 0;
   const overlay = document.createElement('div');
   overlay.id = 'global-drag-overlay';
@@ -22,6 +30,7 @@ export function inicializarDragDropGlobal(ctx: MesaTrabalhoContext): () => void 
   initIcons();
 
   const handleDragEnter = (e: DragEvent) => {
+    if (modalTriagemAberto()) return;
     if (e.dataTransfer && e.dataTransfer.types.includes('Files')) {
       e.preventDefault();
       dragCounter++;
@@ -65,19 +74,22 @@ export function inicializarDragDropGlobal(ctx: MesaTrabalhoContext): () => void 
       innerCard.classList.add('scale-95');
     }
 
+    if (document.getElementById('modal-triagem-matriculas')) {
+      return;
+    }
+
     if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       ctx.alternarEtapa('geoprocessamento');
       if (ctx.expandirIngestao) {
         ctx.expandirIngestao();
       }
 
-      Array.from(e.dataTransfer.files).forEach(f => {
-        const isGns = f.name.toLowerCase().endsWith('.gns');
-        ctx.filesQueue.push({ file: f, destination: isGns ? 'base' : 'rover_rtk' });
-      });
+      const adicionados = adicionarArquivosTriagem(ctx, e.dataTransfer.files);
 
       ctx.renderFilaArquivos();
-      showToast(`${e.dataTransfer.files.length} arquivo(s) adicionado(s) à fila de triagem.`, 'success');
+      if (adicionados > 0) {
+        showToast(`${adicionados} arquivo(s) adicionado(s) à fila de triagem.`, 'success');
+      }
     }
   };
 
