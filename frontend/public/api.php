@@ -3228,10 +3228,240 @@ function ggSincronizarAreaSigefNoDesenho(PDO $pdo, ?int $desenhoId, ?float $area
     $pdo->prepare("UPDATE desenhos SET area_sigef_ha = ? WHERE id = ?")->execute([$areaAlvo, $desenhoId]);
 }
 
+// Helpers de armazenamento seguro de arquivos de matrículas na nuvem
+function ggMatriculasBaseDir(): string {
+    $acima = dirname(__DIR__) . '/uploads_nuvem/matriculas';
+    $dentro = __DIR__ . '/uploads_nuvem/matriculas';
+    if (@is_dir($acima) || @mkdir($acima, 0755, true)) {
+        if (@is_writable($acima)) return $acima;
+    }
+    if (!@is_dir($dentro)) {
+        @mkdir($dentro, 0755, true);
+    }
+    $htaccess = dirname($dentro) . '/.htaccess';
+    if (!file_exists($htaccess)) {
+        @file_put_contents($htaccess, "Order allow,deny\nDeny from all\n");
+    }
+    return $dentro;
+}
+
+function ggMatriculasUploadDir(int $matId): string {
+    $dir = ggMatriculasBaseDir() . '/' . $matId;
+    if (!@is_dir($dir)) {
+        @mkdir($dir, 0755, true);
+    }
+    return $dir;
+}
+
+function ggResolverArquivoMatriculaNuvem(int $matId, string $slot): ?string {
+    $dir = ggMatriculasBaseDir() . '/' . $matId;
+    if (!is_dir($dir)) return null;
+    $prefixos = [
+        'original' => "Matricula_{$matId}_Certidao_Original.",
+        'limpo' => "Matricula_{$matId}_Certidao_Sem_Marca.",
+        'memorial' => "Matricula_{$matId}_Memorial_SIGEF.",
+        'mapa' => "Matricula_{$matId}_Mapa_SIGEF.",
+    ];
+    $pref = $prefixos[$slot] ?? null;
+    if (!$pref) return null;
+    foreach (@scandir($dir) ?: [] as $f) {
+        if ($f === '.' || $f === '..') continue;
+        if (str_starts_with($f, $pref) && is_file($dir . '/' . $f)) {
+            return $dir . '/' . $f;
+        }
+    }
+    return null;
+}
+
+function ggServirArquivoMatricula(string $caminho, bool $download = false): void {
+    if (!is_file($caminho)) {
+        jsonResponse(['error' => 'Arquivo não encontrado no servidor.'], 404);
+    }
+    $ext = strtolower(pathinfo($caminho, PATHINFO_EXTENSION));
+    $mimes = [
+        'pdf' => 'application/pdf',
+        'png' => 'image/png',
+        'jpg' => 'image/jpeg',
+        'jpeg' => 'image/jpeg',
+        'webp' => 'image/webp',
+        'tif' => 'image/tiff',
+        'tiff' => 'image/tiff',
+    ];
+    $mime = $mimes[$ext] ?? 'application/octet-stream';
+    $disp = $download ? 'attachment' : 'inline';
+    $nome = basename($caminho);
+    header('Content-Type: ' . $mime);
+    header('Content-Length: ' . filesize($caminho));
+    header('Content-Disposition: ' . $disp . '; filename="' . $nome . '"');
+    readfile($caminho);
+    exit;
+}
+
 // 3. ROTAS DE MATRÍCULAS
+if ($method === 'GET' && $route === '/matriculas') {
+    $stmt = $pdo->query("
+        SELECT m.*,
+               COALESCE(NULLIF(m.numero_matricula, ''), m.numero) AS numero_matricula,
+               p.nome_propriedade,
+               p.codigo_ccir AS propriedade_ccir,
+               p.codigo_car AS propriedade_car,
+               p.municipio AS propriedade_municipio,
+               p.uf AS propriedade_uf,
+               (
+                   SELECT lm.levantamento_id
+                   FROM levantamento_matriculas lm
+                   WHERE lm.matricula_id = m.id
+                   ORDER BY lm.id DESC
+                   LIMIT 1
+               ) AS levantamento_id
+        FROM matriculas m
+        LEFT JOIN propriedades p ON m.propriedade_id = p.id
+        ORDER BY m.id DESC
+    ");
+    $rows = $stmt->fetchAll();
+
+    // Carrega proprietários vinculados às propriedades em uma consulta única
+    $propIds = array_values(array_unique(array_filter(array_map(fn($r) => (int)($r['propriedade_id'] ?? 0), $rows))));
+    $propsMap = [];
+    if (!empty($propIds)) {
+        $in = implode(',', $propIds);
+        foreach (['propriedade_clientes', 'propriedade_proprietarios'] as $tblProp) {
+            try {
+                $stProp = $pdo->query("
+                    SELECT pc.propriedade_id, COALESCE(pe.nome, c.nome) AS nome_cliente
+                    FROM {$tblProp} pc
+                    JOIN clientes c ON pc.cliente_id = c.id
+                    LEFT JOIN pessoas pe ON c.pessoa_id = pe.id
+                    WHERE pc.propriedade_id IN ({$in})
+                ");
+                foreach ($stProp->fetchAll() as $pr) {
+                    $pid = (int)$pr['propriedade_id'];
+                    $nomeC = trim((string)($pr['nome_cliente'] ?? ''));
+                    if ($nomeC !== '') {
+                        $propsMap[$pid][$nomeC] = true;
+                    }
+                }
+            } catch (Throwable $e) {}
+        }
+    }
+
+    foreach ($rows as &$r) {
+        $mid = (int)$r['id'];
+        $pid = (int)($r['propriedade_id'] ?? 0);
+        $r['proprietarios_nomes'] = isset($propsMap[$pid]) ? implode(', ', array_keys($propsMap[$pid])) : '';
+        $r['tem_pdf'] = ggResolverArquivoMatriculaNuvem($mid, 'original') !== null || !empty($r['caminho_arquivo_pdf']) || !empty($r['caminho_pdf']);
+        $r['tem_pdf_limpo'] = ggResolverArquivoMatriculaNuvem($mid, 'limpo') !== null || !empty($r['caminho_arquivo_pdf_limpo']);
+        $r['tem_memorial_sigef'] = ggResolverArquivoMatriculaNuvem($mid, 'memorial') !== null || !empty($r['caminho_arquivo_memorial_sigef']);
+        $r['tem_mapa_sigef'] = ggResolverArquivoMatriculaNuvem($mid, 'mapa') !== null || !empty($r['caminho_arquivo_mapa_sigef']);
+        $r['tem_pdf_nuvem'] = ggResolverArquivoMatriculaNuvem($mid, 'original') !== null;
+        $r['tem_pdf_limpo_nuvem'] = ggResolverArquivoMatriculaNuvem($mid, 'limpo') !== null;
+        $r['tem_memorial_nuvem'] = ggResolverArquivoMatriculaNuvem($mid, 'memorial') !== null;
+        $r['tem_mapa_nuvem'] = ggResolverArquivoMatriculaNuvem($mid, 'mapa') !== null;
+    }
+    unset($r);
+    jsonResponse($rows);
+}
+
+if ($method === 'GET' && $route === '/matriculas/arquivos-status') {
+    $baseDir = ggMatriculasBaseDir();
+    $status = [];
+    if (is_dir($baseDir)) {
+        foreach (@scandir($baseDir) ?: [] as $sub) {
+            if (!ctype_digit($sub)) continue;
+            $mid = (int)$sub;
+            $item = [];
+            foreach (['original', 'limpo', 'memorial', 'mapa'] as $slot) {
+                $arq = ggResolverArquivoMatriculaNuvem($mid, $slot);
+                if ($arq !== null) {
+                    $item[$slot] = [
+                        'exists' => true,
+                        'size' => filesize($arq),
+                        'ext' => '.' . strtolower(pathinfo($arq, PATHINFO_EXTENSION)),
+                        'filename' => basename($arq),
+                    ];
+                }
+            }
+            if (!empty($item)) {
+                $status[(string)$mid] = $item;
+            }
+        }
+    }
+    jsonResponse(['arquivos' => $status]);
+}
+
+if (preg_match('#^/matriculas/([0-9]+)/sigef/(memorial|mapa)$#', $route, $matches)) {
+    $matId = (int)$matches[1];
+    $tipo = strtolower($matches[2]);
+    $col = $tipo === 'memorial' ? 'caminho_arquivo_memorial_sigef' : 'caminho_arquivo_mapa_sigef';
+    $sufixo = $tipo === 'memorial' ? 'Memorial_SIGEF' : 'Mapa_SIGEF';
+
+    if ($method === 'POST') {
+        if (empty($_FILES['file']) || $_FILES['file']['error'] !== UPLOAD_ERR_OK) {
+            jsonResponse(['error' => 'Arquivo não recebido ou inválido.'], 400);
+        }
+        $ext = strtolower(pathinfo($_FILES['file']['name'] ?? '', PATHINFO_EXTENSION) ?: 'pdf');
+        if (!in_array($ext, ['pdf', 'png', 'jpg', 'jpeg', 'webp', 'tif', 'tiff'], true)) {
+            jsonResponse(['error' => 'Formato inválido.'], 400);
+        }
+        $dir = ggMatriculasUploadDir($matId);
+        // Remove versão anterior do mesmo slot se existir com outra extensão
+        $antigo = ggResolverArquivoMatriculaNuvem($matId, $tipo);
+        if ($antigo && is_file($antigo)) @unlink($antigo);
+        $dest = $dir . "/Matricula_{$matId}_{$sufixo}.{$ext}";
+        if (!move_uploaded_file($_FILES['file']['tmp_name'], $dest)) {
+            jsonResponse(['error' => 'Falha ao salvar arquivo no servidor.'], 500);
+        }
+        $pdo->prepare("UPDATE matriculas SET {$col} = COALESCE(NULLIF({$col}, ''), ?) WHERE id = ?")->execute([basename($dest), $matId]);
+        touchCloudSyncTimestamp($pdo);
+        jsonResponse(['sucesso' => true, 'tipo' => $tipo, 'filename' => basename($dest), 'size' => filesize($dest)]);
+    }
+
+    if ($method === 'GET') {
+        $arq = ggResolverArquivoMatriculaNuvem($matId, $tipo);
+        if (!$arq) {
+            jsonResponse(['error' => 'Documento SIGEF ainda não sincronizado na nuvem para esta matrícula.'], 404);
+        }
+        ggServirArquivoMatricula($arq, !empty($_GET['download']));
+    }
+}
+
 if (preg_match('#^/matriculas/([0-9]+)(?:/([a-zA-Z0-9_-]+))?$#', $route, $matches)) {
     $matId = (int)$matches[1];
     $action = isset($matches[2]) ? $matches[2] : null;
+
+    if ($method === 'POST' && $action === 'upload-pdf') {
+        if (empty($_FILES['file']) || $_FILES['file']['error'] !== UPLOAD_ERR_OK) {
+            jsonResponse(['error' => 'Arquivo não recebido ou inválido.'], 400);
+        }
+        $versaoRaw = strtolower(trim((string)($_POST['versao'] ?? $_GET['versao'] ?? 'original')));
+        $slot = in_array($versaoRaw, ['limpo', 'sem_marca', 'sem-marca'], true) ? 'limpo' : 'original';
+        $ext = strtolower(pathinfo($_FILES['file']['name'] ?? '', PATHINFO_EXTENSION) ?: 'pdf');
+        if (!in_array($ext, ['pdf', 'png', 'jpg', 'jpeg', 'webp', 'tif', 'tiff'], true)) {
+            jsonResponse(['error' => 'Formato inválido.'], 400);
+        }
+        $dir = ggMatriculasUploadDir($matId);
+        $antigo = ggResolverArquivoMatriculaNuvem($matId, $slot);
+        if ($antigo && is_file($antigo)) @unlink($antigo);
+        $nomeDest = $slot === 'limpo' ? "Matricula_{$matId}_Certidao_Sem_Marca.pdf" : "Matricula_{$matId}_Certidao_Original.{$ext}";
+        $dest = $dir . '/' . $nomeDest;
+        if (!move_uploaded_file($_FILES['file']['tmp_name'], $dest)) {
+            jsonResponse(['error' => 'Falha ao salvar arquivo no servidor.'], 500);
+        }
+        $col = $slot === 'limpo' ? 'caminho_arquivo_pdf_limpo' : 'caminho_arquivo_pdf';
+        $pdo->prepare("UPDATE matriculas SET {$col} = COALESCE(NULLIF({$col}, ''), ?) WHERE id = ?")->execute([$nomeDest, $matId]);
+        touchCloudSyncTimestamp($pdo);
+        jsonResponse(['sucesso' => true, 'versao' => $slot, 'filename' => $nomeDest, 'size' => filesize($dest), 'message' => 'Arquivo anexado na nuvem com sucesso!']);
+    }
+
+    if ($method === 'GET' && $action === 'download-pdf') {
+        $versaoRaw = strtolower(trim((string)($_GET['versao'] ?? 'original')));
+        $slot = in_array($versaoRaw, ['limpo', 'sem_marca', 'sem-marca'], true) ? 'limpo' : 'original';
+        $arq = ggResolverArquivoMatriculaNuvem($matId, $slot);
+        if (!$arq) {
+            jsonResponse(['error' => $slot === 'limpo' ? 'PDF sem marca d\'água ainda não sincronizado na nuvem.' : 'PDF da matrícula ainda não sincronizado na nuvem.'], 404);
+        }
+        ggServirArquivoMatricula($arq, !empty($_GET['download']));
+    }
 
     if ($method === 'GET' && $action === 'historico') {
         $stmt = $pdo->prepare("SELECT * FROM matricula_historico WHERE matricula_id = ? ORDER BY data_ato DESC, id DESC");
@@ -3261,13 +3491,47 @@ if (preg_match('#^/matriculas/([0-9]+)(?:/([a-zA-Z0-9_-]+))?$#', $route, $matche
                 $desenhoIdVal = (int)$pdo->lastInsertId();
             }
         }
-        $stmt = $pdo->prepare("UPDATE matriculas SET numero = COALESCE(?, numero), numero_matricula = COALESCE(?, numero_matricula), livro = COALESCE(?, livro), folha = COALESCE(?, folha), cartorio = COALESCE(?, cartorio), area_ha = COALESCE(?, area_ha), area_sigef_ha = CASE WHEN ? THEN ? ELSE area_sigef_ha END, perimetro_m = COALESCE(?, perimetro_m), ccir = COALESCE(?, ccir), itr = COALESCE(?, itr), valor_itr = COALESCE(?, valor_itr), denominacao = COALESCE(?, denominacao), georreferenciamento = CASE WHEN ? THEN ? ELSE georreferenciamento END, desenho_id = CASE WHEN ? THEN ? ELSE desenho_id END, matricula_origem_desenho_id = NULL WHERE id = ?");
+        $stmt = $pdo->prepare("UPDATE matriculas SET
+            numero = COALESCE(?, numero),
+            numero_matricula = COALESCE(?, numero_matricula),
+            livro = COALESCE(?, livro),
+            folha = COALESCE(?, folha),
+            cartorio = COALESCE(?, cartorio),
+            cri_comarca = COALESCE(?, cri_comarca),
+            cri_circunscricao = COALESCE(?, cri_circunscricao),
+            livro_registro = COALESCE(?, livro_registro),
+            folha_registro = COALESCE(?, folha_registro),
+            cnm = COALESCE(?, cnm),
+            municipio_localizacao = COALESCE(?, municipio_localizacao),
+            uf_localizacao = COALESCE(?, uf_localizacao),
+            data_abertura = COALESCE(?, data_abertura),
+            data_emissao_certidao = COALESCE(?, data_emissao_certidao),
+            area_ha = COALESCE(?, area_ha),
+            area_sigef_ha = CASE WHEN ? THEN ? ELSE area_sigef_ha END,
+            perimetro_m = COALESCE(?, perimetro_m),
+            ccir = COALESCE(?, ccir),
+            itr = COALESCE(?, itr),
+            valor_itr = COALESCE(?, valor_itr),
+            denominacao = COALESCE(?, denominacao),
+            georreferenciamento = CASE WHEN ? THEN ? ELSE georreferenciamento END,
+            desenho_id = CASE WHEN ? THEN ? ELSE desenho_id END,
+            matricula_origem_desenho_id = NULL
+            WHERE id = ?");
         $stmt->execute([
             $num,
             $num,
-            $input['livro'] ?? null,
-            $input['folha'] ?? null,
-            $input['cartorio'] ?? null,
+            $input['livro'] ?? ($input['livro_registro'] ?? null),
+            $input['folha'] ?? ($input['folha_registro'] ?? null),
+            $input['cartorio'] ?? ($input['cri_comarca'] ?? null),
+            $input['cri_comarca'] ?? null,
+            $input['cri_circunscricao'] ?? null,
+            $input['livro_registro'] ?? ($input['livro'] ?? null),
+            $input['folha_registro'] ?? ($input['folha'] ?? null),
+            $input['cnm'] ?? null,
+            $input['municipio_localizacao'] ?? null,
+            $input['uf_localizacao'] ?? null,
+            $input['data_abertura'] ?? null,
+            $input['data_emissao_certidao'] ?? null,
             isset($input['area_ha']) ? (float)$input['area_ha'] : (isset($input['area_registrada_ha']) ? (float)$input['area_registrada_ha'] : null),
             $temAreaSigef ? 1 : 0,
             $areaSigefVal,

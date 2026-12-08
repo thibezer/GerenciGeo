@@ -596,7 +596,52 @@ def delete_propriedade_ccir(prop_id: int):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-# ── Matrículas da Propriedade ──────────────────────────────────────────────────
+# ── Matrículas (Visão Global e da Propriedade) ──────────────────────────────────
+
+@router.get("/matriculas")
+def listar_todas_matriculas():
+    """Lista todas as matrículas cadastradas no sistema com dados da propriedade, proprietários e status de arquivos."""
+    try:
+        rows = execute_query(
+            """
+            SELECT m.*,
+                   p.nome_propriedade,
+                   p.codigo_ccir AS propriedade_ccir,
+                   p.codigo_car AS propriedade_car,
+                   p.municipio AS propriedade_municipio,
+                   p.uf AS propriedade_uf,
+                   (
+                       SELECT l.id
+                       FROM levantamentos l
+                       WHERE l.propriedade_id = m.propriedade_id
+                       ORDER BY l.id DESC
+                       LIMIT 1
+                   ) AS levantamento_id,
+                   (
+                       SELECT GROUP_CONCAT(pe.nome, ', ')
+                       FROM propriedade_clientes pc
+                       JOIN clientes c ON pc.cliente_id = c.id
+                       JOIN pessoas pe ON c.pessoa_id = pe.id
+                       WHERE pc.propriedade_id = m.propriedade_id
+                   ) AS proprietarios_nomes
+            FROM matriculas m
+            LEFT JOIN propriedades p ON m.propriedade_id = p.id
+            ORDER BY m.id DESC
+            """,
+            fetch_all=True,
+        )
+        resultado = []
+        for r in rows:
+            item = dict(r)
+            item["tem_pdf"] = bool(item.get("caminho_arquivo_pdf"))
+            item["tem_pdf_limpo"] = bool(item.get("caminho_arquivo_pdf_limpo"))
+            item["tem_memorial_sigef"] = bool(item.get("caminho_arquivo_memorial_sigef"))
+            item["tem_mapa_sigef"] = bool(item.get("caminho_arquivo_mapa_sigef"))
+            resultado.append(item)
+        return resultado
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
 
 @router.get("/propriedades/{prop_id}/matriculas")
 def get_matriculas_da_propriedade(prop_id: int):

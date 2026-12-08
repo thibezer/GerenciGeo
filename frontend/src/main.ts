@@ -159,6 +159,7 @@ const routeLoaders: Record<string, () => Promise<RouteDef>> = {
   levantamentos: () => import('./views/levantamentos').then(m => m.levantamentosRoute),
   mesa_trabalho: () => import('./views/mesa_trabalho').then(m => m.mesaTrabalhoRoute),
   propriedades: () => import('./views/propriedades').then(m => m.propriedadesRoute),
+  matriculas: () => import('./views/matriculas').then(m => m.matriculasRoute),
   hgo: () => import('./views/hgo').then(m => m.hgoRoute),
   pendencias: () => import('./views/pendencias').then(m => m.pendenciasRoute),
   contagem_pontos: () => import('./views/contagem_pontos').then(m => m.contagemPontosRoute),
@@ -178,6 +179,7 @@ const routeLabels: Record<string, string> = {
   levantamentos: 'Levantamentos',
   mesa_trabalho: 'Mesa de Trabalho',
   propriedades: 'Propriedades',
+  matriculas: 'Matrículas',
   hgo: 'Organizador HGO',
   pendencias: 'Pendências',
   contagem_pontos: 'Contagem de Pontos',
@@ -241,7 +243,7 @@ const navigate = async (route: string, param: string | null = null) => {
   // Ajusta padding e overflow do view-container quando entra na mesa_trabalho ou login
   if (route === 'mesa_trabalho' || route === 'compartilhado' || route === 'login') {
     container.className = 'flex-1 overflow-hidden p-0 min-w-0';
-  } else if (route === 'dashboard' || route === 'clientes' || route === 'propriedades' || route === 'levantamentos' || route === 'contagem_pontos' || route === 'hgo' || route === 'fronteira' || route === 'ccir' || route === 'pendencias' || route === 'configuracoes') {
+  } else if (route === 'dashboard' || route === 'clientes' || route === 'propriedades' || route === 'matriculas' || route === 'levantamentos' || route === 'contagem_pontos' || route === 'hgo' || route === 'fronteira' || route === 'ccir' || route === 'pendencias' || route === 'configuracoes') {
     container.className = 'flex-1 overflow-y-auto p-2.5 sm:p-3.5 min-w-0 flex flex-col h-full';
   } else {
     container.className = 'flex-1 overflow-y-auto p-6 min-w-0';
@@ -364,7 +366,7 @@ const initApp = () => {
   // Escuta dados recebidos da Nuvem em tempo real para recarregar a visualização ativa suavemente
   // Telas de listagem que são redesenhadas sozinhas quando chegam dados novos da nuvem.
   // Mesa de trabalho/compartilhado/configurações ficam de fora para não atrapalhar edição em andamento.
-  const telasAutoAtualizaveis = ['dashboard', 'clientes', 'propriedades', 'levantamentos', 'pendencias', 'ccir', 'hgo'];
+  const telasAutoAtualizaveis = ['dashboard', 'clientes', 'propriedades', 'matriculas', 'levantamentos', 'pendencias', 'ccir', 'hgo'];
   let atualizacaoPendente = false;
 
   const usuarioOcupado = (): boolean => {

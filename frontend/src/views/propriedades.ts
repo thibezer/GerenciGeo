@@ -1261,14 +1261,16 @@ export const propriedadesRoute: RouteDef = {
              }
              todasPropriedades = Array.isArray(data) ? data : [];
              
-             // Foco inteligente vindo de Clientes
+             // Foco inteligente vindo de Clientes ou Matrículas
              const focoIdStr = localStorage.getItem('gerencigeo_foco_propriedade_id');
+             const focoAba = localStorage.getItem('gerencigeo_foco_propriedade_aba') || 'tab-prop-dados';
              if (focoIdStr) {
                 const focoId = parseInt(focoIdStr);
                 localStorage.removeItem('gerencigeo_foco_propriedade_id');
-                if (focoId && todasPropriedades.some((x: any) => x.id === focoId)) {
+                localStorage.removeItem('gerencigeo_foco_propriedade_aba');
+                if (focoId && todasPropriedades.some((x: any) => Number(x.id) === focoId)) {
                    renderTabela();
-                   (window as any).abrirDetalhesPropriedade(focoId);
+                   abrirModalPropriedade(focoId, focoAba);
                    return;
                 }
              }

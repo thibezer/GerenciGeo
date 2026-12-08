@@ -22,7 +22,8 @@ from services.gestores.nuvem_sync import (
     push_dados_nuvem,
     pull_dados_nuvem,
     checar_novidades_nuvem,
-    sincronizar_tudo
+    sincronizar_tudo,
+    sincronizar_arquivos_matriculas
 )
 
 logger = logging.getLogger(__name__)
@@ -68,6 +69,26 @@ class RealtimeSyncEngine:
         self._wake = asyncio.Event()
         # Sync completo uma vez por execução: edições feitas com o app fechado/offline sobem ao abrir
         self._initial_sync_done: bool = False
+        self._file_sync_task: Optional[asyncio.Task] = None
+
+    def _agendar_sync_arquivos_matriculas(self) -> None:
+        """Dispara sincronização de PDFs/SIGEF de matrículas em segundo plano sem travar o loop principal."""
+        if self._file_sync_task is not None and not self._file_sync_task.done():
+            return
+
+        async def _runner():
+            try:
+                res = await sincronizar_arquivos_matriculas()
+                if res.get("sucesso") and (res.get("enviados", 0) > 0 or res.get("baixados", 0) > 0):
+                    self.registrar_evento(
+                        "info",
+                        "Arquivos de matrículas sincronizados",
+                        f"{res.get('enviados', 0)} enviado(s), {res.get('baixados', 0)} baixado(s)",
+                    )
+            except Exception as ex:
+                logger.warning(f"Erro no sync em segundo plano de arquivos de matrículas: {ex}")
+
+        self._file_sync_task = asyncio.create_task(_runner())
 
     def solicitar_ciclo_imediato(self) -> None:
         """Pede ao loop em segundo plano que rode um ciclo agora, sem esperar o intervalo."""
@@ -241,6 +262,7 @@ class RealtimeSyncEngine:
             self._initial_sync_done = True
             self._pending_push = True
             self._pending_push_time = time.time() - self._debounce_sec
+            self._agendar_sync_arquivos_matriculas()
 
         # 1. Se há mutações locais pendentes de envio e a janela de debounce expirou
         if self._pending_push and self._pending_push_time:
@@ -305,6 +327,8 @@ class RealtimeSyncEngine:
                     "total_enviados": qtd,
                     "timestamp": datetime.now().isoformat()
                 })
+                if "matriculas" in tabelas_afetadas or qtd > 0:
+                    self._agendar_sync_arquivos_matriculas()
             else:
                 self._status = STATUS_OFFLINE
                 self._last_error = res.get("mensagem")
@@ -354,6 +378,8 @@ class RealtimeSyncEngine:
                         "detalhes": pull_res.get("detalhes", {}),
                         "timestamp": datetime.now().isoformat()
                     })
+                    if (pull_res.get("detalhes") or {}).get("matriculas", 0) > 0:
+                        self._agendar_sync_arquivos_matriculas()
                 else:
                     self._status = STATUS_OFFLINE
                     self._last_error = pull_res.get("mensagem")

@@ -677,11 +677,185 @@ async def checar_novidades_nuvem() -> dict:
 
 
 
+def _resolver_arquivo_matricula_local(mid: int, prop_id: int, path_col: str | None) -> str | None:
+    """Resolve o caminho físico local de um arquivo de matrícula se ele existir neste computador."""
+    if not path_col:
+        return None
+    if os.path.exists(path_col) and os.path.isfile(path_col):
+        return path_col
+    from config import EXPORT_BASE_FOLDER
+    nome_arq = os.path.basename(path_col)
+    candidatos = [
+        os.path.join(EXPORT_BASE_FOLDER, "Propriedades", f"Prop_{prop_id}", nome_arq),
+        os.path.join(BASE_DIR, "uploads", "documentos_matriculas", str(mid), nome_arq),
+    ]
+    for cand in candidatos:
+        if os.path.exists(cand) and os.path.isfile(cand):
+            return cand
+    return None
+
+
+def _destino_local_arquivo_matricula(mid: int, prop_id: int, filename: str) -> str:
+    from config import EXPORT_BASE_FOLDER
+    pasta = os.path.join(EXPORT_BASE_FOLDER, "Propriedades", f"Prop_{prop_id}")
+    os.makedirs(pasta, exist_ok=True)
+    return os.path.join(pasta, os.path.basename(filename))
+
+
+def baixar_arquivo_matricula_nuvem_sync(mid: int, slot: str) -> str | None:
+    """
+    Fallback sob demanda: se o PDF/SIGEF de uma matrícula não estiver no disco local,
+    tenta baixar da Nuvem Hostinger e salvar localmente.
+    """
+    sessao = carregar_sessao()
+    token = sessao.get("token")
+    if not token:
+        return None
+
+    with DatabaseManager() as conn:
+        row = conn.execute("SELECT propriedade_id FROM matriculas WHERE id = ?", (mid,)).fetchone()
+    if not row:
+        return None
+    prop_id = int(row["propriedade_id"])
+
+    slot_cfg = {
+        "original": ("caminho_arquivo_pdf", f"{CLOUD_BASE_URL}?__route=/matriculas/{mid}/download-pdf&versao=original", f"Matricula_{mid}_Certidao_Original.pdf"),
+        "limpo": ("caminho_arquivo_pdf_limpo", f"{CLOUD_BASE_URL}?__route=/matriculas/{mid}/download-pdf&versao=limpo", f"Matricula_{mid}_Certidao_Sem_Marca.pdf"),
+        "memorial": ("caminho_arquivo_memorial_sigef", f"{CLOUD_BASE_URL}?__route=/matriculas/{mid}/sigef/memorial", f"Matricula_{mid}_Memorial_SIGEF.pdf"),
+        "mapa": ("caminho_arquivo_mapa_sigef", f"{CLOUD_BASE_URL}?__route=/matriculas/{mid}/sigef/mapa", f"Matricula_{mid}_Mapa_SIGEF.pdf"),
+    }
+    cfg = slot_cfg.get(slot)
+    if not cfg:
+        return None
+    col, url, nome_padrao = cfg
+
+    try:
+        with httpx.Client(timeout=30.0) as client:
+            res = client.get(url, headers={"Authorization": f"Bearer {token}"})
+        if res.status_code != 200 or not res.content:
+            return None
+
+        cd = res.headers.get("content-disposition", "")
+        nome_arq = nome_padrao
+        if 'filename="' in cd:
+            nome_arq = cd.split('filename="', 1)[1].split('"', 1)[0] or nome_padrao
+
+        dest = _destino_local_arquivo_matricula(mid, prop_id, nome_arq)
+        with open(dest, "wb") as f:
+            f.write(res.content)
+
+        with DatabaseManager() as conn:
+            conn.execute(f"UPDATE matriculas SET {col} = ? WHERE id = ?", (dest, mid))
+            conn.commit()
+        return dest
+    except Exception as e:
+        logger.warning(f"Falha ao baixar arquivo '{slot}' da matrícula {mid} sob demanda: {e}")
+        return None
+
+
+async def sincronizar_arquivos_matriculas() -> dict:
+    """
+    Sincroniza arquivos físicos de matrículas (PDF original, PDF sem marca,
+    Memorial SIGEF e Mapa SIGEF) bidirecionalmente entre o disco local e a Nuvem Hostinger.
+    """
+    sessao = carregar_sessao()
+    token = sessao.get("token")
+    if not token:
+        return {"sucesso": False, "enviados": 0, "baixados": 0, "mensagem": "Sem sessão ativa"}
+
+    headers = {"Authorization": f"Bearer {token}"}
+    try:
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            res_status = await client.get(f"{CLOUD_BASE_URL}?__route=/matriculas/arquivos-status", headers=headers)
+        if res_status.status_code != 200:
+            return {"sucesso": False, "enviados": 0, "baixados": 0, "mensagem": f"Status HTTP {res_status.status_code}"}
+        cloud_arquivos = res_status.json().get("arquivos") or {}
+    except Exception as e:
+        logger.warning(f"Falha ao consultar status de arquivos de matrículas na nuvem: {e}")
+        return {"sucesso": False, "enviados": 0, "baixados": 0, "mensagem": str(e)}
+
+    with DatabaseManager() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, propriedade_id,
+                   caminho_arquivo_pdf, caminho_arquivo_pdf_limpo,
+                   caminho_arquivo_memorial_sigef, caminho_arquivo_mapa_sigef
+            FROM matriculas
+            """
+        ).fetchall()
+
+    slots = [
+        ("original", "caminho_arquivo_pdf", "upload-pdf", {"versao": "original"}, "download-pdf?versao=original"),
+        ("limpo", "caminho_arquivo_pdf_limpo", "upload-pdf", {"versao": "limpo"}, "download-pdf?versao=limpo"),
+        ("memorial", "caminho_arquivo_memorial_sigef", "sigef/memorial", {}, "sigef/memorial"),
+        ("mapa", "caminho_arquivo_mapa_sigef", "sigef/mapa", {}, "sigef/mapa"),
+    ]
+
+    enviados = 0
+    baixados = 0
+    atualizacoes_locais: list[tuple[str, str, int]] = []
+
+    async with httpx.AsyncClient(timeout=60.0) as client:
+        for r in rows:
+            mid = int(r["id"])
+            prop_id = int(r["propriedade_id"])
+            cloud_mat = cloud_arquivos.get(str(mid), {})
+
+            for slot, col, up_route, extra_data, down_route in slots:
+                local_path = _resolver_arquivo_matricula_local(mid, prop_id, r[col])
+                cloud_info = cloud_mat.get(slot)
+
+                if local_path:
+                    tam_local = os.path.getsize(local_path)
+                    if not cloud_info or int(cloud_info.get("size", -1)) != tam_local:
+                        try:
+                            with open(local_path, "rb") as f_up:
+                                files = {"file": (os.path.basename(local_path), f_up, "application/octet-stream")}
+                                sep = "&" if "?" in up_route else ""
+                                res_up = await client.post(
+                                    f"{CLOUD_BASE_URL}?__route=/matriculas/{mid}/{up_route}{sep}",
+                                    headers=headers,
+                                    files=files,
+                                    data=extra_data,
+                                )
+                            if res_up.status_code == 200:
+                                enviados += 1
+                        except Exception as ex_up:
+                            logger.warning(f"Erro ao enviar {slot} da matrícula {mid} para nuvem: {ex_up}")
+                elif cloud_info and cloud_info.get("exists"):
+                    try:
+                        sep = "&" if "?" in down_route else ""
+                        url_down = f"{CLOUD_BASE_URL}?__route=/matriculas/{mid}/{down_route}".replace("?", "&", 1)
+                        # Mantém exatamente 1 '?' para ?__route=
+                        url_down = f"{CLOUD_BASE_URL}?__route=/matriculas/{mid}/{down_route.split('?')[0]}"
+                        if "?" in down_route:
+                            url_down += "&" + down_route.split("?", 1)[1]
+                        res_down = await client.get(url_down, headers=headers)
+                        if res_down.status_code == 200 and res_down.content:
+                            nome_arq = cloud_info.get("filename") or f"Matricula_{mid}_{slot}.pdf"
+                            dest = _destino_local_arquivo_matricula(mid, prop_id, nome_arq)
+                            with open(dest, "wb") as f_dn:
+                                f_dn.write(res_down.content)
+                            atualizacoes_locais.append((col, dest, mid))
+                            baixados += 1
+                    except Exception as ex_dn:
+                        logger.warning(f"Erro ao baixar {slot} da matrícula {mid} da nuvem: {ex_dn}")
+
+    if atualizacoes_locais:
+        with DatabaseManager() as conn:
+            for col, dest, mid in atualizacoes_locais:
+                conn.execute(f"UPDATE matriculas SET {col} = ? WHERE id = ?", (dest, mid))
+            conn.commit()
+
+    return {"sucesso": True, "enviados": enviados, "baixados": baixados}
+
+
 async def sincronizar_tudo() -> dict:
     """
     Executa o ciclo completo de sincronização bidirecional:
     1. Baixa (Pull) o que outros computadores subiram para a nuvem.
     2. Envia (Push) o que foi cadastrado/alterado localmente.
+    3. Sincroniza arquivos físicos de matrículas (PDFs e SIGEF).
     """
     logger.info("Iniciando ciclo completo de sincronização bidirecional...")
     
@@ -695,6 +869,9 @@ async def sincronizar_tudo() -> dict:
     if not res_push.get("sucesso"):
         return res_push
 
+    # 3. Sincroniza arquivos físicos de matrículas
+    res_arquivos = await sincronizar_arquivos_matriculas()
+
     sessao = carregar_sessao()
     sessao["last_sync"] = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
     salvar_sessao(sessao)
@@ -704,5 +881,6 @@ async def sincronizar_tudo() -> dict:
         "mensagem": "Sincronização bidirecional concluída com sucesso! Todos os dados estão atualizados.",
         "pull": res_pull,
         "push": res_push,
+        "arquivos_matriculas": res_arquivos,
         "last_sync": sessao["last_sync"]
     }

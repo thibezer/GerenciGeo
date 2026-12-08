@@ -339,6 +339,11 @@ def download_matricula_pdf(
         caminhos = obter_caminhos_pdf(mid)
         chave = "limpo" if (versao or "").strip().lower() in ("limpo", "sem_marca", "sem-marca") else "original"
         path = _resolver_caminho_pdf_matricula(mid, caminhos.get(chave))
+        if not path or not os.path.exists(path):
+            from services.gestores.nuvem_sync import baixar_arquivo_matricula_nuvem_sync
+            path_nuvem = baixar_arquivo_matricula_nuvem_sync(mid, chave)
+            if path_nuvem and os.path.exists(path_nuvem):
+                path = path_nuvem
         if not path:
             raise HTTPException(
                 status_code=404,
@@ -474,6 +479,11 @@ def download_matricula_doc_sigef(mid: int, tipo: str, download: bool = False):
         meta = _SIGEF_DOC_META[chave]
         caminhos = obter_caminhos_sigef(mid)
         path = _resolver_caminho_pdf_matricula(mid, caminhos.get(chave))
+        if not path or not os.path.exists(path):
+            from services.gestores.nuvem_sync import baixar_arquivo_matricula_nuvem_sync
+            path_nuvem = baixar_arquivo_matricula_nuvem_sync(mid, chave)
+            if path_nuvem and os.path.exists(path_nuvem):
+                path = path_nuvem
         if not path or not os.path.exists(path):
             raise HTTPException(
                 status_code=404,
