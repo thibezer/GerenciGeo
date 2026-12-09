@@ -301,6 +301,55 @@ class TestCadastrarMatriculaIA(unittest.TestCase):
                 if os.path.exists(tmp_p):
                     os.remove(tmp_p)
 
+    def test_alqueire_por_uf_divergencia_dry_run_e_extrair_texto_pdf(self):
+        from scripts.cadastrar_matricula_ia import verificar_divergencia_area
+        from scripts.verificar_arquivo_ia import extrair_texto_pdf
+
+        # Alqueire inferido pela UF
+        self.assertEqual(converter_area_para_hectares({"area_alqueires": 10.0}, uf="MG"), 48.4)
+        self.assertEqual(converter_area_para_hectares({"area_alqueires": 10.0}, uf="BA"), 96.8)
+
+        # Divergência de área
+        aviso = verificar_divergencia_area({"area_ha": 50.0, "area_alqueires": 10.0}, uf="PR")
+        self.assertIsNotNone(aviso)
+
+        # Dry-run não grava propriedade/matrícula no banco
+        num_dry = "77665544"
+        res_dry = processar_matricula_ia({
+            "numero_matricula": num_dry,
+            "nome_propriedade": "Propriedade DryRun Teste",
+            "municipio": "Umuarama",
+            "uf": "PR",
+            "area_ha": 24.2,
+        }, dry_run=True)
+        self.assertTrue(res_dry["sucesso"], res_dry)
+        self.assertTrue(res_dry.get("dry_run"))
+        row_chk = execute_query(
+            "SELECT id FROM matriculas WHERE numero_matricula = ?",
+            params=(num_dry,),
+            fetch_one=True,
+        )
+        self.assertIsNone(row_chk)
+
+        # Extração de texto nativo em PDF gerado com PyMuPDF
+        import pymupdf as fitz
+        with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
+            pdf_path = tmp.name
+        try:
+            doc = fitz.open()
+            pg = doc.new_page()
+            pg.insert_text((72, 72), "MEMORIAL DESCRITIVO SIGEF\nParcela: 12345678-1234-1234-1234-1234567890ab")
+            doc.save(pdf_path)
+            doc.close()
+
+            res_txt = extrair_texto_pdf(pdf_path)
+            self.assertTrue(res_txt["sucesso"], res_txt)
+            self.assertTrue(res_txt["tem_texto_nativo"])
+            self.assertIn("MEMORIAL DESCRITIVO SIGEF", res_txt["texto_completo"])
+        finally:
+            if os.path.exists(pdf_path):
+                os.remove(pdf_path)
+
 
 if __name__ == "__main__":
     unittest.main()

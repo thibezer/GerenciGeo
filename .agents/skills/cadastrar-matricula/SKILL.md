@@ -29,9 +29,12 @@ python scripts/verificar_arquivo_ia.py --arquivo "<CAMINHO_DO_PDF>"
 ```
 Se `ja_enviado: true`, avise imediatamente o usuário informando a data do envio anterior e a matrícula vinculada.
 
-> 💡 **Dica de leitura (PDF com marca d'água)**: Se a marca d'água do cartório dificultar a leitura visual das folhas, você pode gerar uma versão limpa temporária antes da leitura com:
-> `python scripts/verificar_arquivo_ia.py --limpar-pdf "<CAMINHO_DO_PDF>"`
-> E ao rodar `cadastrar_matricula_ia.py --pdf ...` no passo 3, o sistema já guarda automaticamente **tanto o original quanto a versão sem marca d'água**!
+> 💡 **Dica de leitura (PDF digital vs. PDF com marca d'água)**:
+> - Para PDFs com camada de texto (Memorial SIGEF, Mapa SIGEF, CAR, CCIR ou certidões eletrônicas), extraia primeiro o texto nativo para evitar erros em UUIDs, CNMs, CARs e coordenadas:
+>   `python scripts/verificar_arquivo_ia.py --extrair-texto "<CAMINHO_DO_PDF>"`
+> - Se a marca d'água do cartório dificultar a leitura visual das folhas escaneadas, gere uma versão limpa temporária antes da leitura:
+>   `python scripts/verificar_arquivo_ia.py --limpar-pdf "<CAMINHO_DO_PDF>"`
+>   (Ao rodar `cadastrar_matricula_ia.py --pdf ...` no passo 3, o sistema já guarda automaticamente **tanto o original quanto a versão sem marca d'água**.)
 
 ### 1. Leitura Completa de Todas as Folhas e Fichas
 Inspecione visualmente o cabeçalho do imóvel e **toda a cadeia de atos registrais** (Registros `R.` e Averbações `Av.`):
@@ -50,9 +53,9 @@ Inspecione visualmente o cabeçalho do imóvel e **toda a cadeia de atos registr
 2. **Identificação e Dimensões do Imóvel**:
    - `denominacao`: **Apenas a identificação curta e direta do(s) lote(s) ou imóvel** (ex.: `Lotes nºs 8, 9 e 10`, `Lote nº 8-A`, `Lote nº 5/B-Remanescente`, `Lotes nºs 6 e 6-D`), **sem** incluir o texto explicativo de subdivisões anteriores, gleba, núcleo ou observações entre parênteses. Esse histórico detalhado deve permanecer apenas no memorial/descrição completa, não na `denominacao`.
    - `municipio_localizacao` e `uf_localizacao` (além de `municipio` / `uf`): Município e UF onde o imóvel está localizado (pode diferir da comarca do cartório).
-   - `area_alqueires` e `tipo_alqueire`: Quantidade de alqueires e padrão (ex.: `40,00 alqueires paulistas`).
+   - `area_alqueires` e `tipo_alqueire`: Quantidade de alqueires e padrão (ex.: `40,00 alqueires paulistas`). O script também infere o fator pela UF quando `tipo_alqueire` não for informado (`PR/SP/MS/Sul = 2,42 ha`, `MG/GO/TO/MT/PA = 4,84 ha`, `BA = 9,68 ha`) e emite `aviso_area` se houver divergência superior a 1% com `area_ha`/`area_m2`.
    - `area_m2`: Metros quadrados descritos (ex.: `968.000,00 m²`).
-   - `area_ha`: Área calculada em hectares (no PR/SP: $1\text{ alqueire paulista} = 2,42\text{ ha} = 24.200\text{ m}^2$).
+   - `area_ha`: **Área vigente atual** em hectares. ⚠️ Se houver averbações (`Av.`) de **desmembramento, venda parcial ou retificação de área**, calcule e informe a **área remanescente vigente** no final da cadeia registral — não use cegamente a área original do cabeçalho!
    - `codigo_ccir`: Código INCRA / CCIR registrado no cabeçalho ou nas averbações (ex.: `718.092.046.140/12`).
    - `codigo_itr` / `nirf`: Código da Receita Federal (ITR / NIRF, ex.: `0.981.437-0` ou `6.035.093`).
    - `codigo_car`: Código do CAR (se constar averbado).
@@ -62,12 +65,14 @@ Inspecione visualmente o cabeçalho do imóvel e **toda a cadeia de atos registr
    - Transcreva fielmente a amarração perimetral descrita no imóvel no campo `georreferenciamento`.
    - Sempre que possível, extraia também `confrontantes_estruturados` (lista/JSON com lado/direção, confrontante, rumo e extensão em metros) para cruzamento de "colcha de retalhos" entre matrículas da mesma propriedade.
 
-4. **Rastreamento da Cadeia Dominial (Proprietários Vigentes)**:
+4. **Rastreamento da Cadeia Dominial (Proprietários Vigentes, Usufruto e Espólio)**:
    - ⚠️ **ATENÇÃO CRÍTICA**: Nunca utilize apenas os proprietários do cabeçalho da matrícula se houver vendas posteriores (`R.`) ou averbações de partilha!
    - Percorra todos os registros de compra e venda (`R.`) até o último ato para determinar quem são os **atuais titulares**:
      - Identifique nome, CPF, RG, estado civil e regime de bens dos adquirentes finais.
      - Verifique averbações de qualificação subjetiva (ex.: inclusão de RG/CPF do cônjuge).
      - Defina a proporção de participação (ex.: 50% para cada cônjuge ou 100% condomínio).
+     - **Usufruto / Nua-propriedade / Espólio**: Se houver reserva de usufruto não cancelada ou inventário, informe `"tipo_direito": "USUFRUTUARIO"` (ou `"NU_PROPRIETARIO"` / `"INVENTARIANTE"`) no item de `proprietarios` para não distorcer a soma de 100% da propriedade.
+     - **Proprietário não cadastrado**: Se a matrícula trouxer a qualificação civil completa (CPF, RG, estado civil, cônjuge) e o cliente ainda não existir no sistema, destaque no resumo ou pré-cadastre antes via `cadastrar_cliente_ia.py` quando autorizado no fluxo.
 
 5. **Ônus e Gravames Ativos**:
    - Liste hipotecas, penhoras, cédulas rurais e verifique se há cancelamentos averbados (`Av. de Cancelamento`).
@@ -113,7 +118,7 @@ Monte o JSON com os dados consolidados:
 ---
 
 ### 3. Execução da Automação no GerenciGeo
-Execute o utilitário oficial passando o JSON (gravado temporariamente fora do repositório, ex.: `%TEMP%` ou `scratch/` da conversa, e removido após o uso) e os caminhos dos documentos (adicione `--remover-origem` quando o arquivo vier da pasta `Documentos_Entrada_IA`, para apagá-lo da pasta de entrada automaticamente após o arquivamento seguro; use `--sobrescrever` somente quando o usuário pedir para substituir dados já cadastrados na matrícula):
+Execute o utilitário oficial passando o JSON (gravado temporariamente fora do repositório, ex.: `%TEMP%` ou `scratch/` da conversa, e removido após o uso) e os caminhos dos documentos (adicione `--remover-origem` quando o arquivo vier da pasta `Documentos_Entrada_IA`, para apagá-lo da pasta de entrada automaticamente após o arquivamento seguro; use `--dry-run` para simular matrículas complexas antes de gravar; use `--sobrescrever` somente quando o usuário pedir para substituir dados já cadastrados na matrícula):
 ```powershell
 python scripts/cadastrar_matricula_ia.py --file '<CAMINHO_JSON_TEMP>' --pdf '<CAMINHO_DO_PDF>' --memorial-sigef '<CAMINHO_MEMORIAL_SIGEF>' --mapa-sigef '<CAMINHO_MAPA_SIGEF>' --remover-origem
 ```
@@ -140,7 +145,7 @@ Quando o usuário enviar um **Memorial Descritivo Oficial do SIGEF** ou um **Map
 
 ### 4. Apresentação do Resumo ao Usuário
 Retorne uma apresentação clara contendo:
-- Tabela com os dados cartorários, área oficial e códigos INCRA/ITR (e alerta se houver itens em `campos_ignorados_por_conflito` preservados no banco).
+- Tabela com os dados cartorários, área oficial e códigos INCRA/ITR (incluindo alertas de `aviso_area` ou itens em `campos_ignorados_por_conflito` preservados no banco).
 - Rastreamento dos proprietários atuais vinculados à matrícula (destacando com destaque qualquer proprietário com status `CLIENTE_NAO_ENCONTRADO_SUGERIR_CADASTRO`).
 - Memorial perimetral e confrontações identificadas no registro.
 - Identificação dos IDs cadastrados no sistema (`propriedade_id`, `matricula_id`, `desenho_id`) e confirmação do PDF arquivado.

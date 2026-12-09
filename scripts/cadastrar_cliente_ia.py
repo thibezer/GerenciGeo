@@ -233,6 +233,37 @@ def normalizar_dados_cliente(dados: Dict[str, Any]) -> Dict[str, Any]:
         if len(cep_dig) == 8:
             dados_limpos["cep"] = f"{cep_dig[:5]}-{cep_dig[5:]}"
 
+    # E-mail e Telefone
+    if dados_limpos.get("email"):
+        dados_limpos["email"] = str(dados_limpos["email"]).strip().lower()
+    if dados_limpos.get("telefone"):
+        tel_raw = str(dados_limpos["telefone"]).strip()
+        tel_dig = re.sub(r"\D", "", tel_raw)
+        if tel_dig.startswith("55") and len(tel_dig) in (12, 13):
+            tel_dig = tel_dig[2:]
+        if len(tel_dig) == 11:
+            dados_limpos["telefone"] = f"({tel_dig[:2]}) {tel_dig[2:7]}-{tel_dig[7:]}"
+        elif len(tel_dig) == 10:
+            dados_limpos["telefone"] = f"({tel_dig[:2]}) {tel_dig[2:6]}-{tel_dig[6:]}"
+        else:
+            dados_limpos["telefone"] = tel_raw
+
+    # Regime de bens padronizado
+    if dados_limpos.get("regime_bens"):
+        reg = str(dados_limpos["regime_bens"]).strip().lower()
+        if "parcial" in reg:
+            dados_limpos["regime_bens"] = "Comunhão Parcial de Bens"
+        elif "universal" in reg:
+            dados_limpos["regime_bens"] = "Comunhão Universal de Bens"
+        elif "obrigat" in reg:
+            dados_limpos["regime_bens"] = "Separação Obrigatória de Bens"
+        elif "separa" in reg:
+            dados_limpos["regime_bens"] = "Separação Total de Bens"
+        elif "participa" in reg and "aquest" in reg:
+            dados_limpos["regime_bens"] = "Participação Final nos Aquestos"
+        else:
+            dados_limpos["regime_bens"] = _capitalizar_texto_ocr(dados_limpos["regime_bens"])
+
     # Estado Civil padronizado
     if dados_limpos.get("estado_civil"):
         est_civil = str(dados_limpos["estado_civil"]).strip().lower()
@@ -249,7 +280,7 @@ def normalizar_dados_cliente(dados: Dict[str, Any]) -> Dict[str, Any]:
         else:
             dados_limpos["estado_civil"] = est_civil.capitalize()
 
-    # Metadados de Filiação (só inclui 'metadados' se houver conteúdo real)
+    # Metadados de Filiação e Representantes (só inclui 'metadados' se houver conteúdo real)
     metadados_in = dados_limpos.get("metadados")
     metadados = dict(metadados_in) if isinstance(metadados_in, dict) else {}
     if dados_limpos.get("filiacao_mae"):
@@ -258,6 +289,8 @@ def normalizar_dados_cliente(dados: Dict[str, Any]) -> Dict[str, Any]:
         metadados["filiacao_pai"] = str(dados_limpos["filiacao_pai"]).strip()
     if dados_limpos.get("filiacao") and not dados_limpos.get("filiacao_mae"):
         metadados["filiacao"] = str(dados_limpos["filiacao"]).strip()
+    if isinstance(dados_limpos.get("representantes_legais"), list) and dados_limpos["representantes_legais"]:
+        metadados["representantes_legais"] = json.dumps(dados_limpos["representantes_legais"], ensure_ascii=False)
     if metadados:
         dados_limpos["metadados"] = metadados
     else:
@@ -573,11 +606,59 @@ def _filtrar_enriquecimento(cliente_id: int, dados: Dict[str, Any], sobrescrever
     return resultado
 
 
+def _montar_payload_conjuge_espelhado(dados: Dict[str, Any], nome_titular: str, cpf_titular: Optional[str]) -> Optional[Dict[str, Any]]:
+    """Monta payload de cadastro/enriquecimento para o cônjuge quando houver nome e CPF válidos."""
+    nome_conj = str(dados.get("nome_conjuge") or "").strip()
+    cpf_conj = limpar_documento(dados.get("cpf_conjuge"))
+    if not nome_conj or not cpf_conj or not validar_cpf_cnpj(cpf_conj):
+        return None
+    if cpf_titular and cpf_conj == limpar_documento(cpf_titular):
+        return None
+
+    payload: Dict[str, Any] = {
+        "tipo_pessoa": "PF",
+        "nome_completo": nome_conj,
+        "cpf_cnpj": cpf_conj,
+        "nome_conjuge": nome_titular,
+    }
+    if cpf_titular:
+        payload["cpf_conjuge"] = cpf_titular
+
+    mapa_espelho = (
+        ("rg_conjuge", "rg_ie"),
+        ("rg_orgao_conjuge", "rg_orgao"),
+        ("rg_uf_conjuge", "rg_uf"),
+        ("genero_conjuge", "sexo"),
+        ("nacionalidade_conjuge", "nacionalidade"),
+        ("profissao_conjuge", "profissao"),
+        ("rg_ie", "rg_conjuge"),
+        ("rg_orgao", "rg_orgao_conjuge"),
+        ("rg_uf", "rg_uf_conjuge"),
+        ("sexo", "genero_conjuge"),
+        ("nacionalidade", "nacionalidade_conjuge"),
+        ("profissao", "profissao_conjuge"),
+    )
+    for origem_k, destino_k in mapa_espelho:
+        if dados.get(origem_k) not in (None, ""):
+            payload[destino_k] = dados[origem_k]
+
+    for campo_comum in (
+        "estado_civil", "regime_bens", "data_casamento", "cartorio_casamento",
+        "livro_casamento", "folha_casamento", "termo_casamento", "certidao_casamento_matricula",
+        "endereco_completo", "numero_endereco", "endereco_sem_numero", "bairro", "cidade", "estado", "cep",
+    ):
+        if dados.get(campo_comum) not in (None, ""):
+            payload[campo_comum] = dados[campo_comum]
+
+    return payload
+
+
 def processar_cadastro_ia(
     dados_brutos: Dict[str, Any],
     caminho_imagem: Optional[Union[str, List[str]]] = None,
     sobrescrever: bool = False,
-    dry_run: bool = False
+    dry_run: bool = False,
+    cadastrar_conjuge: bool = False,
 ) -> Dict[str, Any]:
     """
     Processa os dados extraídos de documento de identidade via IA e cadastra ou atualiza
@@ -585,6 +666,7 @@ def processar_cadastro_ia(
     """
     sobrescrever = bool(sobrescrever or dados_brutos.get("sobrescrever"))
     dry_run = bool(dry_run or dados_brutos.get("dry_run"))
+    cadastrar_conjuge = bool(cadastrar_conjuge or dados_brutos.get("cadastrar_conjuge"))
     dados = normalizar_dados_cliente(dados_brutos)
     nome = dados.get("nome_completo")
     cpf_cnpj = dados.get("cpf_cnpj")
@@ -593,8 +675,14 @@ def processar_cadastro_ia(
     if cpf_cnpj and not validar_cpf_cnpj(cpf_cnpj):
         return {"sucesso": False, "erro": f"CPF/CNPJ inválido detectado: {cpf_cnpj}"}
 
-    # Vínculo automático de Representante Legal para PJ via CPF
+    # Vínculo automático de Representante Legal para PJ via CPF (aceita representante_legal_cpf ou lista representantes_legais)
     rep_cpf = dados.pop("representante_legal_cpf", None)
+    reps_lista = dados.pop("representantes_legais", None)
+    if not rep_cpf and isinstance(reps_lista, list) and reps_lista:
+        for rep_item in reps_lista:
+            if isinstance(rep_item, dict) and (rep_item.get("cpf") or rep_item.get("cpf_cnpj")):
+                rep_cpf = rep_item.get("cpf") or rep_item.get("cpf_cnpj")
+                break
     if rep_cpf and not dados.get("representante_legal_id"):
         rep_cpf_limpo = limpar_documento(rep_cpf)
         if rep_cpf_limpo:
@@ -785,6 +873,26 @@ def processar_cadastro_ia(
     except Exception as ex_conj:
         logger.warning(f"Aviso ao verificar dados de cônjuge: {ex_conj}")
 
+    # 5. Cadastro/enriquecimento automático do cônjuge se solicitado
+    conjuge_processado = None
+    if cadastrar_conjuge and not dry_run:
+        payload_conj = _montar_payload_conjuge_espelhado(dados, nome, cpf_cnpj)
+        if payload_conj:
+            res_conj = processar_cadastro_ia(
+                payload_conj,
+                caminho_imagem=None,
+                sobrescrever=sobrescrever,
+                dry_run=False,
+                cadastrar_conjuge=False,
+            )
+            if res_conj.get("sucesso"):
+                conjuge_processado = {
+                    "acao": res_conj.get("acao"),
+                    "cliente_id": res_conj.get("cliente_id"),
+                    "nome": res_conj.get("nome"),
+                    "cpf_cnpj": res_conj.get("cpf_cnpj"),
+                }
+
     # Retorno estruturado
     notificar_mutacao_api_local("clientes", acao=acao, entidade_id=cliente_id)
     msg = (
@@ -806,6 +914,7 @@ def processar_cadastro_ia(
         "documentos_anexos": docs_anexos,
         "avisos_duplicidade": avisos_duplicidade,
         "alerta_conjuge": alerta_conjuge,
+        "conjuge_processado": conjuge_processado,
         "mensagem": msg
     }
 
@@ -817,6 +926,7 @@ def main():
     parser.add_argument("--image", action="append", help="Caminho do print/foto/PDF do documento (aceita prefixo TIPO:caminho e repetição).")
     parser.add_argument("--sobrescrever", action="store_true", help="Permite sobrescrever campos já preenchidos em clientes existentes.")
     parser.add_argument("--dry-run", action="store_true", help="Simula a operação e exibe os dados preparados sem gravar no banco.")
+    parser.add_argument("--cadastrar-conjuge", action="store_true", help="Cadastra ou enriquece automaticamente o cônjuge como cliente quando houver Nome e CPF válidos.")
 
     args = parser.parse_args()
 
@@ -857,7 +967,8 @@ def main():
         payload_dict,
         caminho_imagem=args.image,
         sobrescrever=args.sobrescrever,
-        dry_run=args.dry_run
+        dry_run=args.dry_run,
+        cadastrar_conjuge=args.cadastrar_conjuge,
     )
     print(json.dumps(resultado, indent=2, ensure_ascii=False))
 

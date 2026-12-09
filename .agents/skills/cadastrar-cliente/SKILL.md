@@ -17,12 +17,18 @@ Esta skill orienta o agente a inspecionar visualmente imagens, prints, PDFs ou i
 
 ## 📋 Protocolo de Execução Passo a Passo
 
-### 0. Conferir se o(s) Arquivo(s) Já Foram Enviados (Anti-Repetição)
+### 0. Conferir se o(s) Arquivo(s) Já Foram Enviados (Anti-Repetição) e Extrair Texto de PDF
 Sempre que receber arquivos do usuário no chat (imagens, prints ou PDFs), verifique primeiro se algum deles já foi processado antes:
 ```powershell
 python scripts/verificar_arquivo_ia.py --arquivo "<caminho1>" --arquivo "<caminho2>"
 ```
 Se `ja_enviado: true`, avise o usuário logo no início da resposta informando a data do envio anterior e a qual cliente o arquivo já foi vinculado (evitando trabalho repetido). Só reenvie/sobrescreva se ele confirmar.
+
+Para **PDFs digitais** (comprovantes, contratos sociais, certidões digitais, CAF/DAP), extraia o texto nativo antes da conferência visual para evitar erros em números longos (CPF, CNPJ, matrícula de 32 dígitos, CEP):
+```powershell
+python scripts/verificar_arquivo_ia.py --extrair-texto "<caminho_do_pdf>"
+```
+Se `tem_texto_nativo: true`, use o texto extraído como base principal e a visão multimodal para conferência de layout/assinaturas; se `false`, faça leitura visual direta.
 
 ### 1. Inspecionar e Reconhecer o(s) Documento(s)
 Identifique visualmente o(s) modelo(s) enviado(s). Se houver múltiplos arquivos do mesmo cliente (ex.: frente e verso do RG, ou RG + Comprovante + Certidão de Casamento), **consolide todos os campos em um único payload JSON** e anexe todas as imagens juntas.
@@ -62,7 +68,7 @@ Identifique visualmente o(s) modelo(s) enviado(s). Se houver múltiplos arquivos
    - **Dados completos do cônjuge**:
      - `nome_conjuge`, `cpf_conjuge`, `rg_conjuge`, `rg_orgao_conjuge`, `rg_uf_conjuge`.
      - `genero_conjuge` (`"M"` ou `"F"`), `nacionalidade_conjuge`, `profissao_conjuge`.
-   - ⚠️ **Regra para Casal**: Se o documento contiver os dados de ambos os cônjuges (incluindo ambos os CPFs) e o usuário pedir para cadastrar o casal ou ambos forem proprietários de matrícula, execute também o cadastro/enriquecimento do cônjuge como cliente espelhando os dados civis do casamento.
+   - **Regra para Casal (`--cadastrar-conjuge`)**: Se o documento contiver os dados de ambos os cônjuges (incluindo ambos os CPFs) e o usuário pedir para cadastrar o casal ou ambos forem proprietários de matrícula, passe `--cadastrar-conjuge` na chamada do script (ou `"cadastrar_conjuge": true` no JSON) para cadastrar/enriquecer automaticamente o cônjuge espelhando os dados civis e de endereço.
 
 4. **Pessoa Jurídica (Cartão CNPJ / Contrato Social / Ficha QSA)**:
    - `tipo_pessoa`: `"PJ"`.
@@ -72,7 +78,8 @@ Identifique visualmente o(s) modelo(s) enviado(s). Se houver múltiplos arquivos
    - `nome_fantasia`.
    - `inscricao_estadual`, `inscricao_municipal`.
    - `data_nascimento_fundacao`: Data de abertura da empresa (`AAAA-MM-DD`).
-   - `representante_legal_cpf`: CPF do sócio-administrador (se constar no Contrato Social, o script vincula `representante_legal_id` automaticamente caso já esteja cadastrado).
+   - `representante_legal_cpf`: CPF do sócio-administrador principal (vincula `representante_legal_id` automaticamente caso já esteja cadastrado).
+   - `representantes_legais`: Lista de objetos `[{"nome": "...", "cpf": "...", "cargo": "Sócio-Administrador"}]` quando houver múltiplos representantes no Contrato Social/QSA (arquivada em metadados da PJ; cadastre também os sócios que precisarem assinar anuências/documentos).
    - `endereco_completo`, `numero_endereco`, `bairro`, `cidade`, `estado`, `cep`.
    - `email`, `telefone`.
 
@@ -86,8 +93,12 @@ Identifique visualmente o(s) modelo(s) enviado(s). Se houver múltiplos arquivos
    - `estado`: UF (ex: `PR`).
    - `cep`: 8 dígitos.
 
-6. **Print de Contato / WhatsApp / Ficha Cadastral**:
-   - `telefone`, `email`, `profissao`, `estado_civil`, `endereco_completo` e quaisquer outros dados informados na conversa.
+6. **Print de Contato / WhatsApp / Ficha Cadastral / CAF / DAP**:
+   - `telefone`, `email`, `profissao`, `estado_civil`, `endereco_completo` e quaisquer outros dados informados na conversa ou no CAF/DAP (como produtor rural).
+
+7. **Procuração / Certidão de Óbito / Inventário**:
+   - **Procuração**: Cadastre/enriqueça o **Outorgante** (titular) e, se solicitado ou necessário para assinatura, o **Procurador** como cliente separado, informando no resumo os poderes/validade.
+   - **Óbito / Formal de Partilha**: Destaque no resumo que o titular é falecido (**Espólio**) e extraia os dados do **Inventariante** para cadastro/contato.
 
 ---
 
@@ -132,10 +143,9 @@ python scripts/cadastrar_cliente_ia.py --file '<CAMINHO_JSON_TEMP>'
 - **Cliente Novo**: Cadastra atomicamente a pessoa e o registro de cliente (textos 100% em CAIXA ALTA vindos de OCR são convertidos automaticamente para *Title Case* preservando preposições e siglas como `LTDA`/`PR`).
 - **Cliente Existente (Padrão — Enriquecimento Seguro)**: Localiza por CPF/CNPJ (ou por nome exato único quando o documento não tiver CPF). Preenche **apenas os campos que estavam vazios/nulos** e faz merge de metadados, **sem sobrescrever** dados pré-existentes válidos.
 - **Prevenção de Duplicidade & Histórico Anti-Repetição**: Anexos idênticos (mesmo conteúdo/SHA-256) não são duplicados na pasta do cliente e ficam automaticamente registrados na tabela `arquivos_enviados_ia` (acessível também pelo botão **Arquivos enviados** na tela de Clientes e Propriedades).
-- **Correção/Substituição Explícita (`--sobrescrever`)**: Use `--sobrescrever` **somente** quando o usuário pedir explicitamente para atualizar/substituir um dado já cadastrado (ex.: *"atualize o endereço dele para esse novo"*).
+- **Correção/Substituição Explícita (`--sobrescrever`)**: Use `--sobrescrever` **somente** quando o usuário pedir explicitamente para atualizar/substituir um dado já cadastrado (ex.: *"atualize o endereço dele para esse novo"*). Se o retorno trouxer `campos_ignorados_por_conflito` não vazio, **liste os conflitos** ao usuário e pergunte objetivamente se deseja sobrescrever com `--sobrescrever`.
 - **Pré-visualização (`--dry-run`)**: Use `--dry-run` quando o documento estiver duvidoso/borrado e você quiser conferir o payload normalizado antes de gravar no banco.
-- **Alerta de Cônjuge para Georreferenciamento**: Se o cliente for `Casado(a)` ou `União Estável` e faltarem Nome ou CPF do cônjuge, o sistema abre pendência técnica automática para fins de INCRA/SIGEF.
-- **Integração com Matrículas**: Caso o usuário também peça para lançar uma matrícula em seguida (skill `cadastrar-matricula`), os clientes cadastrados aqui já estarão disponíveis para vínculo automático por CPF.
+- **Orquestração de Lotes Mistos (Cliente + Matrícula)**: Quando o usuário enviar documentos pessoais junto com matrícula/SIGEF no mesmo lote, processe **primeiro** `cadastrar_cliente_ia.py` (para que os CPFs já estejam no banco) e **depois** `cadastrar_matricula_ia.py` (skill `cadastrar-matricula`), vinculando os proprietários automaticamente.
 
 ---
 

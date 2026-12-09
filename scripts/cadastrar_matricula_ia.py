@@ -68,15 +68,33 @@ def _parse_float_br(valor: Any) -> Optional[float]:
     return float(txt)
 
 
+def _fator_alqueire(tipo_alqueire: Any = None, uf: str = "PR") -> float:
+    """Retorna o fator de conversão de alqueires para hectares considerando tipo explícito ou UF."""
+    tipo_alq = str(tipo_alqueire or "").lower().strip()
+    if "mineir" in tipo_alq or "goian" in tipo_alq or "norte" in tipo_alq:
+        return 4.84
+    if "baian" in tipo_alq:
+        return 9.68
+    if "paulist" in tipo_alq or "sul" in tipo_alq:
+        return 2.42
+
+    uf_upper = str(uf or "PR").strip().upper()
+    if uf_upper == "BA":
+        return 9.68
+    if uf_upper in {"MG", "GO", "TO", "DF", "PA", "MT", "RO", "MA", "PI", "CE", "RN", "PB", "PE", "AL", "SE"}:
+        return 4.84
+    return 2.42
+
+
 def converter_area_para_hectares(dados: Dict[str, Any], uf: str = "PR") -> Optional[float]:
     """
     Calcula e normaliza a área em hectares a partir de diferentes unidades:
     - Se informado em hectares (ha), usa diretamente.
     - Se informado em metros quadrados (m²), converte dividindo por 10.000.
-    - Se informado em alqueires, aplica o multiplicador regional:
-      * Paulista (PR, SP, MS): 1 alqueire = 2,42 ha = 24.200 m²
-      * Mineiro / Goiano / Norte: 1 alqueire = 4,84 ha = 48.400 m²
-      * Baiano: 1 alqueire = 9,68 ha
+    - Se informado em alqueires, aplica o multiplicador regional (explícito ou inferido pela UF):
+      * Paulista (PR, SP, MS, Sul): 1 alqueire = 2,42 ha = 24.200 m²
+      * Mineiro / Goiano / Norte (MG, GO, TO, MT, PA, etc.): 1 alqueire = 4,84 ha = 48.400 m²
+      * Baiano (BA): 1 alqueire = 9,68 ha
     """
     area_ha_num = _parse_float_br(dados.get("area_ha"))
     if area_ha_num is not None and area_ha_num > 0:
@@ -88,19 +106,31 @@ def converter_area_para_hectares(dados: Dict[str, Any], uf: str = "PR") -> Optio
 
     area_alq = _parse_float_br(dados.get("area_alqueires"))
     if area_alq is not None and area_alq > 0:
-        tipo_alq = str(dados.get("tipo_alqueire") or "").lower()
-        uf_upper = str(uf or "").upper()
-        
-        if "mineir" in tipo_alq or "goian" in tipo_alq or "norte" in tipo_alq:
-            fator = 4.84
-        elif "baian" in tipo_alq:
-            fator = 9.68
-        else:
-            # Padrão Paraná / São Paulo / Sul
-            fator = 2.42
-            
+        fator = _fator_alqueire(dados.get("tipo_alqueire"), uf=uf)
         return round(area_alq * fator, 4)
 
+    return None
+
+
+def verificar_divergencia_area(dados: Dict[str, Any], uf: str = "PR") -> Optional[str]:
+    """Detecta divergência superior a 1% entre área em ha/m² e área em alqueires informadas."""
+    area_ha_num = _parse_float_br(dados.get("area_ha"))
+    area_m2_num = _parse_float_br(dados.get("area_m2"))
+    area_alq = _parse_float_br(dados.get("area_alqueires"))
+
+    ref_ha = area_ha_num if (area_ha_num and area_ha_num > 0) else (
+        round(area_m2_num / 10000.0, 4) if (area_m2_num and area_m2_num > 0) else None
+    )
+    if ref_ha and area_alq and area_alq > 0:
+        fator = _fator_alqueire(dados.get("tipo_alqueire"), uf=uf)
+        alq_em_ha = round(area_alq * fator, 4)
+        diff = abs(ref_ha - alq_em_ha)
+        if diff > max(0.05, ref_ha * 0.01):
+            return (
+                f"Divergência de área detectada: {ref_ha:.4f} ha informados vs. "
+                f"{alq_em_ha:.4f} ha calculados ({area_alq} alqueires × {fator}). "
+                "Verifique se há desmembramentos/averbações de área remanescente."
+            )
     return None
 
 
@@ -669,6 +699,18 @@ def _vincular_proprietarios_propriedade(propriedade_id: int, dados: Dict[str, An
         nome_prop = prop.get("nome") or prop.get("nome_completo")
         cpf_prop = limpar_documento(prop.get("cpf") or prop.get("cpf_cnpj"))
         part_prop = float(prop.get("percentual") or 0.0)
+        tipo_direito = str(prop.get("tipo_direito") or "PROPRIETARIO").strip().upper()
+
+        if tipo_direito == "USUFRUTUARIO":
+            proprietarios_vinculados.append({
+                "cliente_id": None,
+                "nome": nome_prop,
+                "cpf": cpf_prop,
+                "percentual": part_prop,
+                "tipo_direito": tipo_direito,
+                "status": "USUFRUTUARIO_IDENTIFICADO",
+            })
+            continue
 
         cliente_id = None
         if cpf_prop:
@@ -696,6 +738,7 @@ def _vincular_proprietarios_propriedade(propriedade_id: int, dados: Dict[str, An
                 "nome": nome_prop,
                 "cpf": cpf_prop,
                 "percentual": part_prop,
+                "tipo_direito": tipo_direito,
                 "status": "VINCULADO",
             })
         else:
@@ -704,6 +747,7 @@ def _vincular_proprietarios_propriedade(propriedade_id: int, dados: Dict[str, An
                 "nome": nome_prop,
                 "cpf": cpf_prop,
                 "percentual": part_prop,
+                "tipo_direito": tipo_direito,
                 "status": "CLIENTE_NAO_ENCONTRADO_SUGERIR_CADASTRO",
             })
     return proprietarios_vinculados
@@ -719,6 +763,7 @@ def processar_matricula_ia(
     tipo_vinculo: Optional[str] = None,
     observacao: Optional[str] = None,
     levantamento_id: Optional[int] = None,
+    dry_run: bool = False,
 ) -> Dict[str, Any]:
     """
     Processa dados extraídos de certidão de matrícula, documentos oficiais do SIGEF
@@ -727,6 +772,7 @@ def processar_matricula_ia(
     """
     dados = dict(dados_brutos)
     sobrescrever = bool(sobrescrever or dados.get("sobrescrever"))
+    dry_run = bool(dry_run or dados.get("dry_run"))
 
     meta_triagem = _carregar_metadados_triagem_arquivo(caminho_pdf, caminho_memorial_sigef, caminho_mapa_sigef)
     tipo_vinculo_efetivo = (
@@ -800,8 +846,9 @@ def processar_matricula_ia(
     )
     nome_propriedade = _normalizar_texto_ou_json(dados.get("nome_propriedade")) or denominacao
 
-    # Cálculo da Área em Hectares
+    # Cálculo da Área em Hectares e checagem de divergência
     area_ha = converter_area_para_hectares(dados, uf)
+    aviso_area = verificar_divergencia_area(dados, uf)
 
     # 1. Localização ou Criação da Propriedade
     propriedade_id = dados.get("propriedade_id")
@@ -850,15 +897,18 @@ def processar_matricula_ia(
                 propriedade_id = row_nome["id"]
 
             if not propriedade_id:
-                with DatabaseManager() as conn:
-                    cursor = conn.cursor()
-                    cursor.execute("""
-                        INSERT INTO propriedades (nome_propriedade, codigo_car, codigo_ccir, municipio, uf)
-                        VALUES (?, ?, ?, ?, ?)
-                    """, (nome_propriedade, codigo_car, codigo_ccir, municipio, uf))
-                    propriedade_id = cursor.lastrowid
-                    conn.commit()
-                acao_propriedade = "CRIADA"
+                if dry_run:
+                    acao_propriedade = "CRIADA"
+                else:
+                    with DatabaseManager() as conn:
+                        cursor = conn.cursor()
+                        cursor.execute("""
+                            INSERT INTO propriedades (nome_propriedade, codigo_car, codigo_ccir, municipio, uf)
+                            VALUES (?, ?, ?, ?, ?)
+                        """, (nome_propriedade, codigo_car, codigo_ccir, municipio, uf))
+                        propriedade_id = cursor.lastrowid
+                        conn.commit()
+                    acao_propriedade = "CRIADA"
 
     # Bloqueia alterações caso exista levantamento arquivado na propriedade (Tranca Read-Only)
     if acao_propriedade != "CRIADA" and propriedade_id and _tem_levantamento_arquivado(int(propriedade_id)):
@@ -871,7 +921,7 @@ def processar_matricula_ia(
     # Enriquece campos vazios da propriedade (ou sobrescreve se solicitado)
     cns_ri = _normalizar_texto_ou_json(dados.get("cns_ri"))
     oficio_ri = _normalizar_texto_ou_json(dados.get("oficio_ri"))
-    if propriedade_id and acao_propriedade != "CRIADA":
+    if propriedade_id and acao_propriedade != "CRIADA" and not dry_run:
         campos_up_p = []
         vals_up_p = []
         pares_prop = (
@@ -891,6 +941,31 @@ def processar_matricula_ia(
             vals_up_p.append(propriedade_id)
             execute_query(f"UPDATE propriedades SET {', '.join(campos_up_p)} WHERE id = ?", params=tuple(vals_up_p), commit=True)
             acao_propriedade = "ATUALIZADA"
+
+    if dry_run:
+        row_mat_sim = None
+        if propriedade_id and num_busca:
+            row_mat_sim = execute_query(
+                "SELECT * FROM matriculas WHERE propriedade_id = ? AND REPLACE(REPLACE(numero_matricula, '.', ''), '-', '') = ?",
+                params=(propriedade_id, num_busca),
+                fetch_one=True,
+            )
+        acao_sim = "NAO_APLICAVEL_CAR_CCIR" if eh_fluxo_car_ccir else ("ATUALIZADA" if row_mat_sim else "CRIADA")
+        return {
+            "sucesso": True,
+            "dry_run": True,
+            "propriedade_id": propriedade_id,
+            "matricula_id": row_mat_sim["id"] if row_mat_sim else None,
+            "numero_matricula": num_matricula,
+            "nome_propriedade": nome_propriedade,
+            "comarca": comarca_informada or municipio,
+            "uf": uf,
+            "area_registrada_ha": area_ha,
+            "aviso_area": aviso_area,
+            "acao_propriedade": acao_propriedade,
+            "acao_matricula": acao_sim,
+            "mensagem": f"[DRY-RUN] Simulação concluída para '{nome_propriedade}' (Matrícula: {num_matricula or 'CAR/CCIR'}).",
+        }
 
     # Fluxo dedicado CAR / CCIR (sem número de matrícula)
     if eh_fluxo_car_ccir:
@@ -1205,6 +1280,7 @@ def processar_matricula_ia(
         "arquivo_ja_enviado": bool(pdf_info.get("ja_enviado_anteriormente")) if pdf_info else False,
         "correspondencias_anteriores": pdf_info.get("correspondencias_anteriores", []) if pdf_info else [],
         "historico_arquivo_id": pdf_info.get("historico_id") if pdf_info else None,
+        "aviso_area": aviso_area,
         "memorial_descritivo_extraido": bool(memorial_georref),
         "mensagem": f"Matrícula nº {num_matricula} ({acao_matricula}) processada com sucesso na Propriedade ID {propriedade_id} ({acao_propriedade})."
     }
@@ -1222,6 +1298,7 @@ def main():
     parser.add_argument("--levantamento-id", type=int, default=None, help="ID do levantamento para vincular confrontante automaticamente.")
     parser.add_argument("--remover-origem", action="store_true", help="Remove o arquivo de origem (ex.: da pasta Documentos_Entrada_IA) após arquivá-lo com sucesso.")
     parser.add_argument("--sobrescrever", action="store_true", help="Permite sobrescrever campos já preenchidos em matrículas existentes.")
+    parser.add_argument("--dry-run", action="store_true", help="Simula o processamento e exibe o resultado sem gravar no banco.")
     parser.add_argument("--listar-entrada", action="store_true", help="Lista arquivos pendentes na pasta de entrada (Documentos_Entrada_IA) e encerra.")
 
     args = parser.parse_args()
@@ -1273,6 +1350,7 @@ def main():
         tipo_vinculo=args.tipo_vinculo,
         observacao=args.observacao,
         levantamento_id=args.levantamento_id,
+        dry_run=args.dry_run,
     )
     print(json.dumps(resultado, indent=2, ensure_ascii=False))
 

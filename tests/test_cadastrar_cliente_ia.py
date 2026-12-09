@@ -459,6 +459,44 @@ class TestCadastrarClienteIA(unittest.TestCase):
                 if os.path.exists(p_tmp):
                     os.remove(p_tmp)
 
+    def test_normalizacao_telefone_email_regime_e_cadastro_conjuge(self):
+        norm = normalizar_dados_cliente({
+            "nome_completo": "MARIA DA SILVA",
+            "telefone": "+55 44 99988-7766",
+            "email": "  MARIA@EXEMPLO.COM  ",
+            "regime_bens": "comunhao parcial",
+        })
+        self.assertEqual(norm["telefone"], "(44) 99988-7766")
+        self.assertEqual(norm["email"], "maria@exemplo.com")
+        self.assertEqual(norm["regime_bens"], "Comunhão Parcial de Bens")
+
+        cpf_tit = "39053344705"
+        cpf_conj = "11144477735"
+        for cpf_limp in (cpf_tit, cpf_conj):
+            row = execute_query(
+                "SELECT c.id FROM clientes c JOIN pessoas p ON c.pessoa_id = p.id WHERE p.cpf_cnpj = ?",
+                params=(cpf_limp,),
+                fetch_one=True,
+            )
+            if row:
+                execute_query("DELETE FROM clientes WHERE id = ?", params=(row["id"],), commit=True)
+            execute_query("DELETE FROM pessoas WHERE cpf_cnpj = ?", params=(cpf_limp,), commit=True)
+
+        res = processar_cadastro_ia({
+            "nome_completo": "Titular Casado IA",
+            "cpf_cnpj": cpf_tit,
+            "estado_civil": "Casado(a)",
+            "regime_bens": "Comunhão Parcial de Bens",
+            "nome_conjuge": "Conjuge Casado IA",
+            "cpf_conjuge": cpf_conj,
+            "cidade": "Umuarama",
+            "estado": "PR",
+        }, cadastrar_conjuge=True)
+        self.assertTrue(res["sucesso"], res)
+        self.assertIsNotNone(res.get("conjuge_processado"), res)
+        self.assertEqual(res["conjuge_processado"]["cpf_cnpj"], cpf_conj)
+        self.assertIsNotNone(res["conjuge_processado"]["cliente_id"])
+
 
 if __name__ == "__main__":
     unittest.main()
