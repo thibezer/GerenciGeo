@@ -1,4 +1,5 @@
-import type { MesaTrabalhoContext } from '../mesa_trabalho_context';
+import type { MesaTrabalhoContext } from '../mesa_trabalho_context';
+import { compararPorOrdem } from '../../../utils/ordemPontos';
 
 export function setupOrdenadorStorage(ctx: MesaTrabalhoContext) {
   ctx.salvarRascunhoLocal = () => {
@@ -11,7 +12,7 @@ export function setupOrdenadorStorage(ctx: MesaTrabalhoContext) {
       p.tipo !== 'B' &&
       (!ctx.currentMatriculaId || String(p.matricula_id) === String(ctx.currentMatriculaId))
     );
-    pontosMat.sort((a, b) => (a.ordem_caminhamento ?? 999999) - (b.ordem_caminhamento ?? 999999));
+    pontosMat.sort(compararPorOrdem);
 
     const prefix = ctx.currentMatriculaId ? `mat_${ctx.currentMatriculaId}` : 'avulsos';
     const draft = pontosMat.map(p => ({

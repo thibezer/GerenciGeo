@@ -1,4 +1,5 @@
-import { showToast } from '../../../utils';
+import { showToast } from '../../../utils';
+import { compararPorOrdem } from '../../../utils/ordemPontos';
 import type { MesaTrabalhoContext } from '../mesa_trabalho_context';
 
 export function setupOrdenadorContext(ctx: MesaTrabalhoContext) {
@@ -61,7 +62,7 @@ export function setupOrdenadorContext(ctx: MesaTrabalhoContext) {
     const pontosMat = filtrarPontosPerimetro(todosPontos);
     if (pontosMat.length < 2) return;
 
-    pontosMat.sort((a, b) => (a.ordem_caminhamento ?? 999999) - (b.ordem_caminhamento ?? 999999));
+    pontosMat.sort(compararPorOrdem);
 
     const idx = pontosMat.findIndex(p => p.id === pontoId);
     if (idx === -1) return;
@@ -126,7 +127,7 @@ export function setupOrdenadorContext(ctx: MesaTrabalhoContext) {
     const pontosMat = filtrarPontosPerimetro(todosPontos);
     if (pontosMat.length < 2) return;
 
-    pontosMat.sort((a, b) => (a.ordem_caminhamento ?? 999999) - (b.ordem_caminhamento ?? 999999));
+    pontosMat.sort(compararPorOrdem);
 
     const idx = pontosMat.findIndex(p => p.id === pontoId);
     if (idx === -1) return;
@@ -193,7 +194,7 @@ export function setupOrdenadorContext(ctx: MesaTrabalhoContext) {
     const pontosMat = filtrarPontosPerimetro(todosPontos);
     if (pontosMat.length === 0) return;
 
-    pontosMat.sort((a, b) => (a.ordem_caminhamento ?? 999999) - (b.ordem_caminhamento ?? 999999));
+    pontosMat.sort(compararPorOrdem);
 
     const oldIdx = pontosMat.findIndex(p => p.id === pontoId);
     if (oldIdx === -1) return;
@@ -284,7 +285,7 @@ export function setupOrdenadorContext(ctx: MesaTrabalhoContext) {
       ctx.salvarEstadoHistorico("Inverter sentido de caminhamento");
     }
 
-    pontosMat.sort((a, b) => (a.ordem_caminhamento ?? 999999) - (b.ordem_caminhamento ?? 999999));
+    pontosMat.sort(compararPorOrdem);
     const total = pontosMat.length;
 
     pontosMat.forEach((p, idx) => {
@@ -310,7 +311,7 @@ export function setupOrdenadorContext(ctx: MesaTrabalhoContext) {
       return;
     }
 
-    pontosMat.sort((a, b) => (a.ordem_caminhamento ?? 999999) - (b.ordem_caminhamento ?? 999999));
+    pontosMat.sort(compararPorOrdem);
 
     // Ponto mais ao Norte (maior latitude ou maior coordenada Norte UTM)
     let idxNorte = 0;
