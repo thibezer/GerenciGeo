@@ -6,6 +6,8 @@ Cenário (tudo fictício, identificado por "TESTE" no nome):
   - Levantamento:       4 vértices (TST-P-0001..0004) e 4 divisas
   - Confrontante PJ:    EMPRESA CONFRONTANTE TESTE LTDA com 3 representantes legais
   - Confrontante PF:    CONFRONTANTE PF TESTE (casado) + 1 coproprietário
+  - 2º levantamento (TRT "TESTE-ORDENACAO"): 9 pontos TST-O-* para testar plotagem e ordenador manual
+    (4 em ordem, 1 fora de sequência, 2 sem ordem, 2 sem coordenada, como o levantamento real Sítio Bela Vista)
 
 Idempotente: rodar de novo não duplica (procura pelo nome). Mostra os IDs no final.
 Uso: python scripts/criar_dados_teste.py [--url http://127.0.0.1:8000]
@@ -24,6 +26,7 @@ NOME_PROP = "PROPRIEDADE TESTE GERENCIGEO"
 NOME_PJ = "EMPRESA CONFRONTANTE TESTE LTDA"
 NOME_PF = "CONFRONTANTE PF TESTE"
 MATRICULA = "99999"
+TRT_ORDENACAO = "TESTE-ORDENACAO"  # 2º levantamento, separado do cenário de documentos
 # CPFs/CNPJ com dígitos verificadores válidos, mas de ninguém (gerados para teste).
 CPF_CLIENTE, CPF_CONJUGE = "529.982.247-25", "111.444.777-35"
 CNPJ_PJ = "11.222.333/0001-81"
@@ -85,7 +88,8 @@ def main() -> int:
     mat_prop = next(m for m in req("GET", f"/propriedades/{prop_id}/matriculas") if m["numero_matricula"] == MATRICULA)
 
     # 3. Levantamento (reaproveita o existente da propriedade)
-    levs = [l for l in lista(req("GET", "/levantamentos"), "levantamentos") if l.get("propriedade_id") == prop_id]
+    levs = [l for l in lista(req("GET", "/levantamentos"), "levantamentos")
+            if l.get("propriedade_id") == prop_id and l.get("numero_trt") != TRT_ORDENACAO]
     if levs:
         lev_id = levs[0]["id"]
     else:
@@ -146,8 +150,41 @@ def main() -> int:
                   "WHERE levantamento_id = ? AND nome_vertice LIKE 'TST-P-%'", params=(lev_id,), commit=True)
     execute_query("UPDATE segmentos SET origem_homologada = 1 WHERE levantamento_id = ?", params=(lev_id,), commit=True)
 
+    # 7. Levantamento de ORDENAÇÃO (separado, para testar plotagem e ordenador manual sem mexer no cenário acima).
+    # Nomes TST-O-*; idempotente. Pontos 8 e 9 ficam SEM coordenada (lat/lon NULL), como no levantamento real.
+    ord_lev = next((l for l in lista(req("GET", "/levantamentos"), "levantamentos")
+                    if l.get("propriedade_id") == prop_id and l.get("numero_trt") == TRT_ORDENACAO), None)
+    if ord_lev:
+        ord_id = ord_lev["id"]
+    else:
+        ord_id = req("POST", "/levantamentos", json={
+            "propriedade_id": prop_id, "profissional_id": prof_id if "prof_id" in locals() else req("GET", "/profissionais")[0]["id"],
+            "data_inicio": date.today().isoformat(), "numero_trt": TRT_ORDENACAO})["id"]
+    ord_mat = next(m["id"] for m in req("GET", f"/levantamentos/{ord_id}/matriculas") if m["numero_matricula"] == MATRICULA)
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from database.connection import execute_query
+    ja = execute_query("SELECT COUNT(*) AS n FROM pontos WHERE levantamento_id = ? AND nome_vertice LIKE 'TST-O-%'",
+                       params=(ord_id,), fetch_one=True)
+    if not ja or not ja["n"]:
+        # (nome, tipo, lat, lon, ordem)
+        base_lat, base_lon = -23.7520, -53.3100
+        pts_ord = [
+            ("TST-O-0001", "P", base_lat, base_lon, 1), ("TST-O-0002", "P", base_lat, base_lon + 0.0010, 2),
+            ("TST-O-0003", "P", base_lat - 0.0009, base_lon + 0.0010, 3), ("TST-O-0004", "P", base_lat - 0.0009, base_lon, 4),
+            ("TST-O-0005", "P", base_lat - 0.0004, base_lon + 0.0014, 7),      # fora de sequência (ordem 7)
+            ("TST-O-0006", "P", base_lat - 0.0004, base_lon - 0.0004, None),   # sem ordem, com coordenada
+            ("TST-O-0007", "P", base_lat + 0.0003, base_lon + 0.0005, None),   # sem ordem, com coordenada
+            ("TST-O-0008", "M", None, None, None),                             # sem coordenada
+            ("TST-O-0009", "M", None, None, None),                             # sem coordenada
+        ]
+        for nome, tipo, lat, lon, ordem in pts_ord:
+            execute_query(
+                "INSERT INTO pontos (levantamento_id, matricula_id, nome_vertice, tipo_ponto, lat, lon, ordem_caminhamento) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)", params=(ord_id, ord_mat, nome, tipo, lat, lon, ordem), commit=True)
+
     resumo = {"cliente_id": cliente_id, "propriedade_id": prop_id, "levantamento_id": lev_id,
-              "matricula_levantamento_id": mat_id, "confrontante_pj_id": pj_id, "confrontante_pf_id": pf_id}
+              "matricula_levantamento_id": mat_id, "confrontante_pj_id": pj_id, "confrontante_pf_id": pf_id,
+              "levantamento_ordenacao_id": ord_id}
     print(json.dumps(resumo, indent=2, ensure_ascii=False))
     print(f"Anuência PJ: GET {base}/levantamentos/{lev_id}/matriculas/{mat_id}/confrontantes/{pj_id}/anuencia-html")
     return 0
