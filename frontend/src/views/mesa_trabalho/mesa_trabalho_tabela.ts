@@ -6,16 +6,12 @@
  */
 
 import { escapeHtml } from '../../utils';
+import type { Ponto as PontoApp } from '../../types';
 
-// Interface auxiliar para os pontos
-interface Ponto {
-  id: number;
+// Interface auxiliar para os pontos (campos comuns vêm do Ponto oficial de types.ts)
+interface Ponto extends PontoApp {
   nome_vertice: string;
   nome_original?: string;
-  tipo_ponto?: string;
-  tipo?: string;
-  lat?: number;
-  lon?: number;
   alt?: number;
   alt_original?: number;
   e_original?: number;
@@ -31,11 +27,8 @@ interface Ponto {
   sigma_e?: number;
   sigma_n?: number;
   sigma_z?: number;
-  ordem_caminhamento?: number;
   status_correcao?: string;
   status_ponto?: string;
-  ignorar_poligono?: number;
-  arquivo_origem?: string;
   ponto_vizinho?: number;
 }
 
