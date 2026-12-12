@@ -73,7 +73,7 @@ class TestMatriculasCompartilhadas(unittest.TestCase):
         self.assertEqual(dados20["rotulo_matricula"], "Matrículas nºs")
         self.assertEqual(dados20["matricula_desenho_id"], 21)
         self.assertAlmostEqual(dados20["area_total_ha"], 172.1490, places=3)
-        self.assertIn("Parágrafo Único – Da Unificação e Continuidade Territorial", dados20["clausula_unificacao_html"])
+        self.assertIn("Parágrafo Único – Da Unificação Territorial", dados20["clausula_unificacao_html"])
 
         dados21 = obter_dados_comuns(1, 21)
         self.assertTrue(dados21["is_unificada"])
@@ -87,7 +87,7 @@ class TestMatriculasCompartilhadas(unittest.TestCase):
         self.assertNotIn("<title>Declaração", html)
         self.assertIn("679 e 682", html)
         self.assertIn("Matrículas nºs", html)
-        self.assertIn("Parágrafo Único – Da Unificação e Continuidade Territorial", html)
+        self.assertIn("Parágrafo Único – Da Unificação Territorial", html)
         self.assertIn("V1", html)
         self.assertIn("V2", html)
         self.assertIn("map_confrontante_50", html)
@@ -99,7 +99,7 @@ class TestMatriculasCompartilhadas(unittest.TestCase):
         """Gera o lote de cartas de anuência para a matrícula compartilhada"""
         lote_html = gerar_declaracao_anuencia_lote_html(1, 20)
         self.assertIn("Lote de Anuências - Matrículas nºs 679 e 682", lote_html)
-        self.assertIn("Parágrafo Único – Da Unificação e Continuidade Territorial", lote_html)
+        self.assertIn("Parágrafo Único – Da Unificação Territorial", lote_html)
 
     def test_documentos_cartorio_unificados(self):
         """Valida se Requerimento, Declaração de Responsabilidade, Laudo Técnico e Termo SIGEF refletem a unificação"""
