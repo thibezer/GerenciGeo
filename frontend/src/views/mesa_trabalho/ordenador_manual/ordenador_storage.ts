@@ -1,4 +1,4 @@
-import type { MesaTrabalhoContext } from '../mesa_trabalho_context';
+import type { MesaTrabalhoContext } from '../mesa_trabalho_context';
 import { compararPorOrdem } from '../../../utils/ordemPontos';
 
 export function setupOrdenadorStorage(ctx: MesaTrabalhoContext) {
