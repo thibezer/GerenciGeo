@@ -10,14 +10,13 @@
  */
 
 import { escapeHtml } from '../../utils';
+import type { Ponto as PontoApp } from '../../types';
 
-export interface Ponto {
-  id: number;
-  nome_vertice?: string;
+// Campos comuns (id, nome_vertice, tipo, tipo_ponto, arquivo_origem, ignorar_poligono...) vêm do Ponto oficial de types.ts;
+// aqui só os que o painel aceita como null (lat, lon, confrontante_id, matricula_id) e os extras do painel.
+export interface Ponto extends Omit<PontoApp, 'lat' | 'lon' | 'confrontante_id' | 'matricula_id'> {
   ponto_nome?: string;
   arquivo_nome?: string;
-  tipo_ponto?: string;
-  tipo?: string;
   status_correcao?: string;
   status_ponto?: string;
   lat?: number | null;
@@ -41,8 +40,6 @@ export interface Ponto {
   confrontante_id?: number | null;
   ponto_base_id?: number | null;
   matricula_id?: number | null;
-  arquivo_origem?: string;
-  ignorar_poligono?: number;
   fuso?: string;
   camada_ciclo_vida?: 'CAMPO' | 'PERIMETRO' | 'HOMOLOGADO' | 'VIZINHO' | string;
   delta_n?: number | null;
