@@ -346,7 +346,6 @@ function ensureSchema(PDO $pdo): void {
             sigma_y DOUBLE DEFAULT 0,
             sigma_z DOUBLE DEFAULT 0,
             status_ponto VARCHAR(50) DEFAULT 'CORRIGIDO',
-            status_correcao VARCHAR(50) DEFAULT 'CORRIGIDO',
             ordem_caminhamento INT DEFAULT 0,
             origem_homologada INT DEFAULT 0,
             arquivo_origem VARCHAR(255),
@@ -624,7 +623,6 @@ function ensureSchema(PDO $pdo): void {
     addColumnSafe($pdo, 'pontos', 'e_original', 'DOUBLE NULL');
     addColumnSafe($pdo, 'pontos', 'n_original', 'DOUBLE NULL');
     addColumnSafe($pdo, 'pontos', 'status_ponto', "VARCHAR(50) DEFAULT 'CORRIGIDO'");
-    addColumnSafe($pdo, 'pontos', 'status_correcao', "VARCHAR(50) DEFAULT 'CORRIGIDO'");
     addColumnSafe($pdo, 'pontos', 'origem_homologada', 'INT DEFAULT 0');
     addColumnSafe($pdo, 'pontos', 'ponto_base_id', 'INT NULL');
     addColumnSafe($pdo, 'pontos', 'ponto_origem_id', 'INT NULL');
@@ -645,11 +643,36 @@ function ensureSchema(PDO $pdo): void {
     addColumnSafe($pdo, 'pontos', 'n_corrigido', 'DOUBLE NULL');
     addColumnSafe($pdo, 'pontos', 'e_corrigido', 'DOUBLE NULL');
     addColumnSafe($pdo, 'pontos', 'alt_corrigido', 'DOUBLE NULL');
-    addColumnSafe($pdo, 'pontos', 'sigma_lat', 'DOUBLE NULL');
-    addColumnSafe($pdo, 'pontos', 'sigma_lon', 'DOUBLE NULL');
-    addColumnSafe($pdo, 'pontos', 'sigma_alt', 'DOUBLE NULL');
+    addColumnSafe($pdo, 'pontos', 'sigma_n', 'DOUBLE NULL');
+    addColumnSafe($pdo, 'pontos', 'sigma_e', 'DOUBLE NULL');
+    addColumnSafe($pdo, 'pontos', 'sigma_z', 'DOUBLE NULL');
     addColumnSafe($pdo, 'pontos', 'arquivo_rinex', 'VARCHAR(255) NULL');
     addColumnSafe($pdo, 'pontos', 'arquivo_resultado_ppp', 'VARCHAR(255) NULL');
+
+    // Consolida e remove colunas duplicadas legadas de pontos (idempotente)
+    try {
+        $colsPtStmt = $pdo->query("SHOW COLUMNS FROM `pontos`");
+        $colsPt = [];
+        while ($rCol = $colsPtStmt->fetch(PDO::FETCH_ASSOC)) {
+            $colsPt[$rCol['Field']] = true;
+        }
+        if (isset($colsPt['sigma_lat'])) {
+            $pdo->exec("UPDATE `pontos` SET `sigma_n` = `sigma_lat` WHERE `sigma_n` IS NULL AND `sigma_lat` IS NOT NULL");
+            $pdo->exec("ALTER TABLE `pontos` DROP COLUMN `sigma_lat`");
+        }
+        if (isset($colsPt['sigma_lon'])) {
+            $pdo->exec("UPDATE `pontos` SET `sigma_e` = `sigma_lon` WHERE `sigma_e` IS NULL AND `sigma_lon` IS NOT NULL");
+            $pdo->exec("ALTER TABLE `pontos` DROP COLUMN `sigma_lon`");
+        }
+        if (isset($colsPt['sigma_alt'])) {
+            $pdo->exec("UPDATE `pontos` SET `sigma_z` = `sigma_alt` WHERE `sigma_z` IS NULL AND `sigma_alt` IS NOT NULL");
+            $pdo->exec("ALTER TABLE `pontos` DROP COLUMN `sigma_alt`");
+        }
+        if (isset($colsPt['status_correcao'])) {
+            $pdo->exec("UPDATE `pontos` SET `status_ponto` = 'CORRIGIDO' WHERE `status_correcao` = 'CORRIGIDO' AND (`status_ponto` IS NULL OR `status_ponto` = 'BRUTO')");
+            $pdo->exec("ALTER TABLE `pontos` DROP COLUMN `status_correcao`");
+        }
+    } catch (Exception $ePtMig) {}
 
     addColumnSafe($pdo, 'segmentos', 'metodo_posicionamento_sigef', "VARCHAR(50) DEFAULT 'PG1'");
     addColumnSafe($pdo, 'segmentos', 'anuencia_assinada', 'TINYINT DEFAULT 0');

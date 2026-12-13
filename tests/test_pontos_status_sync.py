@@ -1,59 +1,60 @@
+import sqlite3
 import unittest
-import uuid
-from database.connection import DatabaseManager
-from database.models import migrar_restricao_unicidade_banco_pontos
+from database.models import migrar_remover_colunas_duplicadas_pontos
 
 
-class TestPontosStatusSync(unittest.TestCase):
-    def test_sincronizacao_bidirecional_status_ponto_e_status_correcao(self):
-        sufixo = uuid.uuid4().hex[:8]
-        with DatabaseManager() as conn:
-            cur = conn.cursor()
-            cur.execute(
-                "INSERT INTO propriedades (nome_propriedade, municipio, uf) VALUES (?, 'Umuarama', 'PR')",
-                (f"Prop Status {sufixo}",),
+class TestPontosUnificacaoColunas(unittest.TestCase):
+    def test_consolida_sigmas_e_status_antes_de_remover_colunas_duplicadas(self):
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        cur = conn.cursor()
+        cur.execute("""
+            CREATE TABLE pontos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nome_vertice TEXT NOT NULL,
+                sigma_lat REAL,
+                sigma_lon REAL,
+                sigma_alt REAL,
+                sigma_n REAL,
+                sigma_e REAL,
+                sigma_z REAL,
+                status_ponto TEXT DEFAULT 'BRUTO',
+                status_correcao TEXT DEFAULT 'BRUTO'
             )
-            prop_id = cur.lastrowid
-            cur.execute(
-                "INSERT INTO profissionais (nome, registro, codigo_credenciado) VALUES (?, 'CREA-TEST', ?)",
-                (f"Prof {sufixo}", f"C{sufixo}"),
-            )
-            prof_id = cur.lastrowid
-            cur.execute(
-                "INSERT INTO levantamentos (propriedade_id, profissional_id, data_inicio) VALUES (?, ?, '2026-01-01')",
-                (prop_id, prof_id),
-            )
-            lev_id = cur.lastrowid
+        """)
+        # Ponto 1: só tem sigmas antigos e status_correcao = CORRIGIDO
+        cur.execute("""
+            INSERT INTO pontos (nome_vertice, sigma_lat, sigma_lon, sigma_alt, sigma_n, sigma_e, sigma_z, status_ponto, status_correcao)
+            VALUES ('P1', 0.011, 0.012, 0.025, NULL, NULL, NULL, 'BRUTO', 'CORRIGIDO')
+        """)
+        # Ponto 2: já tem sigmas novos preenchidos (não deve ser sobrescrito)
+        cur.execute("""
+            INSERT INTO pontos (nome_vertice, sigma_lat, sigma_lon, sigma_alt, sigma_n, sigma_e, sigma_z, status_ponto, status_correcao)
+            VALUES ('P2', 0.099, 0.099, 0.099, 0.005, 0.006, 0.015, 'CORRIGIDO', 'BRUTO')
+        """)
+        conn.commit()
 
-            cur.execute(
-                """
-                INSERT INTO pontos (levantamento_id, nome_vertice, tipo_ponto, status_ponto, status_correcao)
-                VALUES (?, ?, 'P', 'CORRIGIDO', 'BRUTO')
-                """,
-                (lev_id, f"P-A-{sufixo}"),
-            )
-            id_a = cur.lastrowid
+        # Primeira execução: consolida e remove as 4 colunas duplicadas
+        migrar_remover_colunas_duplicadas_pontos(conn)
 
-            cur.execute(
-                """
-                INSERT INTO pontos (levantamento_id, nome_vertice, tipo_ponto, status_ponto, status_correcao)
-                VALUES (?, ?, 'P', 'BRUTO', 'CORRIGIDO')
-                """,
-                (lev_id, f"P-B-{sufixo}"),
-            )
-            id_b = cur.lastrowid
-            conn.commit()
+        cols = {r[1] for r in cur.execute("PRAGMA table_info(pontos)").fetchall()}
+        for legada in ("sigma_lat", "sigma_lon", "sigma_alt", "status_correcao"):
+            self.assertNotIn(legada, cols)
+        for oficial in ("sigma_n", "sigma_e", "sigma_z", "status_ponto"):
+            self.assertIn(oficial, cols)
 
-            migrar_restricao_unicidade_banco_pontos(conn)
+        p1 = cur.execute("SELECT sigma_n, sigma_e, sigma_z, status_ponto FROM pontos WHERE nome_vertice = 'P1'").fetchone()
+        self.assertAlmostEqual(p1["sigma_n"], 0.011, places=6)
+        self.assertAlmostEqual(p1["sigma_e"], 0.012, places=6)
+        self.assertAlmostEqual(p1["sigma_z"], 0.025, places=6)
+        self.assertEqual(p1["status_ponto"], "CORRIGIDO")
 
-            row_a = cur.execute(
-                "SELECT status_ponto, status_correcao FROM pontos WHERE id = ?",
-                (id_a,),
-            ).fetchone()
-            row_b = cur.execute(
-                "SELECT status_ponto, status_correcao FROM pontos WHERE id = ?",
-                (id_b,),
-            ).fetchone()
+        p2 = cur.execute("SELECT sigma_n, sigma_e, sigma_z, status_ponto FROM pontos WHERE nome_vertice = 'P2'").fetchone()
+        self.assertAlmostEqual(p2["sigma_n"], 0.005, places=6)
+        self.assertAlmostEqual(p2["sigma_e"], 0.006, places=6)
+        self.assertAlmostEqual(p2["sigma_z"], 0.015, places=6)
+        self.assertEqual(p2["status_ponto"], "CORRIGIDO")
 
-            self.assertEqual((row_a[0], row_a[1]), ("CORRIGIDO", "CORRIGIDO"))
-            self.assertEqual((row_b[0], row_b[1]), ("CORRIGIDO", "CORRIGIDO"))
+        # Segunda execução: idempotente (sem erros)
+        migrar_remover_colunas_duplicadas_pontos(conn)
+        conn.close()

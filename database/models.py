@@ -249,9 +249,6 @@ def create_tables(conn):
             lat REAL,
             lon REAL,
             alt REAL,
-            sigma_lat REAL,                   
-            sigma_lon REAL,                
-            sigma_alt REAL,                     
             ordem_caminhamento INTEGER,       
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             
@@ -273,7 +270,6 @@ def create_tables(conn):
             ponto_base_id INTEGER,
             metodo_posicionamento TEXT DEFAULT 'PG1',
             arquivo_origem TEXT,
-            status_correcao TEXT DEFAULT 'BRUTO' CHECK(status_correcao IN ('BRUTO', 'CORRIGIDO')),
             ignorar_poligono INTEGER DEFAULT 0 CHECK(ignorar_poligono IN (0, 1)),
             origem_homologada INTEGER DEFAULT 0,
             confrontante_id INTEGER,
@@ -703,7 +699,6 @@ def create_tables(conn):
             ("ponto_base_id", "INTEGER"),
             ("metodo_posicionamento", "TEXT DEFAULT 'PG1'"),
             ("arquivo_origem", "TEXT"),
-            ("status_correcao", "TEXT DEFAULT 'BRUTO'"),
             ("ignorar_poligono", "INTEGER DEFAULT 0"),
             ("origem_homologada", "INTEGER DEFAULT 0"),
             ("confrontante_id", "INTEGER"),
@@ -1218,6 +1213,8 @@ def create_tables(conn):
         migrar_integridade_confrontantes_e_indices(conn)
         # Migração da entidade de primeira classe `desenhos` e `desenho_id` (simétrica, substituindo matricula_origem_desenho_id)
         migrar_entidade_desenhos(conn)
+        # Consolida valores legados (sigma_lat/lon/alt -> sigma_n/e/z e status_correcao -> status_ponto) e remove colunas duplicadas
+        migrar_remover_colunas_duplicadas_pontos(conn)
         # Deve ser a última: recria colunas/triggers de sincronização que as reconstruções de tabela acima possam ter removido
         migrar_sincronizacao_updated_at_e_lapides(conn)
     except Exception as e:
@@ -1351,9 +1348,6 @@ def migrar_restricao_unicidade_pontos(conn):
                 lat REAL,
                 lon REAL,
                 alt REAL,
-                sigma_lat REAL,                   
-                sigma_lon REAL,                
-                sigma_alt REAL,                     
                 ordem_caminhamento INTEGER,       
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 n_original REAL,
@@ -1371,7 +1365,6 @@ def migrar_restricao_unicidade_pontos(conn):
                 ponto_base_id INTEGER,
                 metodo_posicionamento TEXT DEFAULT 'PG1',
                 arquivo_origem TEXT,
-                status_correcao TEXT DEFAULT 'BRUTO' CHECK(status_correcao IN ('BRUTO', 'CORRIGIDO')),
                 ignorar_poligono INTEGER DEFAULT 0 CHECK(ignorar_poligono IN (0, 1)),
                 origem_homologada INTEGER DEFAULT 0,
                 confrontante_id INTEGER,
@@ -1389,17 +1382,17 @@ def migrar_restricao_unicidade_pontos(conn):
             # 2. Copia os dados existentes resolvendo potenciais conflitos via INSERT OR IGNORE
             cursor.execute("""
             INSERT OR IGNORE INTO pontos_backup (
-                id, levantamento_id, matricula_id, nome_vertice, tipo_ponto, lat, lon, alt, 
-                sigma_lat, sigma_lon, sigma_alt, ordem_caminhamento, created_at,
+                id, levantamento_id, matricula_id, nome_vertice, tipo_ponto, lat, lon, alt,
+                ordem_caminhamento, created_at,
                 n_original, e_original, alt_original, lat_corrigido, lon_corrigido, alt_corrigido,
                 sigma_n, sigma_e, sigma_z, arquivo_rinex, arquivo_resultado_ppp, status_ponto, ponto_base_id, metodo_posicionamento,
-                arquivo_origem, status_correcao, ignorar_poligono, origem_homologada, confrontante_id, ponto_vizinho, dados_vizinho_json, sequencia_travada_id
+                arquivo_origem, ignorar_poligono, origem_homologada, confrontante_id, ponto_vizinho, dados_vizinho_json, sequencia_travada_id
             )
-            SELECT id, levantamento_id, matricula_id, nome_vertice, tipo_ponto, lat, lon, alt, 
-                   sigma_lat, sigma_lon, sigma_alt, ordem_caminhamento, created_at,
+            SELECT id, levantamento_id, matricula_id, nome_vertice, tipo_ponto, lat, lon, alt,
+                   ordem_caminhamento, created_at,
                    n_original, e_original, alt_original, lat_corrigido, lon_corrigido, alt_corrigido,
                    sigma_n, sigma_e, sigma_z, arquivo_rinex, arquivo_resultado_ppp, status_ponto, ponto_base_id, metodo_posicionamento,
-                   arquivo_origem, status_correcao, ignorar_poligono,
+                   arquivo_origem, ignorar_poligono,
                    (CASE WHEN colunas_existentes_original.contem_orig = 1 THEN origem_homologada ELSE 0 END),
                    (CASE WHEN colunas_existentes_original.contem_conf = 1 THEN confrontante_id ELSE NULL END),
                    (CASE WHEN colunas_existentes_original.contem_viz = 1 THEN ponto_vizinho ELSE 0 END),
@@ -1584,18 +1577,8 @@ def migrar_restricao_unicidade_banco_pontos(conn):
         cursor = conn.cursor()
         cursor.execute("""
             UPDATE pontos 
-            SET status_ponto = 'CORRIGIDO', status_correcao = 'CORRIGIDO' 
-            WHERE ponto_vizinho = 1 OR tipo_ponto = 'V';
-        """)
-        cursor.execute("""
-            UPDATE pontos 
-            SET status_correcao = 'CORRIGIDO' 
-            WHERE status_ponto = 'CORRIGIDO' AND (status_correcao IS NULL OR status_correcao = 'BRUTO');
-        """)
-        cursor.execute("""
-            UPDATE pontos 
             SET status_ponto = 'CORRIGIDO' 
-            WHERE status_correcao = 'CORRIGIDO' AND (status_ponto IS NULL OR status_ponto = 'BRUTO');
+            WHERE ponto_vizinho = 1 OR tipo_ponto = 'V';
         """)
         conn.commit()
     except Exception as e_sync:
@@ -2189,6 +2172,45 @@ def migrar_entidade_desenhos(conn):
         conn.commit()
     except Exception as e_des:
         logger.warning(f"Aviso na migração da entidade desenhos: {e_des}")
+
+
+def migrar_remover_colunas_duplicadas_pontos(conn):
+    """
+    Consolida e remove fisicamente as 4 colunas duplicadas legadas da tabela `pontos` (idempotente):
+    - sigma_lat -> sigma_n
+    - sigma_lon -> sigma_e
+    - sigma_alt -> sigma_z
+    - status_correcao -> status_ponto
+    Copia todo valor preenchido antes de remover, garantindo zero perda de dados.
+    """
+    cursor = conn.cursor()
+    try:
+        cursor.execute("PRAGMA table_info(pontos)")
+        cols = {row[1] for row in cursor.fetchall()}
+        legadas = ("sigma_lat", "sigma_lon", "sigma_alt", "status_correcao")
+        presentes = [c for c in legadas if c in cols]
+        if not presentes:
+            return
+
+        if "sigma_lat" in cols and "sigma_n" in cols:
+            cursor.execute("UPDATE pontos SET sigma_n = sigma_lat WHERE sigma_n IS NULL AND sigma_lat IS NOT NULL")
+        if "sigma_lon" in cols and "sigma_e" in cols:
+            cursor.execute("UPDATE pontos SET sigma_e = sigma_lon WHERE sigma_e IS NULL AND sigma_lon IS NOT NULL")
+        if "sigma_alt" in cols and "sigma_z" in cols:
+            cursor.execute("UPDATE pontos SET sigma_z = sigma_alt WHERE sigma_z IS NULL AND sigma_alt IS NOT NULL")
+        if "status_correcao" in cols and "status_ponto" in cols:
+            cursor.execute(
+                "UPDATE pontos SET status_ponto = 'CORRIGIDO' "
+                "WHERE status_correcao = 'CORRIGIDO' AND (status_ponto IS NULL OR status_ponto = 'BRUTO')"
+            )
+
+        for col in presentes:
+            cursor.execute(f"ALTER TABLE pontos DROP COLUMN {col}")
+
+        conn.commit()
+        logger.info(f"[MIGRAÇÃO] Colunas duplicadas consolidadas e removidas de pontos: {', '.join(presentes)}.")
+    except Exception as e_rem:
+        logger.warning(f"Aviso ao consolidar/remover colunas duplicadas de pontos: {e_rem}")
 
 
 # Tabelas sincronizadas com a Nuvem (mantida em sincronia com SYNC_TABLES de nuvem_sync.py)
