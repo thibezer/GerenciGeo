@@ -1592,6 +1592,11 @@ def migrar_restricao_unicidade_banco_pontos(conn):
             SET status_correcao = 'CORRIGIDO' 
             WHERE status_ponto = 'CORRIGIDO' AND (status_correcao IS NULL OR status_correcao = 'BRUTO');
         """)
+        cursor.execute("""
+            UPDATE pontos 
+            SET status_ponto = 'CORRIGIDO' 
+            WHERE status_correcao = 'CORRIGIDO' AND (status_ponto IS NULL OR status_ponto = 'BRUTO');
+        """)
         conn.commit()
     except Exception as e_sync:
         logger.warning(f"Aviso ao sincronizar status dos pontos de vizinhos no init_db: {e_sync}")
