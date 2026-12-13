@@ -1,0 +1,230 @@
+{
+  "versao": 1,
+  "raizId": "n1",
+  "contador": 21,
+  "nos": {
+    "n1": {
+      "texto": "Pontos no Banco (GerenciGeo)",
+      "filhos": [
+        "n2",
+        "n6",
+        "n11",
+        "n15",
+        "n18"
+      ]
+    },
+    "n2": {
+      "texto": "1. Os 2 Trios de Coordenadas e Erros",
+      "filhos": [
+        "n3",
+        "n4",
+        "n5"
+      ],
+      "cor": "#3b82f6",
+      "nota": "A tabela pontos guarda 2 grupos de coordenadas e precisoes que convivem no mesmo registro.",
+      "icone": "📐",
+      "progresso": 100
+    },
+    "n6": {
+      "texto": "2. Por Onde Cada Ponto Entra",
+      "filhos": [
+        "n7",
+        "n8",
+        "n9",
+        "n10"
+      ],
+      "cor": "#06b6d4",
+      "nota": "Cada tela ou importador preenche os 2 trios de um jeito diferente.",
+      "icone": "📥",
+      "progresso": 100
+    },
+    "n11": {
+      "texto": "3. O que Acontece ao Ligar na Base",
+      "filhos": [
+        "n12",
+        "n13",
+        "n14"
+      ],
+      "cor": "#eab308",
+      "nota": "Translação 3D ECEF: atualiza o Trio 1 e preserva o erro original da caderneta no Trio 2.",
+      "icone": "🎯",
+      "progresso": 100
+    },
+    "n15": {
+      "texto": "4. Status e Marcador de Vizinho",
+      "filhos": [
+        "n16",
+        "n17"
+      ],
+      "cor": "#22c55e",
+      "nota": "Situacao das outras colunas que pareciam duplicadas na tabela pontos.",
+      "icone": "🏷️",
+      "progresso": 100
+    },
+    "n18": {
+      "texto": "5. Decisoes para Voce Tomar",
+      "filhos": [
+        "n19",
+        "n20",
+        "n21"
+      ],
+      "cor": "#ef4444",
+      "nota": "Proximas definicoes antes de qualquer nova alteracao.",
+      "icone": "📌",
+      "progresso": 0
+    },
+    "n3": {
+      "texto": "Trio 1: Final / Geografico",
+      "cor": "#3b82f6",
+      "nota": "Usado em mapas, exportacoes, documentos e na maioria dos cadastros.",
+      "icone": "🌍",
+      "campos": [
+        {
+          "rotulo": "Colunas",
+          "valor": "lat, lon, alt, sigma_lat, sigma_lon, sigma_alt"
+        },
+        {
+          "rotulo": "Exclusivo em",
+          "valor": "503 pontos so tem erro vertical aqui"
+        }
+      ],
+      "progresso": 100
+    },
+    "n4": {
+      "texto": "Trio 2: Campo Original / UTM",
+      "cor": "#3b82f6",
+      "nota": "Guarda a leitura bruta original vinda da caderneta de campo.",
+      "icone": "📍",
+      "campos": [
+        {
+          "rotulo": "Colunas",
+          "valor": "n_original, e_original, alt_original, sigma_n, sigma_e, sigma_z"
+        },
+        {
+          "rotulo": "Exclusivo em",
+          "valor": "573 pontos so tem erro vertical aqui"
+        }
+      ],
+      "progresso": 100
+    },
+    "n5": {
+      "texto": "Regra de Seguranca",
+      "cor": "#3b82f6",
+      "nota": "Nao apagar nenhuma das duas colunas de erro de altura: 503 pontos dependem de uma e 573 dependem da outra.",
+      "icone": "🔒",
+      "progresso": 100
+    },
+    "n7": {
+      "texto": "Caderneta TXT (RTK / Estatico)",
+      "cor": "#06b6d4",
+      "nota": "Preenche o Trio 2 (campo) e copia os mesmos valores iniciais para o Trio 1 (final).",
+      "icone": "🛰️",
+      "progresso": 100
+    },
+    "n8": {
+      "texto": "Manual, Memorial e Planilha SIGEF",
+      "cor": "#06b6d4",
+      "nota": "Preenchem somente o Trio 1 (Trio 2 fica vazio / NULL).",
+      "icone": "✍️",
+      "progresso": 100
+    },
+    "n9": {
+      "texto": "Vertices Virtuais e Vizinhos SIGEF",
+      "cor": "#06b6d4",
+      "nota": "Preenchem os 2 trios juntos com valores identicos.",
+      "icone": "✨",
+      "progresso": 100
+    },
+    "n10": {
+      "texto": "Compartilhar entre Matriculas",
+      "cor": "#06b6d4",
+      "nota": "Copia apenas o Trio 1 para a nova matricula.",
+      "icone": "🔗",
+      "progresso": 100
+    },
+    "n12": {
+      "texto": "Formula Atual de Translacao",
+      "cor": "#eab308",
+      "nota": "Se a base tiver erro gravado maior que zero, o erro final no Trio 1 aumenta em relacao ao Trio 2.",
+      "icone": "🧮",
+      "campos": [
+        {
+          "rotulo": "Conta",
+          "valor": "erro_final = raiz(erro_rover^2 + erro_base^2)"
+        }
+      ],
+      "progresso": 100
+    },
+    "n13": {
+      "texto": "Levantamentos Novos (15, 158, 160)",
+      "cor": "#22c55e",
+      "nota": "Bases salvas com erro 0,0 -> somar zero nao altera nada; Trio 1 fica igual ao Trio 2.",
+      "icone": "✅",
+      "progresso": 100
+    },
+    "n14": {
+      "texto": "Lev. 16 e 17 (59 pontos divergentes)",
+      "cor": "#ef4444",
+      "nota": "Unicos do banco onde Trio 1 != Trio 2 porque as bases B051509 e B052209 tinham erro 0,01m salvo.",
+      "icone": "⚠️",
+      "campos": [
+        {
+          "rotulo": "Lev. 16",
+          "valor": "G03 - Fazenda Serra dos Dourados (2 pts)"
+        },
+        {
+          "rotulo": "Lev. 17",
+          "valor": "G04 - Fazenda Douradina (57 pts)"
+        }
+      ],
+      "progresso": 0
+    },
+    "n16": {
+      "texto": "Status (BRUTO / CORRIGIDO)",
+      "cor": "#22c55e",
+      "nota": "status_ponto (oficial) e status_correcao (antigo) agora sincronizam nos dois sentidos ao abrir o banco e a tela le por uma regra unica.",
+      "icone": "🔄",
+      "campos": [
+        {
+          "rotulo": "No banco",
+          "valor": "100% igual nos 1.662 pontos"
+        }
+      ],
+      "progresso": 100
+    },
+    "n17": {
+      "texto": "Marcador de Vizinho",
+      "cor": "#22c55e",
+      "nota": "Nao e redundante: o campo camada_ciclo_vida ficou como CAMPO neles, entao ponto_vizinho e o unico que os identifica.",
+      "icone": "🧭",
+      "campos": [
+        {
+          "rotulo": "No banco",
+          "valor": "20 pontos marcados com ponto_vizinho = 1"
+        }
+      ],
+      "progresso": 100
+    },
+    "n19": {
+      "texto": "A) Base absoluta (nao somar erro)",
+      "cor": "#ef4444",
+      "nota": "Mudar a translacao para nunca somar erro da base (tratar base sempre como erro zero)?",
+      "icone": "1️⃣",
+      "progresso": 0
+    },
+    "n20": {
+      "texto": "B) Corrigir Lev. 16 e 17 (59 pts)",
+      "cor": "#ef4444",
+      "nota": "Deixar os 59 pontos antigos como estao ou corrigir a precisao deles?",
+      "icone": "2️⃣",
+      "progresso": 0
+    },
+    "n21": {
+      "texto": "C) Limpeza no Frontend (ordenacoes)",
+      "cor": "#ef4444",
+      "nota": "Voltar para enxugar as ordenacoes repetidas na mesa de trabalho, aprovando caso a caso?",
+      "icone": "3️⃣",
+      "progresso": 0
+    }
+  }
+}
