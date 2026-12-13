@@ -402,10 +402,6 @@ def corrigir_rovers_em_bloco(levantamento_id: int, base_id: int) -> int:
         with DatabaseManager() as conn:
             cursor = conn.cursor()
             
-            sig_base_lat = base["sigma_lat"] or 0.0
-            sig_base_lon = base["sigma_lon"] or 0.0
-            sig_base_alt = base["sigma_alt"] or 0.0
-            
             for r in rovers:
                 if not r["e_original"] or not r["n_original"]:
                     continue
@@ -429,14 +425,14 @@ def corrigir_rovers_em_bloco(levantamento_id: int, base_id: int) -> int:
                     # D. Converte ECEF corrigido para Geodésico corrigido
                     lat_corr, lon_corr, alt_corr = ecef_to_geodesic(x_corr, y_corr, z_corr)
                     
-                    # E. Propagação de Incertezas
+                    # E. Precisões originais preservadas (base absoluta não propaga erro sobre o rover)
                     sig_n_val = float(r["sigma_n"]) if r.get("sigma_n") is not None else 0.0
                     sig_e_val = float(r["sigma_e"]) if r.get("sigma_e") is not None else 0.0
                     sig_z_val = float(r["sigma_z"]) if r.get("sigma_z") is not None else 0.0
                     
-                    sig_lat_prop = math.sqrt(sig_n_val**2 + sig_base_lat**2)
-                    sig_lon_prop = math.sqrt(sig_e_val**2 + sig_base_lon**2)
-                    sig_alt_prop = math.sqrt(sig_z_val**2 + sig_base_alt**2)
+                    sig_lat_prop = sig_n_val
+                    sig_lon_prop = sig_e_val
+                    sig_alt_prop = sig_z_val
                     
                     # F. Converte de volta para UTM e calcula deltas
                     transformer_to_utm = get_transformer("epsg:4674", f"epsg:{epsg_utm}", always_xy=True)

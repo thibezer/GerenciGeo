@@ -107,5 +107,47 @@ class TestPropagacaoBaseBloco(unittest.TestCase):
             if os.path.exists(tmp_path):
                 os.remove(tmp_path)
 
+    def test_base_absoluta_nao_altera_sigmas_do_rover_na_translacao(self):
+        with DatabaseManager() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                INSERT INTO pontos (
+                    levantamento_id, matricula_id, nome_vertice, tipo_ponto,
+                    e_original, n_original, alt_original, lat, lon, alt,
+                    sigma_n, sigma_e, sigma_z, status_ponto, arquivo_origem
+                )
+                VALUES (?, ?, 'B0202', 'B', 244238.2521, 7351557.4404, 324.9632, -23.927204, -53.512635, 324.9632,
+                        0.005, 0.005, 0.010, 'CORRIGIDO', 'caderneta_sigmas.txt')
+            """, (self.lev_id, self.mat_id))
+            base_id = cursor.lastrowid
+
+            cursor.execute("""
+                INSERT INTO pontos (
+                    levantamento_id, matricula_id, nome_vertice, tipo_ponto,
+                    e_original, n_original, alt_original, lat, lon, alt,
+                    sigma_n, sigma_e, sigma_z, status_ponto, arquivo_origem
+                )
+                VALUES (?, ?, 'pt_sig', 'P', 244156.0117, 7351537.0072, 331.9784, -23.927375, -53.513446, 331.9784,
+                        0.007, 0.008, 0.017, 'BRUTO', 'caderneta_sigmas.txt')
+            """, (self.lev_id, self.mat_id))
+            rov_id = cursor.lastrowid
+            conn.commit()
+
+        res = atualizar_ponto_geodesico(base_id, {
+            "n_corrigido": 7351558.064,
+            "e_corrigido": 244238.429,
+            "status_ponto": "CORRIGIDO"
+        })
+        self.assertTrue(res.get("success"), f"Falha ao atualizar base: {res}")
+
+        rov = execute_query("SELECT * FROM pontos WHERE id = ?", params=(rov_id,), fetch_one=True)
+        self.assertAlmostEqual(rov["sigma_n"], 0.007, places=6)
+        self.assertAlmostEqual(rov["sigma_e"], 0.008, places=6)
+        self.assertAlmostEqual(rov["sigma_z"], 0.017, places=6)
+        if "sigma_lat" in rov.keys():
+            self.assertAlmostEqual(rov["sigma_lat"], 0.007, places=6)
+            self.assertAlmostEqual(rov["sigma_lon"], 0.008, places=6)
+            self.assertAlmostEqual(rov["sigma_alt"], 0.017, places=6)
+
 if __name__ == '__main__':
     unittest.main()
