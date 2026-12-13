@@ -9,10 +9,9 @@
  * acerto de clique) usa `coordenadaPonto`.
  */
 
-export interface CoordenadaPonto {
-  lat: number;
-  lon: number;
-}
+import type { Ponto } from '../../types';
+
+export type CoordenadaPonto = Required<Pick<Ponto, 'lat' | 'lon'>>;
 
 const valido = (v: any): boolean => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v)) && Number(v) !== 0;
 

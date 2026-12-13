@@ -4,6 +4,7 @@
  */
 import type { Ponto as PontoApp } from '../types';
 import type { Ponto as PontoPainel } from '../views/mesa_trabalho/painel_propriedades_helpers';
+import type { CoordenadaPonto } from '../views/mesa_trabalho/coordenadas_mapa';
 import type { Ponto2D } from '../utils/previewGeometria';
 import type { PontoTopografico } from './verticesVirtuais';
 
@@ -24,3 +25,6 @@ export type TravaPainelOrdem = Garantir<Igual<PontoPainel['ordem_caminhamento'],
 // Ponto2D = par este/norte do PontoTopografico.
 export type TravaPonto2D = Garantir<Igual<Ponto2D, { este: number; norte: number }>>;
 export type TravaPontoTopograficoTemPonto2D = Garantir<PontoTopografico extends Ponto2D ? true : false>;
+
+// CoordenadaPonto = par lat/lon obrigatório do Ponto oficial.
+export type TravaCoordenadaPonto = Garantir<Igual<CoordenadaPonto, { lat: number; lon: number }>>;
