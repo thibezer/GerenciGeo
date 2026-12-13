@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compararPorOrdem, compararPontosTabela, ORDEM_SEM_VALOR } from '../src/utils/ordemPontos';
+import { compararPorOrdem, compararPontosTabela, compararPorOrdemPositiva, ORDEM_SEM_VALOR } from '../src/utils/ordemPontos';
 
 // Expressão antiga, repetida em ordenador_context.ts (5x) e ordenador_storage.ts (1x).
 const legado = (a: any, b: any) => (a.ordem_caminhamento ?? 999999) - (b.ordem_caminhamento ?? 999999);
@@ -91,4 +91,22 @@ test('Ordem tabela: nome_vertice ausente em ponto ignorado não quebra a ordena�
   const antigo = [...lista].sort(legadoTabela).map(p => p.id);
   const novo = [...lista].sort(compararPontosTabela).map(p => p.id);
   assert.deepEqual(novo, antigo);
+});
+
+test('Ordem positiva (KML/offset/virtuais): zero, null, undefined e inválidos vão para o fim', () => {
+  const legadoOr = (a: any, b: any) => (a.ordem_caminhamento || 999999) - (b.ordem_caminhamento || 999999);
+  const entrada = [
+    { id: 1, ordem_caminhamento: 0 },
+    { id: 2, ordem_caminhamento: 3 },
+    { id: 3, ordem_caminhamento: null },
+    { id: 4, ordem_caminhamento: 1 },
+    { id: 5, ordem_caminhamento: undefined },
+    { id: 6, ordem_caminhamento: 2 },
+    { id: 7, ordem_caminhamento: '' },
+  ] as any[];
+
+  const esperadoOr = [...entrada].sort(legadoOr).map(p => p.id);
+  const obtido = [...entrada].sort(compararPorOrdemPositiva).map(p => p.id);
+  assert.deepEqual(obtido, esperadoOr);
+  assert.deepEqual(obtido, [4, 6, 2, 1, 3, 5, 7]);
 });

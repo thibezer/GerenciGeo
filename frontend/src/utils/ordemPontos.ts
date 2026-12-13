@@ -11,6 +11,21 @@ export const compararPorOrdem = (
   b: { ordem_caminhamento?: number | null }
 ): number => (a.ordem_caminhamento ?? ORDEM_SEM_VALOR) - (b.ordem_caminhamento ?? ORDEM_SEM_VALOR);
 
+/**
+ * Comparador por `ordem_caminhamento` positiva: `null`, `undefined`, `0`, vazio ou não positivo
+ * vão para o fim (`ORDEM_SEM_VALOR`).
+ */
+export const compararPorOrdemPositiva = (
+  a: { ordem_caminhamento?: number | string | null },
+  b: { ordem_caminhamento?: number | string | null }
+): number => {
+  const na = Number(a.ordem_caminhamento);
+  const nb = Number(b.ordem_caminhamento);
+  const va = Number.isFinite(na) && na > 0 ? na : ORDEM_SEM_VALOR;
+  const vb = Number.isFinite(nb) && nb > 0 ? nb : ORDEM_SEM_VALOR;
+  return va - vb;
+};
+
 const ehIgnoradoOuBase = (p: {
   ignorar_poligono?: number | boolean | null;
   tipo_ponto?: string | null;

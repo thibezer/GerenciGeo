@@ -8,6 +8,7 @@
  */
 
 import { showToast } from '../../utils';
+import { compararPorOrdemPositiva } from '../../utils/ordemPontos';
 import type { MesaTrabalhoContext } from './mesa_trabalho_context';
 import { importarDoCADClipboard as importarDoCADClipboardImpl } from './sincronizacao_cad_modal';
 import { pontoCorrigido, statusPonto } from './status_ponto';
@@ -297,7 +298,7 @@ export function exportarParaKML(ctx: MesaTrabalhoContext): void {
 
   const perimetro = pontosExport
     .filter(p => p.ignorar_poligono !== 1 && p.tipo_ponto !== 'B' && p.tipo !== 'B')
-    .sort((a, b) => (a.ordem_caminhamento || 999999) - (b.ordem_caminhamento || 999999));
+    .sort(compararPorOrdemPositiva);
 
   let poligono = '';
   if (perimetro.length >= 3) {
