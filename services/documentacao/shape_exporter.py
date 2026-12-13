@@ -85,7 +85,6 @@ class ShapefileExporter:
         query_pontos = f"""
             SELECT id, nome_vertice, tipo_ponto, lat, lon, alt, 
                    lat_corrigido, lon_corrigido, alt_corrigido,
-                   sigma_lat, sigma_lon, sigma_alt,
                    sigma_n, sigma_e, sigma_z,
                    status_ponto, ordem_caminhamento
             FROM pontos
@@ -140,10 +139,10 @@ class ShapefileExporter:
                 logger.error(f"Erro ao projetar vértice {pt['nome_vertice']} para UTM Zone {zona_utm}S: {e_proj}")
                 continue
 
-            # Mapeia sigmas (incertezas)
-            sig_lat = pt["sigma_n"] if pt["sigma_n"] is not None else (pt["sigma_lat"] or 0.0)
-            sig_lon = pt["sigma_e"] if pt["sigma_e"] is not None else (pt["sigma_lon"] or 0.0)
-            sig_alt = pt["sigma_z"] if pt["sigma_z"] is not None else (pt["sigma_alt"] or 0.0)
+            # Mapeia sigmas (incertezas) a partir do trio canônico SIGEF
+            sig_lat = pt["sigma_n"] or 0.0
+            sig_lon = pt["sigma_e"] or 0.0
+            sig_alt = pt["sigma_z"] or 0.0
             
             p_proc = {
                 "nome": pt["nome_vertice"],

@@ -76,6 +76,9 @@ class PontoCreate(BaseModel):
     lat: float
     lon: float
     alt: float
+    sigma_n: Optional[float] = None
+    sigma_e: Optional[float] = None
+    sigma_z: Optional[float] = None
     sigma_lat: float = 0.0
     sigma_lon: float = 0.0
     sigma_alt: float = 0.0
@@ -1151,14 +1154,14 @@ def integrar_ponto_vizinho(id: int, pid: int, matricula_id: Optional[int] = None
                 INSERT INTO pontos (
                     levantamento_id, matricula_id, desenho_id, nome_vertice, tipo_ponto, lat, lon, alt,
                     n_original, e_original, alt_original, sigma_n, sigma_e, sigma_z,
-                    sigma_lat, sigma_lon, sigma_alt, status_ponto, status_correcao, metodo_posicionamento,
+                    status_ponto, metodo_posicionamento,
                     arquivo_origem, origem_homologada, confrontante_id, ponto_vizinho, ordem_caminhamento
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     id, matricula_id, desenho_id_alvo, p_viz["nome_vertice"], p_viz["tipo_ponto"], p_viz["lat"], p_viz["lon"], p_viz["alt"],
                     p_viz["n_original"], p_viz["e_original"], p_viz["alt_original"], p_viz["sigma_n"], p_viz["sigma_e"], p_viz["sigma_z"],
-                    p_viz["sigma_lat"], p_viz["sigma_lon"], p_viz["sigma_alt"], "CORRIGIDO", "CORRIGIDO", p_viz["metodo_posicionamento"],
+                    "CORRIGIDO", p_viz["metodo_posicionamento"],
                     p_viz["arquivo_origem"], 0, p_viz["confrontante_id"], 0, nova_ordem
                 )
             )
@@ -1346,10 +1349,10 @@ def sincronizar_cad_clipboard(id: int, payload: PayloadSincronizarCAD):
                         SET lat = ?, lon = ?, alt = ?,
                             lat_corrigido = ?, lon_corrigido = ?, alt_corrigido = ?,
                             tipo_ponto = ?,
-                            sigma_lat = CASE WHEN ? > 0 THEN ? ELSE sigma_lat END,
-                            sigma_lon = CASE WHEN ? > 0 THEN ? ELSE sigma_lon END,
-                            sigma_alt = CASE WHEN ? > 0 THEN ? ELSE sigma_alt END,
-                            status_ponto = 'CORRIGIDO', status_correcao = 'CORRIGIDO',
+                            sigma_n = CASE WHEN ? > 0 THEN ? ELSE sigma_n END,
+                            sigma_e = CASE WHEN ? > 0 THEN ? ELSE sigma_e END,
+                            sigma_z = CASE WHEN ? > 0 THEN ? ELSE sigma_z END,
+                            status_ponto = 'CORRIGIDO',
                             metodo_posicionamento = CASE WHEN ? != '' THEN ? ELSE metodo_posicionamento END,
                             confrontante_id = CASE WHEN ? IS NOT NULL THEN ? ELSE confrontante_id END,
                             ignorar_poligono = ?,
@@ -1387,9 +1390,9 @@ def sincronizar_cad_clipboard(id: int, payload: PayloadSincronizarCAD):
                         INSERT INTO pontos (
                             levantamento_id, matricula_id, desenho_id, nome_vertice, tipo_ponto, lat, lon, alt,
                             lat_corrigido, lon_corrigido, alt_corrigido,
-                            sigma_lat, sigma_lon, sigma_alt, ordem_caminhamento, status_ponto, status_correcao,
+                            sigma_n, sigma_e, sigma_z, ordem_caminhamento, status_ponto,
                             metodo_posicionamento, confrontante_id, ignorar_poligono
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CORRIGIDO', 'CORRIGIDO', ?, ?, ?)
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CORRIGIDO', ?, ?, ?)
                         """,
                         (id, target_mat_id, target_des_id, id_vertice, tipo_final, lat, lon, z, lat, lon, z,
                          sig_val, sig_val, sig_val, nova_ordem, metpos, confrontante_id, ignorar_poligono_val)

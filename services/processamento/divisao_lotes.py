@@ -40,7 +40,7 @@ def _obter_pontos_perimetro_matricula(levantamento_id: int, matricula_id: int, d
         SELECT id, levantamento_id, matricula_id, desenho_id, nome_vertice, tipo_ponto,
                lat, lon, alt, lat_corrigido, lon_corrigido, alt_corrigido,
                e_original, n_original, alt_original, e_corrigido, n_corrigido,
-               fuso_utm, ordem_caminhamento, sigma_lat, sigma_lon, sigma_alt,
+               fuso_utm, ordem_caminhamento,
                sigma_e, sigma_n, sigma_z
         FROM pontos
         WHERE levantamento_id = ? AND desenho_id = ? AND tipo_ponto != 'B'
@@ -752,7 +752,7 @@ def executar_divisao_offset(
         for c in cortes
     ]
 
-    metodo_padrao = "PG1" if (pontos_originais[0].get("sigma_lat") or 0.0) > 0.0 else "MC1"
+    metodo_padrao = "PG1" if (pontos_originais[0].get("sigma_n") or 0.0) > 0.0 else "MC1"
 
     _garantir_tabela_snapshots()
     ids_afetados = [matricula_id] if ctx["tipo"] == "SIMPLES" else [ctx["mat_base"]["id"], ctx["mat_fundo"]["id"]]
@@ -838,14 +838,14 @@ def executar_divisao_offset(
                     levantamento_id, matricula_id, desenho_id, nome_vertice, tipo_ponto,
                     lat, lon, alt, lat_corrigido, lon_corrigido, alt_corrigido,
                     e_original, n_original, alt_original, e_corrigido, n_corrigido,
-                    fuso_utm, status_ponto, status_correcao, metodo_posicionamento,
-                    camada_ciclo_vida, sigma_e, sigma_n, sigma_z, sigma_lat, sigma_lon, sigma_alt
+                    fuso_utm, status_ponto, metodo_posicionamento,
+                    camada_ciclo_vida, sigma_e, sigma_n, sigma_z
                 ) VALUES (
                     ?, ?, ?, ?, 'V',
                     ?, ?, ?, ?, ?, ?,
                     ?, ?, ?, ?, ?,
-                    ?, 'CORRIGIDO', 'CORRIGIDO', 'PA1',
-                    'PERIMETRO', 0.05, 0.05, 0.10, 0.0000005, 0.0000005, 0.10
+                    ?, 'CORRIGIDO', 'PA1',
+                    'PERIMETRO', 0.05, 0.05, 0.10
                 )
                 """,
                 (

@@ -118,7 +118,7 @@ def reordenar_perimetro_matricula(levantamento_id: int, matricula_id: int) -> di
         # 1. Recupera todos os pontos cadastrados para o desenho da matrícula (ou avulsos)
         if desenho_id is None:
             query_pontos = """
-                SELECT id, nome_vertice, tipo_ponto, lat, lon, alt, ordem_caminhamento, sigma_lat
+                SELECT id, nome_vertice, tipo_ponto, lat, lon, alt, ordem_caminhamento, sigma_n
                 FROM pontos
                 WHERE levantamento_id = ? AND desenho_id IS NULL AND matricula_id IS NULL AND tipo_ponto != 'B' AND (ignorar_poligono IS NULL OR ignorar_poligono = 0)
                 ORDER BY CASE WHEN ordem_caminhamento IS NULL OR ordem_caminhamento = 0 THEN 999999 ELSE ordem_caminhamento END ASC, id ASC
@@ -127,7 +127,7 @@ def reordenar_perimetro_matricula(levantamento_id: int, matricula_id: int) -> di
             msg_erro = "O levantamento precisa de pelo menos 3 pontos avulsos com coordenadas para ordenar."
         else:
             query_pontos = """
-                SELECT id, nome_vertice, tipo_ponto, lat, lon, alt, ordem_caminhamento, sigma_lat
+                SELECT id, nome_vertice, tipo_ponto, lat, lon, alt, ordem_caminhamento, sigma_n
                 FROM pontos
                 WHERE levantamento_id = ? AND desenho_id = ? AND tipo_ponto != 'B' AND (ignorar_poligono IS NULL OR ignorar_poligono = 0)
                 ORDER BY CASE WHEN ordem_caminhamento IS NULL OR ordem_caminhamento = 0 THEN 999999 ELSE ordem_caminhamento END ASC, id ASC
@@ -253,7 +253,7 @@ def reordenar_perimetro_matricula(levantamento_id: int, matricula_id: int) -> di
                     
                         # D. Reconstroi a cadeia de segmentos herdando os metadados dos antigos
                         primeiro_pt = pontos_ordenados[0]
-                        metodo_padrao = "PG1" if (primeiro_pt.get("sigma_lat") or 0.0) > 0.0 else "MC1"
+                        metodo_padrao = "PG1" if (primeiro_pt.get("sigma_n") or 0.0) > 0.0 else "MC1"
 
                         query_insert_seg = f"""
                             INSERT INTO segmentos (
@@ -315,7 +315,7 @@ def corrigir_rovers_em_bloco(levantamento_id: int, base_id: int) -> int:
     
     # 1. Recupera as informações da Base
     row_base = execute_query(
-        "SELECT id, nome_vertice, lat, lon, alt, e_original, n_original, alt_original, sigma_lat, sigma_lon, sigma_alt, status_ponto, arquivo_origem, n_corrigido, e_corrigido, alt_corrigido FROM pontos WHERE id = ? AND levantamento_id = ?",
+        "SELECT id, nome_vertice, lat, lon, alt, e_original, n_original, alt_original, sigma_n, sigma_e, sigma_z, status_ponto, arquivo_origem, n_corrigido, e_corrigido, alt_corrigido FROM pontos WHERE id = ? AND levantamento_id = ?",
         params=(base_id, levantamento_id),
         fetch_one=True
     )
@@ -424,26 +424,18 @@ def corrigir_rovers_em_bloco(levantamento_id: int, base_id: int) -> int:
                     
                     # D. Converte ECEF corrigido para Geodésico corrigido
                     lat_corr, lon_corr, alt_corr = ecef_to_geodesic(x_corr, y_corr, z_corr)
-                    
-                    # E. Precisões originais preservadas (base absoluta não propaga erro sobre o rover)
-                    sig_n_val = float(r["sigma_n"]) if r.get("sigma_n") is not None else 0.0
-                    sig_e_val = float(r["sigma_e"]) if r.get("sigma_e") is not None else 0.0
-                    sig_z_val = float(r["sigma_z"]) if r.get("sigma_z") is not None else 0.0
-                    
-                    sig_lat_prop = sig_n_val
-                    sig_lon_prop = sig_e_val
-                    sig_alt_prop = sig_z_val
-                    
+
                     # F. Converte de volta para UTM e calcula deltas
                     transformer_to_utm = get_transformer("epsg:4674", f"epsg:{epsg_utm}", always_xy=True)
                     e_rover_corr, n_rover_corr = transformer_to_utm.transform(lon_corr, lat_corr)
-                    
+
                     dn = round((n_rover_corr - n_orig) * 1000, 2)
                     de = round((e_rover_corr - e_orig) * 1000, 2)
                     dh = round((alt_corr - alt_orig) * 1000, 2)
                     d3d = round(math.sqrt(dn**2 + de**2 + dh**2), 2)
 
-                    # G. Atualiza no banco (coordenadas geodésicas, canônicas UTM, deltas e vínculo com a base)
+                    # G. Atualiza no banco (coordenadas geodésicas, canônicas UTM, deltas e vínculo com a base;
+                    # sigmas originais em sigma_n/sigma_e/sigma_z são preservados pois a base é absoluta)
                     cursor.execute(
                         """
                         UPDATE pontos 
@@ -451,8 +443,7 @@ def corrigir_rovers_em_bloco(levantamento_id: int, base_id: int) -> int:
                             lat_corrigido = ?, lon_corrigido = ?, alt_corrigido = ?,
                             n_corrigido = ?, e_corrigido = ?,
                             delta_n = ?, delta_e = ?, delta_h = ?, delta_3d = ?,
-                            sigma_lat = ?, sigma_lon = ?, sigma_alt = ?,
-                            status_ponto = 'CORRIGIDO', status_correcao = 'CORRIGIDO',
+                            status_ponto = 'CORRIGIDO',
                             ponto_base_id = ?
                         WHERE id = ? AND levantamento_id = ?
                         """,
@@ -460,7 +451,6 @@ def corrigir_rovers_em_bloco(levantamento_id: int, base_id: int) -> int:
                          lat_corr, lon_corr, alt_corr,
                          round(n_rover_corr, 4), round(e_rover_corr, 4),
                          dn, de, dh, d3d,
-                         sig_lat_prop, sig_lon_prop, sig_alt_prop,
                          base_id, r["id"], levantamento_id)
                     )
                     total_corrigidos += 1
@@ -593,13 +583,11 @@ def reverter_rovers_para_bruto(levantamento_id: int, base_id: int) -> int:
                     UPDATE pontos
                     SET lat = ?, lon = ?, alt = ?,
                         lat_corrigido = NULL, lon_corrigido = NULL, alt_corrigido = NULL,
-                        sigma_lat = ?, sigma_lon = ?, sigma_alt = ?,
-                        status_ponto = 'BRUTO', status_correcao = 'BRUTO',
+                        status_ponto = 'BRUTO',
                         ponto_base_id = NULL, tipo_ponto = ?
                     WHERE id = ?
                     """,
                     (lat_bruta, lon_bruta, alt_bruta,
-                     sig_lat, sig_lon, sig_alt,
                      novo_tipo, r["id"])
                 )
                 total_revertidos += 1

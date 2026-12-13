@@ -47,7 +47,7 @@ def obter_pontos_apoio_db_lote(ponto_ids: List[int]):
         f"""
         SELECT id, nome_vertice, lat, lon, alt, lat_corrigido, lon_corrigido, alt_corrigido,
                e_corrigido, n_corrigido, e_original, n_original, alt_original,
-               sigma_e, sigma_n, sigma_z, sigma_lat, sigma_lon, sigma_alt, fuso_utm
+               sigma_e, sigma_n, sigma_z, fuso_utm
         FROM pontos WHERE id IN ({marcadores})
         """,
         params=tuple(ids_unicos),
@@ -75,9 +75,9 @@ def obter_pontos_apoio_db_lote(ponto_ids: List[int]):
                     400, f"Vértice '{p.get('nome_vertice')}' não possui coordenadas UTM ou geográficas válidas."
                 )
 
-        s_e = p.get("sigma_e") or p.get("sigma_lon") or 0.02
-        s_n = p.get("sigma_n") or p.get("sigma_lat") or 0.02
-        s_z = p.get("sigma_z") or p.get("sigma_alt") or 0.03
+        s_e = p.get("sigma_e") or 0.02
+        s_n = p.get("sigma_n") or 0.02
+        s_z = p.get("sigma_z") or 0.03
 
         pontos_map[pid] = PontoApoio(
             nome=p.get("nome_vertice") or f"P{p['id']}",
@@ -200,17 +200,17 @@ def inserir_vertice_virtual(levantamento_id: int, matricula_id: int, d: dict) ->
                 levantamento_id, matricula_id, desenho_id, nome_vertice, tipo_ponto,
                 lat, lon, alt, lat_corrigido, lon_corrigido, alt_corrigido,
                 n_corrigido, e_corrigido,
-                sigma_n, sigma_e, sigma_z, sigma_lat, sigma_lon, sigma_alt,
+                sigma_n, sigma_e, sigma_z,
                 fuso_utm, metodo_posicionamento,
-                status_ponto, status_correcao, camada_ciclo_vida, ignorar_poligono,
+                status_ponto, camada_ciclo_vida, ignorar_poligono,
                 ordem_caminhamento, confrontante_id
             ) VALUES (
                 ?, ?, ?, ?, 'V',
                 ?, ?, ?, ?, ?, ?,
                 ?, ?,
-                ?, ?, ?, ?, ?, ?,
+                ?, ?, ?,
                 ?, ?,
-                'CORRIGIDO', 'CORRIGIDO', 'CAMPO', 1,
+                'CORRIGIDO', 'CAMPO', 1,
                 ?, ?
             )
             """,
@@ -218,7 +218,6 @@ def inserir_vertice_virtual(levantamento_id: int, matricula_id: int, d: dict) ->
                 levantamento_id, matricula_id, des_id, nome_final,
                 lat_calc, lon_calc, d["altitude"], lat_calc, lon_calc, d["altitude"],
                 d["norte"], d["este"],
-                d["sigma_norte"], d["sigma_este"], d["sigma_altitude"],
                 d["sigma_norte"], d["sigma_este"], d["sigma_altitude"],
                 fuso, d["metodo"],
                 None, d.get("confrontante_id"),
@@ -298,17 +297,17 @@ def inserir_lote_vertices_virtuais(
                     levantamento_id, matricula_id, desenho_id, nome_vertice, tipo_ponto,
                     lat, lon, alt, lat_corrigido, lon_corrigido, alt_corrigido,
                     n_corrigido, e_corrigido, n_original, e_original, alt_original,
-                    sigma_n, sigma_e, sigma_z, sigma_lat, sigma_lon, sigma_alt,
+                    sigma_n, sigma_e, sigma_z,
                     fuso_utm, metodo_posicionamento,
-                    status_ponto, status_correcao, camada_ciclo_vida, ignorar_poligono,
+                    status_ponto, camada_ciclo_vida, ignorar_poligono,
                     ordem_caminhamento, confrontante_id
                 ) VALUES (
                     ?, ?, ?, ?, 'V',
                     ?, ?, ?, ?, ?, ?,
                     ?, ?, ?, ?, ?,
-                    ?, ?, ?, ?, ?, ?,
+                    ?, ?, ?,
                     ?, ?,
-                    'CORRIGIDO', 'CORRIGIDO', 'CAMPO', 1,
+                    'CORRIGIDO', 'CAMPO', 1,
                     ?, ?
                 )
                 """,
@@ -316,7 +315,6 @@ def inserir_lote_vertices_virtuais(
                     levantamento_id, matricula_id, des_id, nome_final,
                     lat_calc, lon_calc, v["altitude"], lat_calc, lon_calc, v["altitude"],
                     v["norte"], v["este"], v["norte"], v["este"], v["altitude"],
-                    v["sigma_norte"], v["sigma_este"], v["sigma_altitude"],
                     v["sigma_norte"], v["sigma_este"], v["sigma_altitude"],
                     fuso, v["metodo"],
                     None, confrontante_id

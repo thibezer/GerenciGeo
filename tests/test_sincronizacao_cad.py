@@ -92,7 +92,7 @@ class TestSincronizacaoCAD(unittest.TestCase):
         p_p = execute_query("SELECT * FROM pontos WHERE levantamento_id = ? AND nome_vertice = 'XRXR-P-0181'", params=(self.lev_id,), fetch_one=True)
         self.assertIsNotNone(p_p)
         self.assertEqual(p_p["tipo_ponto"], "P")
-        self.assertAlmostEqual(p_p["sigma_lat"], 0.02402580, places=6)
+        self.assertAlmostEqual(p_p["sigma_n"], 0.02402580, places=6)
 
         # XRXR-V-0112 deve ser 'V'
         p_v = execute_query("SELECT * FROM pontos WHERE levantamento_id = ? AND nome_vertice = 'XRXR-V-0112'", params=(self.lev_id,), fetch_one=True)

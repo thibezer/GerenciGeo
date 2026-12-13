@@ -1414,7 +1414,7 @@ async def importar_vizinho_csv(
                 (
                     id, None, pt["codigo_completo"], pt["tipo_ponto"], pt["lat"], pt["lon"], pt["altitude"],
                     pt["norte"], pt["este"], pt["altitude"], pt["sigma_n"], pt["sigma_e"], pt["sigma_z"],
-                    pt["sigma_n"], pt["sigma_e"], pt["sigma_z"], "CORRIGIDO", "CORRIGIDO", pt["metodo_posicionamento"],
+                    "CORRIGIDO", pt["metodo_posicionamento"],
                     filename, 0, confrontante_id, 1, dados_json
                 )
                 for pt in pontos_detetados
@@ -1425,9 +1425,9 @@ async def importar_vizinho_csv(
                 INSERT INTO pontos (
                     levantamento_id, matricula_id, nome_vertice, tipo_ponto, lat, lon, alt,
                     n_original, e_original, alt_original, sigma_n, sigma_e, sigma_z,
-                    sigma_lat, sigma_lon, sigma_alt, status_ponto, status_correcao, metodo_posicionamento,
+                    status_ponto, metodo_posicionamento,
                     arquivo_origem, origem_homologada, confrontante_id, ponto_vizinho, dados_vizinho_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 pontos_to_insert
             )
@@ -1487,7 +1487,7 @@ def get_pontos_vizinhos(id: int):
     try:
         query = """
             SELECT p.id, p.levantamento_id, p.nome_vertice, p.tipo_ponto, p.lat, p.lon, p.alt,
-                   p.sigma_lat, p.sigma_lon, p.sigma_alt, p.confrontante_id, p.dados_vizinho_json,
+                   p.sigma_n, p.sigma_e, p.sigma_z, p.confrontante_id, p.dados_vizinho_json,
                    COALESCE(pe.nome, 'Vizinho Desconhecido') as nome_confrontante,
                    COALESCE(c.nome_propriedade, 'Propriedade Vizinha') as nome_propriedade
             FROM pontos p

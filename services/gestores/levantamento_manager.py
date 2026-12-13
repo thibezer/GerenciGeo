@@ -75,7 +75,7 @@ def salvar_ordem_caminhamento(levantamento_id: int, matricula_id: int, pontos_or
 
                 # D. Resgata a nova lista de pontos na ordem atualizada (filtrando pontos extras marcados para ignorar no polígono e bases geodésicas)
                 cursor.execute(
-                    "SELECT id, nome_vertice, lat, lon, lat_corrigido, lon_corrigido, sigma_lat FROM pontos WHERE levantamento_id = ? AND desenho_id = ? AND tipo_ponto != 'B' AND (ignorar_poligono IS NULL OR ignorar_poligono = 0) ORDER BY CASE WHEN ordem_caminhamento IS NULL OR ordem_caminhamento = 0 THEN 999999 ELSE ordem_caminhamento END ASC, id ASC",
+                    "SELECT id, nome_vertice, lat, lon, lat_corrigido, lon_corrigido, sigma_n FROM pontos WHERE levantamento_id = ? AND desenho_id = ? AND tipo_ponto != 'B' AND (ignorar_poligono IS NULL OR ignorar_poligono = 0) ORDER BY CASE WHEN ordem_caminhamento IS NULL OR ordem_caminhamento = 0 THEN 999999 ELSE ordem_caminhamento END ASC, id ASC",
                     (levantamento_id, desenho_id)
                 )
                 rows = cursor.fetchall()
@@ -87,7 +87,7 @@ def salvar_ordem_caminhamento(levantamento_id: int, matricula_id: int, pontos_or
                 cruzamentos_detectados = detectar_autointersecoes_poligono([dict(r) for r in rows])
 
                 pts_ordenados_ids = [r["id"] for r in rows]
-                primeiro_pt_sigma = rows[0]["sigma_lat"] or 0.0
+                primeiro_pt_sigma = rows[0]["sigma_n"] or 0.0
                 metodo_padrao = "PG1" if primeiro_pt_sigma > 0.0 else "MC1"
 
                 # E. Recria de forma sequencial as polilinhas (ligando o de cima com o de baixo e o fechamento),
@@ -133,7 +133,7 @@ def recomputar_rover_apos_vinculo_base(ponto_id: int, novo_base_id: int, pt_anti
     """
     if novo_base_id:
         row_new_base = execute_query(
-            "SELECT lat, lon, alt, e_original, n_original, alt_original, sigma_lat, sigma_lon, sigma_alt, status_ponto, nome_vertice FROM pontos WHERE id = ?",
+            "SELECT lat, lon, alt, e_original, n_original, alt_original, sigma_n, sigma_e, sigma_z, status_ponto, nome_vertice FROM pontos WHERE id = ?",
             params=(novo_base_id,),
             fetch_one=True
         )
@@ -191,20 +191,15 @@ def recomputar_rover_apos_vinculo_base(ponto_id: int, novo_base_id: int, pt_anti
             # 4. Retroprojeta a coordenada ECEF corrigida para Geodésica no SIRGAS 2000
             lat_c, lon_c, alt_c = ecef_to_geodesic(x_rover_corr, y_rover_corr, z_rover_corr)
             
-            sig_lat_prop = pt_antigo["sigma_lat"] if pt_antigo.get("sigma_lat") is not None else (pt_antigo["sigma_n"] or 0.0)
-            sig_lon_prop = pt_antigo["sigma_lon"] if pt_antigo.get("sigma_lon") is not None else (pt_antigo["sigma_e"] or 0.0)
-            sig_alt_prop = pt_antigo["sigma_alt"] if pt_antigo.get("sigma_alt") is not None else (pt_antigo["sigma_z"] or 0.0)
-            
             execute_query(
                 """
                 UPDATE pontos 
                 SET lat = ?, lon = ?, alt = ?, 
                     lat_corrigido = ?, lon_corrigido = ?, alt_corrigido = ?,
-                    sigma_lat = ?, sigma_lon = ?, sigma_alt = ?,
                     status_ponto = 'CORRIGIDO' 
                 WHERE id = ?
                 """,
-                (lat_c, lon_c, alt_c, lat_c, lon_c, alt_c, sig_lat_prop, sig_lon_prop, sig_alt_prop, ponto_id),
+                (lat_c, lon_c, alt_c, lat_c, lon_c, alt_c, ponto_id),
                 commit=True
             )
         else:
@@ -673,7 +668,6 @@ def atualizar_ponto_geodesico(pid: int, data: dict) -> dict:
                 data["alt"] = float(alt_eff)
             if eh_base:
                 data["status_ponto"] = "CORRIGIDO"
-                data["status_correcao"] = "CORRIGIDO"
 
         # A.1. Valida e Prepara Tipo de Ponto ('M', 'P', 'V', 'B')
         tipo_ponto = data.get("tipo_ponto")
@@ -802,8 +796,8 @@ def atualizar_ponto_geodesico(pid: int, data: dict) -> dict:
         atualizar_coordenadas = False
         
         campos_permitidos = [
-            "lat", "lon", "alt", "sigma_lat", "sigma_lon", "sigma_alt",
-            "status_ponto", "status_correcao", "ignorar_poligono", "sequencia_travada_id",
+            "lat", "lon", "alt",
+            "status_ponto", "ignorar_poligono", "sequencia_travada_id",
             "n_corrigido", "e_corrigido", "alt_corrigido", "fuso_utm", "hemisferio",
             "codigo_sigef", "camada_ciclo_vida", "ponto_origem_id"
         ]
@@ -1191,11 +1185,11 @@ def vincular_ponto_matricula(levantamento_id: int, ponto_id: int, matricula_id: 
             query_insert = """
                 INSERT INTO pontos (
                     levantamento_id, matricula_id, desenho_id, nome_vertice, nome_original, tipo_ponto,
-                    lat, lon, alt, sigma_lat, sigma_lon, sigma_alt,
+                    lat, lon, alt, sigma_n, sigma_e, sigma_z,
                     n_original, e_original, alt_original, lat_corrigido, lon_corrigido, alt_corrigido,
                     n_corrigido, e_corrigido, fuso_utm, hemisferio,
                     delta_n, delta_e, delta_h, delta_3d,
-                    status_ponto, status_correcao, ponto_base_id, metodo_posicionamento,
+                    status_ponto, ponto_base_id, metodo_posicionamento,
                     arquivo_origem, camada_ciclo_vida, ponto_origem_id, ignorar_poligono
                 ) VALUES (
                     ?, ?, ?, ?, ?, ?,
@@ -1203,17 +1197,17 @@ def vincular_ponto_matricula(levantamento_id: int, ponto_id: int, matricula_id: 
                     ?, ?, ?, ?, ?, ?,
                     ?, ?, ?, ?,
                     ?, ?, ?, ?,
-                    ?, ?, ?, ?,
+                    ?, ?, ?,
                     ?, 'PERIMETRO', ?, 0
                 )
             """
             params_insert = (
                 levantamento_id, matricula_id, des_dest_id, nome_derivado, pt.get("nome_original") or pt["nome_vertice"], pt["tipo_ponto"],
-                pt.get("lat"), pt.get("lon"), pt.get("alt"), pt.get("sigma_lat"), pt.get("sigma_lon"), pt.get("sigma_alt"),
+                pt.get("lat"), pt.get("lon"), pt.get("alt"), pt.get("sigma_n"), pt.get("sigma_e"), pt.get("sigma_z"),
                 pt.get("n_original"), pt.get("e_original"), pt.get("alt_original"), pt.get("lat_corrigido"), pt.get("lon_corrigido"), pt.get("alt_corrigido"),
                 pt.get("n_corrigido"), pt.get("e_corrigido"), pt.get("fuso_utm") or 22, pt.get("hemisferio") or "S",
                 pt.get("delta_n"), pt.get("delta_e"), pt.get("delta_h"), pt.get("delta_3d"),
-                pt.get("status_ponto"), pt.get("status_correcao"), pt.get("ponto_base_id"), pt.get("metodo_posicionamento"),
+                pt.get("status_ponto"), pt.get("ponto_base_id"), pt.get("metodo_posicionamento"),
                 pt.get("arquivo_origem"), ponto_id
             )
             new_id = execute_query(query_insert, params=params_insert, commit=True)

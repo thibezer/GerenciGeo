@@ -59,7 +59,7 @@ class TxtGeodesicParser:
             return None
             
         query = """
-            SELECT id, nome_vertice, lat, lon, alt, sigma_lat, sigma_lon, sigma_alt
+            SELECT id, nome_vertice, lat, lon, alt, sigma_n, sigma_e, sigma_z
             FROM pontos 
             WHERE id = ? AND lat IS NOT NULL AND lat != 0.0
         """
@@ -545,9 +545,6 @@ class TxtGeodesicParser:
                 "lat": lat_corrigido,
                 "lon": lon_corrigido,
                 "alt": alt_corrigido,
-                "sigma_lat": sigma_lat_prop,
-                "sigma_lon": sigma_lon_prop,
-                "sigma_alt": sigma_alt_prop,
                 "ordem_caminhamento": None if tipo == "B" else ordem,
                 "ignorar_poligono": 1 if tipo == "B" else 0,
                 "n_original": p["n_original"],
@@ -562,7 +559,6 @@ class TxtGeodesicParser:
                 "status_ponto": status_ponto_final,
                 "ponto_base_id": self.base_escolhida_id,
                 "arquivo_origem": nome_arquivo,
-                "status_correcao": status_ponto_final,
                 "fuso_utm": zona_utm
             }
             pontos_processados.append(ponto_final)
@@ -648,12 +644,12 @@ class TxtGeodesicParser:
         ids_inseridos = []
         query = """
             INSERT INTO pontos (
-                levantamento_id, matricula_id, nome_vertice, nome_original, tipo_ponto, lat, lon, alt, 
-                sigma_lat, sigma_lon, sigma_alt, ordem_caminhamento,
+                levantamento_id, matricula_id, nome_vertice, nome_original, tipo_ponto, lat, lon, alt,
+                ordem_caminhamento,
                 n_original, e_original, alt_original, lat_corrigido, lon_corrigido, alt_corrigido,
                 sigma_n, sigma_e, sigma_z, status_ponto, ponto_base_id,
-                arquivo_origem, status_correcao, fuso_utm, ignorar_poligono
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                arquivo_origem, fuso_utm, ignorar_poligono
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """
         for p in pontos:
             nome_base = p.get("nome_original") or p["nome_vertice"]
@@ -690,11 +686,11 @@ class TxtGeodesicParser:
                     ignorar_pol = 1 if p["tipo_ponto"] == "B" else p.get("ignorar_poligono", 0)
                     cursor.execute(query, (
                         p["levantamento_id"], p["matricula_id"], p["nome_vertice"], p.get("nome_original", p["nome_vertice"]), p["tipo_ponto"],
-                        p["lat"], p["lon"], p["alt"], p["sigma_lat"], p["sigma_lon"], p["sigma_alt"],
+                        p["lat"], p["lon"], p["alt"],
                         p["ordem_caminhamento"], p["n_original"], p["e_original"], p["alt_original"],
                         p["lat_corrigido"], p["lon_corrigido"], p["alt_corrigido"],
                         p["sigma_n"], p["sigma_e"], p["sigma_z"], p["status_ponto"], p["ponto_base_id"],
-                        p["arquivo_origem"], p["status_correcao"], p.get("fuso_utm", 22),
+                        p["arquivo_origem"], p.get("fuso_utm", 22),
                         ignorar_pol
                     ))
                     ids_inseridos.append(cursor.lastrowid)
@@ -749,7 +745,7 @@ class TxtGeodesicParser:
 
         # Seleciona método padrão baseado no desvio do primeiro ponto perimetral
         primeiro_pt = pts_perimetro[0]
-        metodo_padrao = "PG1" if primeiro_pt.get("sigma_lat", 0.0) > 0.0 else "MC1"
+        metodo_padrao = "PG1" if (primeiro_pt.get("sigma_n") or 0.0) > 0.0 else "MC1"
         
         query_seg = """
             INSERT INTO segmentos (

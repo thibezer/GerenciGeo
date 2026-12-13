@@ -193,7 +193,7 @@ class ExportacaoService:
                    COALESCE(p.lat_corrigido, p.lat) AS lat,
                    COALESCE(p.lon_corrigido, p.lon) AS lon,
                    COALESCE(p.alt_corrigido, p.alt) AS alt,
-                   p.sigma_lat, p.sigma_lon, p.sigma_alt, p.sigma_e, p.sigma_n, p.sigma_z,
+                   p.sigma_e, p.sigma_n, p.sigma_z,
                    p.ordem_caminhamento, p.matricula_id, p.desenho_id, p.confrontante_id,
                    p.metodo_posicionamento,
                    COALESCE(c.nome, pe.nome, '') as pt_nome_confrontante,
@@ -262,8 +262,8 @@ class ExportacaoService:
                 "vertice": (p.get("codigo_sigef") or "").strip() or p["nome_vertice"], "matricula_id": p["matricula_id"], "desenho_id": p.get("desenho_id"), "tipo_ponto": p["tipo_ponto"],
                 "e": e_utm, "n": n_utm, "z": p["alt"] or 0.0, "norte": hemisferio_norte,
                 "zona": int((p["lon"] + 180) / 6) + 1,
-                "sigma_e": _sig("sigma_e", "sigma_lon"), "sigma_n": _sig("sigma_n", "sigma_lat"),
-                "sigma_z": _sig("sigma_z", "sigma_alt"),
+                "sigma_e": p.get("sigma_e") or 0.0, "sigma_n": p.get("sigma_n") or 0.0,
+                "sigma_z": p.get("sigma_z") or 0.0,
                 "confrontante": confrontante, "met_pos": met_pos, "tip_lim": tip_lim, "cns": cns, "matr": matr,
             })
         return linhas, zona_utm

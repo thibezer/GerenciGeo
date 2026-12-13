@@ -189,7 +189,7 @@ def persistir_pontos_homologados(cursor, id_levantamento: int, matricula_id: Opt
         if matricula_id:
             pontos_data.append((
                 id_levantamento, matricula_id, desenho_id, p.get("codigo_completo"), p.get("tipo_ponto"), p.get("lat"), p.get("lon"), p.get("altitude"),
-                p.get("sigma_e"), p.get("sigma_n"), p.get("sigma_z"), idx_ordem, 'CORRIGIDO', 'CORRIGIDO', p.get("metodo_posicionamento"), nome_planilha, 1
+                p.get("sigma_e"), p.get("sigma_n"), p.get("sigma_z"), idx_ordem, 'CORRIGIDO', p.get("metodo_posicionamento"), nome_planilha, 1
             ))
 
     if not skip_banco and banco_pontos_data:
@@ -212,7 +212,7 @@ def persistir_pontos_homologados(cursor, id_levantamento: int, matricula_id: Opt
         existentes_desenho = {(r[1], r[2]): r[0] for r in cursor.fetchall()}
 
         for row_pt in pontos_data:
-            # row_pt: (lev, mat, des, nome, tipo, lat, lon, alt, sig_e, sig_n, sig_z, ordem, st, stc, met, arq, orig_hom)
+            # row_pt: (lev, mat, des, nome, tipo, lat, lon, alt, sig_e, sig_n, sig_z, ordem, st, met, arq, orig_hom)
             chave = (row_pt[3], row_pt[4])
             pid_existente = existentes_desenho.get(chave)
             if pid_existente:
@@ -221,32 +221,31 @@ def persistir_pontos_homologados(cursor, id_levantamento: int, matricula_id: Opt
                     UPDATE pontos SET
                         desenho_id = ?,
                         lat = ?, lon = ?, alt = ?,
-                        sigma_lat = ?, sigma_lon = ?, sigma_alt = ?,
-                        ordem_caminhamento = ?, status_ponto = ?, status_correcao = ?,
+                        sigma_e = ?, sigma_n = ?, sigma_z = ?,
+                        ordem_caminhamento = ?, status_ponto = ?,
                         metodo_posicionamento = ?, arquivo_origem = ?, origem_homologada = ?
                     WHERE id = ?
                     """,
                     (desenho_id, row_pt[5], row_pt[6], row_pt[7], row_pt[8], row_pt[9], row_pt[10],
-                     row_pt[11], row_pt[12], row_pt[13], row_pt[14], row_pt[15], row_pt[16], pid_existente),
+                     row_pt[11], row_pt[12], row_pt[13], row_pt[14], row_pt[15], pid_existente),
                 )
             else:
                 cursor.execute(
                     """
                     INSERT INTO pontos 
                     (levantamento_id, matricula_id, desenho_id, nome_vertice, tipo_ponto, lat, lon, alt, 
-                     sigma_lat, sigma_lon, sigma_alt, ordem_caminhamento, status_ponto, status_correcao, metodo_posicionamento, arquivo_origem, origem_homologada)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     sigma_e, sigma_n, sigma_z, ordem_caminhamento, status_ponto, metodo_posicionamento, arquivo_origem, origem_homologada)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(levantamento_id, matricula_id, nome_vertice, tipo_ponto) DO UPDATE SET
                         desenho_id = excluded.desenho_id,
                         lat = excluded.lat,
                         lon = excluded.lon,
                         alt = excluded.alt,
-                        sigma_lat = excluded.sigma_lat,
-                        sigma_lon = excluded.sigma_lon,
-                        sigma_alt = excluded.sigma_alt,
+                        sigma_e = excluded.sigma_e,
+                        sigma_n = excluded.sigma_n,
+                        sigma_z = excluded.sigma_z,
                         ordem_caminhamento = excluded.ordem_caminhamento,
                         status_ponto = excluded.status_ponto,
-                        status_correcao = excluded.status_correcao,
                         metodo_posicionamento = excluded.metodo_posicionamento,
                         arquivo_origem = excluded.arquivo_origem,
                         origem_homologada = excluded.origem_homologada
@@ -861,7 +860,7 @@ def get_pontos_homologados_matricula(id: int, matricula_id: int):
         if des_id is not None:
             query = """
                 SELECT p.id, p.levantamento_id, p.matricula_id, p.desenho_id, p.nome_vertice as codigo_completo,
-                       p.tipo_ponto, p.lat, p.lon, p.alt as altitude, p.sigma_lat, p.sigma_lon, p.sigma_alt,
+                       p.tipo_ponto, p.lat, p.lon, p.alt as altitude, p.sigma_n, p.sigma_e, p.sigma_z,
                        p.ordem_caminhamento, p.status_ponto, p.metodo_posicionamento, p.arquivo_origem
                 FROM pontos p WHERE p.levantamento_id = ? AND p.desenho_id = ? AND p.origem_homologada = 1
                 ORDER BY CASE WHEN p.ordem_caminhamento IS NULL OR p.ordem_caminhamento = 0 THEN 999999 ELSE p.ordem_caminhamento END ASC, p.id ASC
@@ -870,7 +869,7 @@ def get_pontos_homologados_matricula(id: int, matricula_id: int):
 
         query = """
             SELECT p.id, p.levantamento_id, p.matricula_id, p.desenho_id, p.nome_vertice as codigo_completo,
-                   p.tipo_ponto, p.lat, p.lon, p.alt as altitude, p.sigma_lat, p.sigma_lon, p.sigma_alt,
+                   p.tipo_ponto, p.lat, p.lon, p.alt as altitude, p.sigma_n, p.sigma_e, p.sigma_z,
                    p.ordem_caminhamento, p.status_ponto, p.metodo_posicionamento, p.arquivo_origem
             FROM pontos p WHERE p.levantamento_id = ? AND p.matricula_id = ? AND p.origem_homologada = 1
             ORDER BY CASE WHEN p.ordem_caminhamento IS NULL OR p.ordem_caminhamento = 0 THEN 999999 ELSE p.ordem_caminhamento END ASC, p.id ASC
@@ -1037,7 +1036,7 @@ def get_todos_pontos_homologados_levantamento(id: int):
     try:
         query = """
             SELECT p.id, p.levantamento_id, p.matricula_id, p.nome_vertice as codigo_completo,
-                   p.tipo_ponto, p.lat, p.lon, p.alt as altitude, p.sigma_lat, p.sigma_lon, p.sigma_alt,
+                   p.tipo_ponto, p.lat, p.lon, p.alt as altitude, p.sigma_n, p.sigma_e, p.sigma_z,
                    p.ordem_caminhamento, p.status_ponto, p.metodo_posicionamento, p.arquivo_origem as planilha_origem
             FROM pontos p WHERE p.levantamento_id = ? AND p.origem_homologada = 1
             ORDER BY p.matricula_id ASC, CASE WHEN p.ordem_caminhamento IS NULL OR p.ordem_caminhamento = 0 THEN 999999 ELSE p.ordem_caminhamento END ASC, p.id ASC

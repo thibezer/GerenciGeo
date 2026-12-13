@@ -220,14 +220,17 @@ def criar_ponto(levantamento_id: int, dados: dict) -> None:
         ordem = (max_ord + 1) if max_ord is not None else 1
 
     status_final = "CORRIGIDO" if tipo == 'V' else dados["status_ponto"]
+    sig_n = dados["sigma_n"] if dados.get("sigma_n") is not None else dados.get("sigma_lat", 0.0)
+    sig_e = dados["sigma_e"] if dados.get("sigma_e") is not None else dados.get("sigma_lon", 0.0)
+    sig_z = dados["sigma_z"] if dados.get("sigma_z") is not None else dados.get("sigma_alt", 0.0)
     execute_query(
         """
-        INSERT INTO pontos (levantamento_id, matricula_id, desenho_id, nome_vertice, tipo_ponto, lat, lon, alt, sigma_lat, sigma_lon, sigma_alt, ordem_caminhamento, status_ponto, status_correcao, ponto_base_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO pontos (levantamento_id, matricula_id, desenho_id, nome_vertice, tipo_ponto, lat, lon, alt, sigma_n, sigma_e, sigma_z, ordem_caminhamento, status_ponto, ponto_base_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         params=(
             levantamento_id, mat_id, desenho_id, dados["nome_vertice"], tipo, dados["lat"], dados["lon"], dados["alt"],
-            dados["sigma_lat"], dados["sigma_lon"], dados["sigma_alt"], ordem, status_final, status_final, dados.get("ponto_base_id")
+            sig_n, sig_e, sig_z, ordem, status_final, dados.get("ponto_base_id")
         ),
         commit=True
     )

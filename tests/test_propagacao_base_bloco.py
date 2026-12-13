@@ -144,10 +144,6 @@ class TestPropagacaoBaseBloco(unittest.TestCase):
         self.assertAlmostEqual(rov["sigma_n"], 0.007, places=6)
         self.assertAlmostEqual(rov["sigma_e"], 0.008, places=6)
         self.assertAlmostEqual(rov["sigma_z"], 0.017, places=6)
-        if "sigma_lat" in rov.keys():
-            self.assertAlmostEqual(rov["sigma_lat"], 0.007, places=6)
-            self.assertAlmostEqual(rov["sigma_lon"], 0.008, places=6)
-            self.assertAlmostEqual(rov["sigma_alt"], 0.017, places=6)
 
 if __name__ == '__main__':
     unittest.main()
