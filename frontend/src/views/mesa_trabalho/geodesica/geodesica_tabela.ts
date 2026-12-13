@@ -1,5 +1,6 @@
 import { API_BASE } from '../../../config';
 import { initIcons, showToast, escapeHtml } from '../../../utils';
+import { compararPontosTabela, ORDEM_SEM_VALOR } from '../../../utils/ordemPontos';
 import { renderAuditoriaTranslacaoHtml, obterCorArquivo } from '../mesa_trabalho_tabela';
 import { aplicarFiltrosMesa, bancoPontosDaMatricula, filtrarPorDesenhoAtivo, pertenceAoDesenhoAtivo } from '../pontos_visiveis';
 import { pontosParaMapa } from '../coordenadas_mapa';
@@ -108,17 +109,7 @@ export const renderTabelaMesaGeodesica = (ctx: MesaTrabalhoContext): void => {
   }
 
   // Calcula o mapa de ordem real estável de caminhamento antes de qualquer filtro
-  const pontosOrdenadosOriginal = [...pontosMat].sort((a, b) => {
-    const isIgnA = isIgnoradoOuBase(a) ? 1 : 0;
-    const isIgnB = isIgnoradoOuBase(b) ? 1 : 0;
-    if (isIgnA !== isIgnB) return isIgnB - isIgnA;
-    if (isIgnA === 1) return a.nome_vertice.localeCompare(b.nome_vertice);
-    const valA = a.ordem_caminhamento;
-    const valB = b.ordem_caminhamento;
-    const numA = Number(valA ?? 999999);
-    const numB = Number(valB ?? 999999);
-    return numA - numB;
-  });
+  const pontosOrdenadosOriginal = [...pontosMat].sort(compararPontosTabela);
 
   let seqReal = 1;
   const mapaOrdemReal = new Map<number, string | number>();
@@ -269,7 +260,7 @@ export const renderTabelaMesaGeodesica = (ctx: MesaTrabalhoContext): void => {
 
       return {
         ...p,
-        ordem_num: typeof ordemExibida === 'number' ? ordemExibida : 999999,
+        ordem_num: typeof ordemExibida === 'number' ? ordemExibida : ORDEM_SEM_VALOR,
         ordem_display: ordemExibida,
         // Nome exibido na coluna de identificação: código SIGEF (com fallback ao nome do vértice) ou nome do vértice
         nome_exibido: modoSigef ? (p.codigo_sigef || p.nome_vertice) : p.nome_vertice,

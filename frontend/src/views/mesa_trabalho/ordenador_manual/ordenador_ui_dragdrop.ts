@@ -1,4 +1,5 @@
 import type { MesaTrabalhoContext } from '../mesa_trabalho_context';
+import { compararPorOrdem } from '../../../utils/ordemPontos';
 import { pertenceAoDesenhoAtivo } from '../pontos_visiveis';
 
 export function configurarDragDropOrdenador(ctx: MesaTrabalhoContext, elReordenar: HTMLElement): void {
@@ -124,7 +125,7 @@ export function configurarDragDropOrdenador(ctx: MesaTrabalhoContext, elReordena
           p.tipo !== 'B' &&
           pertenceAoDesenhoAtivo(ctx, p)
         )
-        .sort((a, b) => Number(a.ordem_caminhamento ?? 999999) - Number(b.ordem_caminhamento ?? 999999));
+        .sort(compararPorOrdem);
 
       const arrastado = pontosPerimetro.find(p => p.id === pontoIdArrastado);
       if (arrastado) {

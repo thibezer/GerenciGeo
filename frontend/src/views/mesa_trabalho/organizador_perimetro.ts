@@ -1,4 +1,5 @@
 import type { MesaTrabalhoContext } from './mesa_trabalho_context';
+import { compararPontosTabela } from '../../utils/ordemPontos';
 import { bancoPontosDaMatricula, filtrarPorDesenhoAtivo, pertenceAoDesenhoAtivo } from './pontos_visiveis';
 import { pontoCorrigido } from './status_ponto';
 
@@ -37,17 +38,7 @@ export const renderTabelaOrganizadorPerimetro = (ctx: MesaTrabalhoContext) => {
   }
 
   // Calcula o mapa de ordem real estável de caminhamento antes de qualquer filtro
-  const pontosOrdenadosOriginal = [...pontosMat].sort((a, b) => {
-    const isIgnA = isIgnoradoOuBase(a) ? 1 : 0;
-    const isIgnB = isIgnoradoOuBase(b) ? 1 : 0;
-    if (isIgnA !== isIgnB) return isIgnB - isIgnA;
-    if (isIgnA === 1) return (a.nome_vertice || '').localeCompare(b.nome_vertice || '');
-    const valA = a.ordem_caminhamento;
-    const valB = b.ordem_caminhamento;
-    const numA = Number(valA ?? 999999);
-    const numB = Number(valB ?? 999999);
-    return numA - numB;
-  });
+  const pontosOrdenadosOriginal = [...pontosMat].sort(compararPontosTabela);
 
   let seqReal = 1;
   const mapaOrdemReal = new Map<number, string | number>();

@@ -1,5 +1,6 @@
 import { API_BASE } from '../../../config';
 import { initIcons, customAlert, customConfirm, customPrompt, showToast } from '../../../utils';
+import { compararPorOrdem } from '../../../utils/ordemPontos';
 import { pertenceAoDesenhoAtivo } from '../pontos_visiveis';
 import type { MesaTrabalhoContext } from '../mesa_trabalho_context';
 
@@ -17,13 +18,7 @@ export function configurarAcoesOrdenador(ctx: MesaTrabalhoContext): void {
 
       const todosPontos = ctx.obterPontosParaOrdenacao();
       const pontosMatValidos = todosPontos.filter(p => p.ignorar_poligono !== 1 && p.tipo_ponto !== 'B' && p.tipo !== 'B');
-      pontosMatValidos.sort((a, b) => {
-        const valA = a.ordem_caminhamento;
-        const valB = b.ordem_caminhamento;
-        const numA = Number(valA ?? 999999);
-        const numB = Number(valB ?? 999999);
-        return numA - numB;
-      });
+      pontosMatValidos.sort(compararPorOrdem);
 
       const indices = pIds
         .map(pid => pontosMatValidos.findIndex(p => String(p.id) === String(pid)))
@@ -316,13 +311,7 @@ export function configurarAcoesOrdenador(ctx: MesaTrabalhoContext): void {
           p.tipo !== 'B' &&
           pertenceAoDesenhoAtivo(ctx, p)
         );
-        pontosMat.sort((a, b) => {
-          const valA = a.ordem_caminhamento;
-          const valB = b.ordem_caminhamento;
-          const numA = Number(valA ?? 999999);
-          const numB = Number(valB ?? 999999);
-          return numA - numB;
-        });
+        pontosMat.sort(compararPorOrdem);
 
         const pontosOrdem = pontosMat.map((p, index) => ({
           id: p.id,

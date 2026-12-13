@@ -1,4 +1,5 @@
 import { initIcons, escapeHtml } from '../../../utils';
+import { compararPorOrdem } from '../../../utils/ordemPontos';
 import { pertenceAoDesenhoAtivo } from '../pontos_visiveis';
 import type { MesaTrabalhoContext } from '../mesa_trabalho_context';
 
@@ -16,13 +17,7 @@ export function renderizarCardsOrdenador(ctx: MesaTrabalhoContext): void {
       pertenceAoDesenhoAtivo(ctx, p)
     );
 
-    pontosMatCompleto.sort((a, b) => {
-      const valA = a.ordem_caminhamento;
-      const valB = b.ordem_caminhamento;
-      const numA = Number(valA ?? 999999);
-      const numB = Number(valB ?? 999999);
-      return numA - numB;
-    });
+    pontosMatCompleto.sort(compararPorOrdem);
 
     const totalPontos = pontosMatCompleto.length;
 
