@@ -1,14 +1,11 @@
 import { showToast } from '../../utils';
+import type { Ponto } from '../../types';
 import type { MesaTrabalhoContext } from './mesa_trabalho_context';
 
-export interface PontoSnapshot {
-  id: number;
+export interface PontoSnapshot extends Pick<Ponto, 'id' | 'tipo_ponto' | 'tipo' | 'nome_vertice'> {
   ordem_caminhamento?: number | null;
   ignorar_poligono?: number | null;
   sequencia_travada_id?: string | null;
-  tipo_ponto?: string;
-  tipo?: string;
-  nome_vertice?: string;
   matricula_id?: number | null;
 }
 
