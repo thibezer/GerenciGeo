@@ -31,7 +31,6 @@ export const renderTabelaOrganizadorPerimetro = (ctx: MesaTrabalhoContext) => {
       sigma_e: bp.sigma_e || 0.05,
       sigma_n: bp.sigma_n || 0.05,
       sigma_z: bp.sigma_z || 0.08,
-      status_correcao: 'CORRIGIDO',
       status_ponto: 'CORRIGIDO',
       arquivo_origem: bp.planilha_origem || 'Planilha SIGEF / INCRA'
     }));

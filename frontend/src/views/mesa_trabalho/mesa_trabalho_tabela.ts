@@ -21,13 +21,9 @@ interface Ponto extends PontoApp {
   lat_corrigido?: number;
   lon_corrigido?: number;
   alt_corrigido?: number;
-  sigma_lat?: number;
-  sigma_lon?: number;
-  sigma_alt?: number;
   sigma_e?: number;
   sigma_n?: number;
   sigma_z?: number;
-  status_correcao?: string;
   status_ponto?: string;
   ponto_vizinho?: number;
 }

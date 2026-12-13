@@ -209,29 +209,29 @@ export function construirCategoriasVertice(params: ParametrosCategoriasVertice):
         {
           id: 'sigma_e',
           rotulo: 'Sigma E (σE)',
-          tipo: isDisabled ? 'readonly' : 'numero',
+          tipo: 'readonly',
           valor: p.sigma_e ?? 0.05,
           casasDecimais: 3,
           unidade: 'm',
-          somenteLeitura: isDisabled
+          somenteLeitura: true
         },
         {
           id: 'sigma_n',
           rotulo: 'Sigma N (σN)',
-          tipo: isDisabled ? 'readonly' : 'numero',
+          tipo: 'readonly',
           valor: p.sigma_n ?? 0.05,
           casasDecimais: 3,
           unidade: 'm',
-          somenteLeitura: isDisabled
+          somenteLeitura: true
         },
         {
           id: 'sigma_z',
           rotulo: 'Sigma Z (σH)',
-          tipo: isDisabled ? 'readonly' : 'numero',
-          valor: p.sigma_z ?? p.sigma_alt ?? 0.08,
+          tipo: 'readonly',
+          valor: p.sigma_z ?? 0.08,
           casasDecimais: 3,
           unidade: 'm',
-          somenteLeitura: isDisabled
+          somenteLeitura: true
         },
         {
           id: 'resultante_mm',

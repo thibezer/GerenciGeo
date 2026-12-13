@@ -17,7 +17,6 @@ import type { Ponto as PontoApp } from '../../types';
 export interface Ponto extends Omit<PontoApp, 'lat' | 'lon' | 'confrontante_id' | 'matricula_id'> {
   ponto_nome?: string;
   arquivo_nome?: string;
-  status_correcao?: string;
   status_ponto?: string;
   lat?: number | null;
   lon?: number | null;
@@ -33,9 +32,6 @@ export interface Ponto extends Omit<PontoApp, 'lat' | 'lon' | 'confrontante_id' 
   sigma_e?: number | null;
   sigma_n?: number | null;
   sigma_z?: number | null;
-  sigma_alt?: number | null;
-  sigma_lat?: number | null;
-  sigma_lon?: number | null;
   ponto_vizinho?: number;
   confrontante_id?: number | null;
   ponto_base_id?: number | null;

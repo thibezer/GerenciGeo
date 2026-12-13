@@ -60,15 +60,6 @@ export function salvarPontoDebounced(
     case 'lon':
       pendingPontoUpdates.lon = parseNumberOrNull(novoValor);
       break;
-    case 'sigma_e':
-      pendingPontoUpdates.sigma_e = parseNumberOrNull(novoValor);
-      break;
-    case 'sigma_n':
-      pendingPontoUpdates.sigma_n = parseNumberOrNull(novoValor);
-      break;
-    case 'sigma_z':
-      pendingPontoUpdates.sigma_z = parseNumberOrNull(novoValor);
-      break;
     case 'metodo_posicionamento':
       pendingPontoUpdates.metodo_posicionamento = String(novoValor ?? '').trim();
       break;

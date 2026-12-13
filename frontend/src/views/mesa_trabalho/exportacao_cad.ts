@@ -131,7 +131,7 @@ export function gerarPayloadCAD(pontos: any[], ctx: MesaTrabalhoContext): string
     const tipo = (p.tipo_ponto || p.tipo || 'P').toUpperCase();
     const bloco = resolverBlocoCAD(tipo);
     const nome = sanitizarParaCAD(p.nome_vertice || '');
-    const sigma = p.sigma_lat || p.sigma_e || 0.0;
+    const sigma = p.sigma_n || p.sigma_e || 0.0;
     
     // Recupera dados do segmento para método e limite (normalizado via String)
     let metodo = '';
