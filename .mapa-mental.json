@@ -508,27 +508,27 @@
     },
     "n49": {
       "texto": "Lev. 16 e 17 (59 pontos divergentes)",
-      "cor": "#ef4444",
-      "nota": "Unicos pontos com sigma_alt != sigma_z porque as bases B051509 e B052209 tinham erro 0,01m gravado. Decidir se mantem, zera erro da base ou ajusta geoprocessamento.py.",
+      "cor": "#22c55e",
+      "nota": "CONCLUIDO: 59 pontos corrigidos ao milimetro e base absoluta ativa em geoprocessamento.py.",
       "icone": "⚠️",
       "tags": [
         "decisao",
         "levantamento-16",
         "levantamento-17"
       ],
-      "progresso": 0
+      "progresso": 100
     },
     "n50": {
       "texto": "Padronizar Entrada Limpa de Novos Pontos",
-      "cor": "#ef4444",
-      "nota": "Manter os 2 trios no banco; avaliar se translacao deve parar de propagar erro da base (base absoluta = 0) e garantir que toda entrada preencha de forma consistente.",
+      "cor": "#22c55e",
+      "nota": "CONCLUIDO: colunas sigma_lat/lon/alt e status_correcao consolidadas e removidas (SQLite + MySQL); sigmas somente leitura na UI.",
       "icone": "🛡️",
       "tags": [
         "decisao",
         "entrada",
         "padrao"
       ],
-      "progresso": 50
+      "progresso": 100
     },
     "n40": {
       "texto": "2 Trios de Coordenadas e Erros",

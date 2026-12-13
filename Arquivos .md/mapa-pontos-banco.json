@@ -109,8 +109,8 @@
     },
     "n5": {
       "texto": "Regra de Seguranca",
-      "cor": "#3b82f6",
-      "nota": "Nao apagar nenhuma das duas colunas de erro de altura: 503 pontos dependem de uma e 573 dependem da outra.",
+      "cor": "#22c55e",
+      "nota": "CONCLUIDO: valores consolidados em sigma_n/sigma_e/sigma_z sem perda (1.662 pontos), colunas legadas sigma_lat/lon/alt removidas e sigmas travados como somente leitura na UI.",
       "icone": "🔒",
       "progresso": 100
     },
@@ -182,7 +182,7 @@
     "n16": {
       "texto": "Status (BRUTO / CORRIGIDO)",
       "cor": "#22c55e",
-      "nota": "status_ponto (oficial) e status_correcao (antigo) agora sincronizam nos dois sentidos ao abrir o banco e a tela le por uma regra unica.",
+      "nota": "CONCLUIDO: coluna status_correcao removida do SQLite e MySQL; apenas status_ponto mantida.",
       "icone": "🔄",
       "campos": [
         {
@@ -207,17 +207,17 @@
     },
     "n19": {
       "texto": "A) Base absoluta (nao somar erro)",
-      "cor": "#ef4444",
-      "nota": "Mudar a translacao para nunca somar erro da base (tratar base sempre como erro zero)?",
+      "cor": "#22c55e",
+      "nota": "CONCLUIDO: geoprocessamento.py nao propaga mais erro da base na translacao (+ teste).",
       "icone": "1️⃣",
-      "progresso": 0
+      "progresso": 100
     },
     "n20": {
       "texto": "B) Corrigir Lev. 16 e 17 (59 pts)",
-      "cor": "#ef4444",
-      "nota": "Deixar os 59 pontos antigos como estao ou corrigir a precisao deles?",
+      "cor": "#22c55e",
+      "nota": "CONCLUIDO: 59 pontos restaurados ao milimetro e 3 bases antigas zeradas; 0 divergencias.",
       "icone": "2️⃣",
-      "progresso": 0
+      "progresso": 100
     },
     "n21": {
       "texto": "C) Limpeza no Frontend (ordenacoes)",

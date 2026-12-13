@@ -215,8 +215,7 @@ CREATE TABLE IF NOT EXISTS pontos (
     matricula_id INTEGER NOT NULL,
     nome_vertice TEXT NOT NULL,
     tipo_ponto TEXT NOT NULL, -- 'M' (Marco), 'P' (Ponto), 'V' (Vértice Virtual), 'B' (Base de Campo) [63, 136]
-    status_ponto TEXT CHECK(status_ponto IN ('BRUTO', 'CORRIGIDO')) DEFAULT 'BRUTO', -- Estado de rover [86]
-    status_correcao TEXT CHECK(status_correcao IN ('BRUTO', 'CORRIGIDO')) DEFAULT 'BRUTO', -- Controle de esteira [109]
+    status_ponto TEXT CHECK(status_ponto IN ('BRUTO', 'CORRIGIDO')) DEFAULT 'BRUTO', -- Estado canônico único do ponto [86]
     ponto_base_id INTEGER, -- Base de amarração geodésica associada [86]
     arquivo_origem TEXT NOT NULL, -- Chave de agrupamento lógico [109]
     ordem_caminhamento INTEGER, -- Ordem de plotagem da poligonal (Nulo para bases tipo 'B') [63, 64]
@@ -233,10 +232,10 @@ CREATE TABLE IF NOT EXISTS pontos (
     n_corrigido REAL,
     e_corrigido REAL,
     
-    -- Sigmas de Precisão (Incertezas Métricas)
+    -- Sigmas de Precisão (Trio Métrico Canônico SIGEF; somente leitura na UI)
     sigma_n REAL,
     sigma_e REAL,
-    sigma_alt REAL,
+    sigma_z REAL,
     
     arquivo_resultado_ppp TEXT, -- Nome do arquivo .sum retornado do IBGE-PPP [58]
     origem_homologada INTEGER DEFAULT 0, -- 1 se importado de ODS oficial do SIGEF [67]
@@ -402,8 +401,7 @@ Para garantir coerência estrita de campo e preservar as distâncias planas de d
     $$E_{Corrigido, i} = E_{Original\_Rover, i} + \Delta_E$$
     $$N_{Corrigido, i} = N_{Original\_Rover, i} + \Delta_N$$
     $$H_{Corrigido, i} = Alt_{Original\_Rover, i} + \Delta_H$$
-4.  Realiza a projeção reversa tridimensional das coordenadas planas transladadas de volta para coordenadas geodésicas SIRGAS 2000 $(\phi, \lambda)$ persistindo no SQLite com `status_correcao = 'CORRIGIDO'` e calculando a composição quadrática dos desvios padrão (Sigmas) [55]:
-    $$\sigma_{final} = \sqrt{\sigma_{rover}^2 + \sigma_{base}^2}$$ [41]
+4.  Realiza a projeção reversa tridimensional das coordenadas transladadas de volta para coordenadas geodésicas SIRGAS 2000 $(\phi, \lambda)$, persistindo no SQLite com `status_ponto = 'CORRIGIDO'` e **preservando intactos os desvios padrão originais do rover** (`sigma_n`, `sigma_e`, `sigma_z`), pois a base de amarração é tratada como absoluta ($\sigma_{base} = 0$).
 
 ---
 
