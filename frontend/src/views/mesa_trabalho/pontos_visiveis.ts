@@ -1,5 +1,6 @@
 import type { MesaTrabalhoContext } from './mesa_trabalho_context';
 import { ehVerticeVirtualRascunho } from './modal_promover_virtuais';
+import { pontoCorrigido } from './status_ponto';
 
 /**
  * Filtros que decidem quais vértices a Mesa Geodésica mostra (tabela E mapa): "ocultar fora da poligonal",
@@ -20,9 +21,9 @@ export function aplicarFiltrosMesa<T extends Record<string, any>>(ctx: MesaTraba
     } else if (ctx.filtroRapidoAtivo === 'rovers') {
       lista = lista.filter(p => p.tipo_ponto !== 'B' && p.tipo !== 'B');
     } else if (ctx.filtroRapidoAtivo === 'brutos') {
-      lista = lista.filter(p => p.status_ponto !== 'CORRIGIDO' && p.status_correcao !== 'CORRIGIDO');
+      lista = lista.filter(p => !pontoCorrigido(p));
     } else if (ctx.filtroRapidoAtivo === 'corrigidos') {
-      lista = lista.filter(p => p.status_ponto === 'CORRIGIDO' || p.status_correcao === 'CORRIGIDO');
+      lista = lista.filter(p => pontoCorrigido(p));
     }
   }
 

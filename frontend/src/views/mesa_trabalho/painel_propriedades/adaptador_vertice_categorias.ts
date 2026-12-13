@@ -1,5 +1,6 @@
 import type { CategoriaPropriedades, OpcaoPropriedade } from './tipos';
 import type { Ponto } from '../painel_propriedades_helpers';
+import { statusPonto } from '../status_ponto';
 
 export interface ParametrosCategoriasVertice {
   p: Ponto;
@@ -144,7 +145,7 @@ export function construirCategoriasVertice(params: ParametrosCategoriasVertice):
           id: 'status_correcao',
           rotulo: 'Status Ponto',
           tipo: 'readonly',
-          valor: p.status_correcao || p.status_ponto || 'BRUTO'
+          valor: statusPonto(p)
         },
         // A coordenada bruta de campo é preservada como referência do deslocamento aplicado aos rovers
         ...(p.e_original != null && p.n_original != null

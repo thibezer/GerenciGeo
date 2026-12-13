@@ -7,6 +7,7 @@ import {
 } from '../painel_propriedades_helpers';
 import type { Ponto, Segmento, Confrontante } from '../painel_propriedades_helpers';
 import { construirCategoriasVertice } from './adaptador_vertice_categorias';
+import { pontoCorrigido } from '../status_ponto';
 
 export function gerarPropriedadesVertice(p: Ponto, ctx: any): {
   categorias: CategoriaPropriedades[];
@@ -22,7 +23,7 @@ export function gerarPropriedadesVertice(p: Ponto, ctx: any): {
   const isPontoVizinho = Boolean(p.ponto_vizinho === 1);
   const isArquivado = ctx.currentLevantamento?.status === 'ARQUIVADO';
   const isDisabled = isPontoVizinho || isArquivado || isHomologado;
-  const isCorrigido = p.status_correcao === 'CORRIGIDO' || p.status_ponto === 'CORRIGIDO' || isHomologado;
+  const isCorrigido = pontoCorrigido(p) || isHomologado;
 
   // Resolução de Coordenadas
   const eVal = isCorrigido ? parseNumberOrNull(p.e_corrigido ?? p.e_original) : parseNumberOrNull(p.e_original ?? p.e_corrigido);

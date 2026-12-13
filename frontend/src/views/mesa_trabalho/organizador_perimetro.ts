@@ -1,5 +1,6 @@
 import type { MesaTrabalhoContext } from './mesa_trabalho_context';
 import { bancoPontosDaMatricula, filtrarPorDesenhoAtivo, pertenceAoDesenhoAtivo } from './pontos_visiveis';
+import { pontoCorrigido } from './status_ponto';
 
 export const renderTabelaOrganizadorPerimetro = (ctx: MesaTrabalhoContext) => {
   // Removido o early return para permitir que pontos avulsos ([Sem Matrícula]) sejam carregados
@@ -60,8 +61,8 @@ export const renderTabelaOrganizadorPerimetro = (ctx: MesaTrabalhoContext) => {
   const totalTodos = pontosMat.length;
   const totalBases = pontosMat.filter(p => p.tipo_ponto === 'B' || p.tipo === 'B').length;
   const totalRovers = pontosMat.filter(p => p.tipo_ponto !== 'B' && p.tipo !== 'B').length;
-  const totalBrutos = pontosMat.filter(p => p.status_ponto !== 'CORRIGIDO' && p.status_correcao !== 'CORRIGIDO').length;
-  const totalCorrigidos = pontosMat.filter(p => p.status_ponto === 'CORRIGIDO' || p.status_correcao === 'CORRIGIDO').length;
+  const totalBrutos = pontosMat.filter(p => !pontoCorrigido(p)).length;
+  const totalCorrigidos = pontosMat.filter(p => pontoCorrigido(p)).length;
 
   const btnTodos = document.querySelector('.btn-filtro-rapido[data-filtro="todos"]');
   if (btnTodos) btnTodos.textContent = `Todos (${totalTodos})`;
@@ -85,9 +86,9 @@ export const renderTabelaOrganizadorPerimetro = (ctx: MesaTrabalhoContext) => {
     } else if (ctx.filtroRapidoAtivo === 'rovers') {
       pontosMat = pontosMat.filter(p => p.tipo_ponto !== 'B' && p.tipo !== 'B');
     } else if (ctx.filtroRapidoAtivo === 'brutos') {
-      pontosMat = pontosMat.filter(p => p.status_ponto !== 'CORRIGIDO' && p.status_correcao !== 'CORRIGIDO');
+      pontosMat = pontosMat.filter(p => !pontoCorrigido(p));
     } else if (ctx.filtroRapidoAtivo === 'corrigidos') {
-      pontosMat = pontosMat.filter(p => p.status_ponto === 'CORRIGIDO' || p.status_correcao === 'CORRIGIDO');
+      pontosMat = pontosMat.filter(p => pontoCorrigido(p));
     }
   }
 

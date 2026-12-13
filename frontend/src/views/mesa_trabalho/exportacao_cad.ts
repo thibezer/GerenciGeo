@@ -10,6 +10,7 @@
 import { showToast } from '../../utils';
 import type { MesaTrabalhoContext } from './mesa_trabalho_context';
 import { importarDoCADClipboard as importarDoCADClipboardImpl } from './sincronizacao_cad_modal';
+import { pontoCorrigido, statusPonto } from './status_ponto';
 
 export * from './sincronizacao_cad_modal';
 
@@ -43,9 +44,9 @@ export function filtrarPontosParaExportacao(ctx: MesaTrabalhoContext): any[] {
     } else if (ctx.filtroRapidoAtivo === 'rovers') {
       pontos = pontos.filter(p => p.tipo_ponto !== 'B' && p.tipo !== 'B');
     } else if (ctx.filtroRapidoAtivo === 'brutos') {
-      pontos = pontos.filter(p => p.status_ponto !== 'CORRIGIDO' && p.status_correcao !== 'CORRIGIDO');
+      pontos = pontos.filter(p => !pontoCorrigido(p));
     } else if (ctx.filtroRapidoAtivo === 'corrigidos') {
-      pontos = pontos.filter(p => p.status_ponto === 'CORRIGIDO' || p.status_correcao === 'CORRIGIDO');
+      pontos = pontos.filter(p => pontoCorrigido(p));
     }
   }
 
@@ -235,7 +236,7 @@ export function exportarParaCSV(ctx: MesaTrabalhoContext): void {
       ordem,
       p.nome_vertice,
       p.tipo_ponto || p.tipo || '-',
-      p.status_ponto || p.status_correcao || 'BRUTO',
+      statusPonto(p),
       p.lat || '',
       p.lon || '',
       p.alt || p.alt_original || '',
@@ -286,7 +287,7 @@ export function exportarParaKML(ctx: MesaTrabalhoContext): void {
 
   const placemarks = pontosExport.map((p) => {
     const tipo = p.tipo_ponto || p.tipo || '-';
-    const status = p.status_ponto || p.status_correcao || 'BRUTO';
+    const status = statusPonto(p);
     return `    <Placemark>
       <name>${escaparXML(p.nome_vertice)}</name>
       <description>Tipo: ${escaparXML(tipo)} | Status: ${escaparXML(status)}</description>

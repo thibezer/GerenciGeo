@@ -3,6 +3,7 @@ import { initIcons, showToast, escapeHtml } from '../../../utils';
 import { renderAuditoriaTranslacaoHtml, obterCorArquivo } from '../mesa_trabalho_tabela';
 import { aplicarFiltrosMesa, bancoPontosDaMatricula, filtrarPorDesenhoAtivo, pertenceAoDesenhoAtivo } from '../pontos_visiveis';
 import { pontosParaMapa } from '../coordenadas_mapa';
+import { pontoCorrigido } from '../status_ponto';
 import { atualizarCamadaRascunhoVirtual } from '../camada_rascunho_virtual';
 import type { MesaTrabalhoContext } from '../mesa_trabalho_context';
 
@@ -131,8 +132,8 @@ export const renderTabelaMesaGeodesica = (ctx: MesaTrabalhoContext): void => {
   const totalTodos = pontosMat.length;
   const totalBases = pontosMat.filter(p => p.tipo_ponto === 'B' || p.tipo === 'B').length;
   const totalRovers = pontosMat.filter(p => p.tipo_ponto !== 'B' && p.tipo !== 'B').length;
-  const totalBrutos = pontosMat.filter(p => p.status_ponto !== 'CORRIGIDO' && p.status_correcao !== 'CORRIGIDO').length;
-  const totalCorrigidos = pontosMat.filter(p => p.status_ponto === 'CORRIGIDO' || p.status_correcao === 'CORRIGIDO').length;
+  const totalBrutos = pontosMat.filter(p => !pontoCorrigido(p)).length;
+  const totalCorrigidos = pontosMat.filter(p => pontoCorrigido(p)).length;
 
   const btnTodos = document.querySelector('.vtx-filter-chip[data-filtro="todos"]');
   if (btnTodos) btnTodos.textContent = `Todos (${totalTodos})`;
@@ -265,7 +266,7 @@ export const renderTabelaMesaGeodesica = (ctx: MesaTrabalhoContext): void => {
         }
       }
 
-      const isCorrigido = p.status_correcao === 'CORRIGIDO' || p.status_ponto === 'CORRIGIDO' || p.ponto_vizinho === 1 || p.tipo_ponto === 'V' || p.tipo === 'V';
+      const isCorrigido = pontoCorrigido(p) || p.ponto_vizinho === 1 || p.tipo_ponto === 'V' || p.tipo === 'V';
 
       return {
         ...p,
