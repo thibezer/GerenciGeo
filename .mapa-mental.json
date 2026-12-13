@@ -518,6 +518,18 @@
       ],
       "progresso": 0
     },
+    "n50": {
+      "texto": "Padronizar Entrada Limpa de Novos Pontos",
+      "cor": "#ef4444",
+      "nota": "Manter os 2 trios no banco; avaliar se translacao deve parar de propagar erro da base (base absoluta = 0) e garantir que toda entrada preencha de forma consistente.",
+      "icone": "🛡️",
+      "tags": [
+        "decisao",
+        "entrada",
+        "padrao"
+      ],
+      "progresso": 50
+    },
     "n40": {
       "texto": "2 Trios de Coordenadas e Erros",
       "cor": "#f97316",
@@ -598,18 +610,6 @@
         "virtuais"
       ],
       "progresso": 100
-    },
-    "n50": {
-      "texto": "Padronizar Entrada Limpa de Novos Pontos",
-      "cor": "#ef4444",
-      "nota": "Manter os 2 trios no banco; avaliar se translacao deve parar de propagar erro da base (base absoluta = 0) e garantir que toda entrada preencha de forma consistente.",
-      "icone": "🛡️",
-      "tags": [
-        "decisao",
-        "entrada",
-        "padrao"
-      ],
-      "progresso": 50
     }
   },
   "conexoes": [
@@ -652,7 +652,17 @@
       "espessura": 2,
       "estilo": "tracejada",
       "seta": true
+    },
+    {
+      "id": "c5",
+      "de": "n45",
+      "para": "n49",
+      "rotulo": "",
+      "cor": null,
+      "espessura": 2,
+      "estilo": "solida",
+      "seta": true
     }
   ],
-  "contadorConexoes": 4
+  "contadorConexoes": 5
 }
