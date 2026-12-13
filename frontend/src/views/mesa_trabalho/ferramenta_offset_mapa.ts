@@ -6,6 +6,7 @@ import type { LadoOffset } from '../../types/verticesVirtuais';
 import { gerarGeometriaPreviewOffsetPolilinha } from '../../utils/previewGeometria';
 import { coordenadaPonto, zonaUtmDoLevantamento } from './coordenadas_mapa';
 import { avisoContinuidadeAlinhamento } from '../../utils/continuidadeAlinhamento';
+import { compararPorOrdemPositiva } from '../../utils/ordemPontos';
 
 /**
  * Ferramenta Interativa de Deslocamento (Offset) no Mapa - Padrão AutoCAD
@@ -139,7 +140,7 @@ export class FerramentaOffsetMapa {
         .filter((p): p is any => Boolean(p) && (!matId || String(p.matricula_id) === String(matId)));
 
       if (pontosSel.length >= 2) {
-        return pontosSel.sort((a, b) => (Number(a.ordem_caminhamento) || 0) - (Number(b.ordem_caminhamento) || 0));
+        return pontosSel.sort(compararPorOrdemPositiva);
       }
     }
 

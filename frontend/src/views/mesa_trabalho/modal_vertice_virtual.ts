@@ -6,6 +6,7 @@ import type { LadoOffset, RespostaVerticeVirtual } from '../../types/verticesVir
 import { coordenadaPonto } from './coordenadas_mapa';
 import { avisoContinuidadeAlinhamento } from '../../utils/continuidadeAlinhamento';
 import { ehVerticeVirtualRascunho } from './modal_promover_virtuais';
+import { compararPorOrdemPositiva } from '../../utils/ordemPontos';
 
 const PRESETS_DISTANCIA = [5, 10, 15, 20, 25, 30];
 const LIMITE_SIGMA_P_M = 0.5;
@@ -131,9 +132,10 @@ export async function abrirModalVerticeVirtual(ctx: MesaTrabalhoContext, abaInic
   let ladoOffset: LadoOffset = 'DIREITA';
   let prefixoNome = 'V';
   // Mesma regra da ferramenta de offset no mapa: a cadeia segue a ordem de caminhamento, não a de clique
-  const ordemDoPonto = (id: number) =>
-    Number(pontosDisponiveis.find(p => Number(p.id) === id)?.ordem_caminhamento) || 0;
-  let pontosSelecionadosIds: number[] = [...idsIniciais].sort((a, b) => ordemDoPonto(a) - ordemDoPonto(b));
+  const pontoPorId = new Map(pontosDisponiveis.map(p => [Number(p.id), p]));
+  let pontosSelecionadosIds: number[] = [...idsIniciais].sort((a, b) =>
+    compararPorOrdemPositiva(pontoPorId.get(a) ?? {}, pontoPorId.get(b) ?? {})
+  );
 
   const obterProximoNumeroVirtual = (prefix: string = 'V'): number => {
     let maxNum = 0;

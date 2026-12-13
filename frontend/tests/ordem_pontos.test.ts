@@ -110,3 +110,18 @@ test('Ordem positiva (KML/offset/virtuais): zero, null, undefined e inválidos v
   assert.deepEqual(obtido, esperadoOr);
   assert.deepEqual(obtido, [4, 6, 2, 1, 3, 5, 7]);
 });
+
+test('Ordem positiva (offset/virtuais): seleção mista mantém ordenados na frente e sem ordem no fim', () => {
+  const pontosDisponiveis = [
+    { id: 10, ordem_caminhamento: null },
+    { id: 20, ordem_caminhamento: 5 },
+    { id: 30, ordem_caminhamento: 0 },
+    { id: 40, ordem_caminhamento: 2 },
+  ];
+  const porId = new Map(pontosDisponiveis.map(p => [p.id, p]));
+  const idsIniciais = [10, 20, 30, 40, 99];
+  const ordenados = [...idsIniciais].sort((a, b) =>
+    compararPorOrdemPositiva(porId.get(a) ?? {}, porId.get(b) ?? {})
+  );
+  assert.deepEqual(ordenados, [40, 20, 10, 30, 99]);
+});
