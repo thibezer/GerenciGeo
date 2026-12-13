@@ -5,10 +5,7 @@
 
 import type { LadoOffset, PontoTopografico } from '../types/verticesVirtuais';
 
-export interface Ponto2D {
-  este: number;
-  norte: number;
-}
+export type Ponto2D = Pick<PontoTopografico, 'este' | 'norte'>;
 
 export interface PreviewResultadoFaixa {
   diretrizOffset: [Ponto2D, Ponto2D];
