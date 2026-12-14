@@ -12,6 +12,7 @@ import {
   exibirDadosNoMonitor, tratarExibicaoConjuge,
   verificarInputsFaltantesModal, verificarHabilitacaoBotao
 } from './fronteira/fronteira_helpers';
+import { coordenadaPonto } from './mesa_trabalho/coordenadas_mapa';
 
 export const fronteiraRoute: RouteDef = {
   render: () => renderFronteiraTemplate(),
@@ -189,14 +190,12 @@ export const fronteiraRoute: RouteDef = {
                 return;
               }
               
-              const base = bases[0];
-              const lat = base.lat_corrigido !== null ? base.lat_corrigido : base.lat;
-              const lon = base.lon_corrigido !== null ? base.lon_corrigido : base.lon;
-              
-              if (lat && lon) {
-                fallbackLat = lat;
-                fallbackLon = lon;
-                fallbackDistanciaKm = calcularHaversine(lat, lon, BORDER_LAT, BORDER_LON);
+              const coord = coordenadaPonto(bases[0]);
+
+              if (coord) {
+                fallbackLat = coord.lat;
+                fallbackLon = coord.lon;
+                fallbackDistanciaKm = calcularHaversine(coord.lat, coord.lon, BORDER_LAT, BORDER_LON);
               }
               atualizarMonitorGeodesicoLote();
             })

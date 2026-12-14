@@ -6,7 +6,7 @@ import { renderMesaTrabalho } from './mesa_trabalho_template';
 import { bancoPontosDaMatricula, filtrarPorDesenhoAtivo, homologadosDaMatricula, pertenceAoDesenhoAtivo, pontosOficiaisDaMatricula } from './mesa_trabalho/pontos_visiveis';
 import { abrirModalGerenciarDesenhos } from './mesa_trabalho/modal_desenhos';
 import { limparCamadaRascunhoVirtual } from './mesa_trabalho/camada_rascunho_virtual';
-import { pontosParaMapa } from './mesa_trabalho/coordenadas_mapa';
+import { coordenadaPonto, pontosParaMapa } from './mesa_trabalho/coordenadas_mapa';
 import { atualizarPainelPropriedades } from './mesa_trabalho/painel_propriedades';
 import { atualizarAreaMedida } from './mesa_trabalho/area_medida';
 import { selecionarVerticeClicado, instalarAlternanciaPilha } from './mesa_trabalho/seletor_sobrepostos';
@@ -551,10 +551,9 @@ export const mesaTrabalhoRoute: RouteDef = {
           for (const p of ctx.obterPontosParaOrdenacao() as any[]) {
             if (!p || p.ignorar_poligono === 1 || p.tipo_ponto === 'B' || p.tipo === 'B') continue;
             if (ctx.currentMatriculaId && !pertenceAoDesenhoAtivo(ctx, p)) continue;
-            const lat = Number(p.lat);
-            const lon = Number(p.lon ?? p.lng);
-            if (!lat || !lon) continue;
-            const pt = map.latLngToContainerPoint([lat, lon]);
+            const coord = coordenadaPonto(p);
+            if (!coord) continue;
+            const pt = map.latLngToContainerPoint([coord.lat, coord.lon]);
             const dist = Math.hypot(pt.x - pixel.x, pt.y - pixel.y);
             if (dist <= menorDist) {
               menorDist = dist;

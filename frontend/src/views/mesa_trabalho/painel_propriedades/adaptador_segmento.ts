@@ -9,6 +9,7 @@ import {
   calcularDistanciaHaversineMetros,
   formatarAzimuteDMS
 } from '../geodesica/geodesica_calculos';
+import { coordenadaPonto } from '../coordenadas_mapa';
 
 export function gerarPropriedadesSegmento(segmento: any, ctx: any): {
   categorias: CategoriaPropriedades[];
@@ -247,15 +248,19 @@ function calcularMetricasSegmento(pIni?: any, pFim?: any): {
     );
     distM = calc.distancia;
     azimuteGms = formatarAzimuteDMS(calc.azimuteDec, 1);
-  } else if (pIni.lat != null && pIni.lon != null && pFim.lat != null && pFim.lon != null) {
-    const phi1 = (Number(pIni.lat) * Math.PI) / 180;
-    const phi2 = (Number(pFim.lat) * Math.PI) / 180;
-    const dLambda = ((Number(pFim.lon) - Number(pIni.lon)) * Math.PI) / 180;
-    distM = calcularDistanciaHaversineMetros(Number(pIni.lat), Number(pIni.lon), Number(pFim.lat), Number(pFim.lon));
+  } else {
+    const cIni = coordenadaPonto(pIni);
+    const cFim = coordenadaPonto(pFim);
+    if (cIni && cFim) {
+      const phi1 = (cIni.lat * Math.PI) / 180;
+      const phi2 = (cFim.lat * Math.PI) / 180;
+      const dLambda = ((cFim.lon - cIni.lon) * Math.PI) / 180;
+      distM = calcularDistanciaHaversineMetros(cIni.lat, cIni.lon, cFim.lat, cFim.lon);
 
-    const y = Math.sin(dLambda) * Math.cos(phi2);
-    const x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLambda);
-    azimuteGms = formatarAzimuteDMS((Math.atan2(y, x) * 180) / Math.PI, 1);
+      const y = Math.sin(dLambda) * Math.cos(phi2);
+      const x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLambda);
+      azimuteGms = formatarAzimuteDMS((Math.atan2(y, x) * 180) / Math.PI, 1);
+    }
   }
 
   const z1 = pIni.alt_corrigido ?? pIni.alt ?? pIni.alt_original ?? pIni.altitude;
