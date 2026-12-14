@@ -2,6 +2,7 @@ import type { RouteDef } from '../types';
 import { API_BASE } from '../config';
 import { initIcons, showToast, formatUTM, escapeHtml } from '../utils';
 import { compararPorOrdemPositiva } from '../utils/ordemPontos';
+import { calcularDistanciaHaversineMetros } from './mesa_trabalho/geodesica/geodesica_calculos';
 import { renderCompartilhado } from './compartilhado_template';
 let mapController: any = null;
 let currentPublicData: any = null;
@@ -53,13 +54,7 @@ const distanciaMetros = (p1: any, p2: any): number => {
         return Math.hypot(p2.este - p1.este, p2.norte - p1.norte);
     }
     if (!p1.lat || !p1.lon || !p2.lat || !p2.lon) return 0;
-    const R = 6371e3;
-    const f1 = p1.lat * Math.PI / 180;
-    const f2 = p2.lat * Math.PI / 180;
-    const df = (p2.lat - p1.lat) * Math.PI / 180;
-    const dl = (p2.lon - p1.lon) * Math.PI / 180;
-    const a = Math.sin(df / 2) ** 2 + Math.cos(f1) * Math.cos(f2) * Math.sin(dl / 2) ** 2;
-    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return calcularDistanciaHaversineMetros(p1.lat, p1.lon, p2.lat, p2.lon);
 };
 
 /** Vértices do perímetro na ordem de caminhamento (ou na ordem recebida, se não houver sequência salva). */

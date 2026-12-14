@@ -8,8 +8,10 @@ import {
   formatarAzimuteDMS,
   calcularDistanciaAzimute,
   calcularAreaGaussShoelace,
+  calcularDistanciaHaversineMetros,
   TOLERANCIA_INCRA
 } from '../src/views/mesa_trabalho/geodesica/geodesica_calculos';
+import { calcularHaversine, BORDER_LAT, BORDER_LON } from '../src/views/fronteira/fronteira_helpers';
 
 test('latLonToUTM projeta coordenadas para SIRGAS 2000 UTM 22S corretamente', () => {
   // Ponto no Paraná / Fuso 22S: Lat -24.0, Lon -51.0
@@ -86,4 +88,17 @@ test('calcularAreaGaussShoelace calcula área e perímetro com precisão milimé
   assert.equal(resultado.areaM2, 20000);
   assert.equal(resultado.areaHa, 2.0);
   assert.equal(resultado.perimetroM, 600);
+});
+
+test('calcularDistanciaHaversineMetros mantém mesma precisão em metros e bate com fronteira em km', () => {
+  assert.equal(calcularDistanciaHaversineMetros(-23.766, -53.325, -23.766, -53.325), 0);
+  const dMetros = calcularDistanciaHaversineMetros(-23.766, -53.325, BORDER_LAT, BORDER_LON);
+  const dKm = calcularHaversine(-23.766, -53.325, BORDER_LAT, BORDER_LON);
+  assert.ok(Math.abs(dMetros / 1000 - dKm) < 1e-12);
+  assert.ok(dMetros > 100000 && dMetros < 110000);
+  // Simetria
+  assert.equal(
+    calcularDistanciaHaversineMetros(-23.766, -53.325, BORDER_LAT, BORDER_LON),
+    calcularDistanciaHaversineMetros(BORDER_LAT, BORDER_LON, -23.766, -53.325)
+  );
 });

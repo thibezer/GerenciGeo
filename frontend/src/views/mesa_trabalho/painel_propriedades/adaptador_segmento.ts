@@ -4,6 +4,7 @@ import {
   LIMITES_SIGEF
 } from '../painel_propriedades_helpers';
 import type { Ponto, Confrontante } from '../painel_propriedades_helpers';
+import { calcularDistanciaHaversineMetros } from '../geodesica/geodesica_calculos';
 
 export function gerarPropriedadesSegmento(segmento: any, ctx: any): {
   categorias: CategoriaPropriedades[];
@@ -251,17 +252,10 @@ function calcularMetricasSegmento(pIni?: any, pFim?: any): {
 
     azimuteGms = `${String(g).padStart(2, '0')}° ${String(m).padStart(2, '0')}' ${s.toFixed(1).padStart(4, '0')}"`;
   } else if (pIni.lat != null && pIni.lon != null && pFim.lat != null && pFim.lon != null) {
-    const R = 6371000;
     const phi1 = (Number(pIni.lat) * Math.PI) / 180;
     const phi2 = (Number(pFim.lat) * Math.PI) / 180;
-    const dPhi = ((Number(pFim.lat) - Number(pIni.lat)) * Math.PI) / 180;
     const dLambda = ((Number(pFim.lon) - Number(pIni.lon)) * Math.PI) / 180;
-
-    const a =
-      Math.sin(dPhi / 2) * Math.sin(dPhi / 2) +
-      Math.cos(phi1) * Math.cos(phi2) * Math.sin(dLambda / 2) * Math.sin(dLambda / 2);
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    distM = R * c;
+    distM = calcularDistanciaHaversineMetros(Number(pIni.lat), Number(pIni.lon), Number(pFim.lat), Number(pFim.lon));
 
     const y = Math.sin(dLambda) * Math.cos(phi2);
     const x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLambda);
