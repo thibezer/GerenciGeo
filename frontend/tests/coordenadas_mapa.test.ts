@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { coordenadaPonto } from '../src/views/mesa_trabalho/coordenadas_mapa';
+import { gerarPayloadCAD } from '../src/views/mesa_trabalho/exportacao_cad';
 
 test('coordenadaPonto prioriza coordenada corrigida sobre a bruta em par completo', () => {
   const ponto = {
@@ -33,4 +34,24 @@ test('coordenadaPonto trata zero, null, undefined, vazio e NaN/Infinity como sem
 
 test('coordenadaPonto aceita lng como alternativa a lon', () => {
   assert.deepEqual(coordenadaPonto({ lat: -24.1, lng: -53.1 }), { lat: -24.1, lon: -53.1 });
+});
+
+test('gerarPayloadCAD prioriza coordenada corrigida no fallback lat/lon e mantém formato AutoLISP', () => {
+  const chamadas: Array<[number, number]> = [];
+  const ctxMock: any = {
+    latLonToUTM: (lat: number, lon: number) => {
+      chamadas.push([lat, lon]);
+      return { e: 300000.1234, n: 7300000.5678 };
+    },
+    segmentosList: [],
+    confrontantesList: [],
+    matriculasList: [],
+  };
+  const linhas = gerarPayloadCAD(
+    [{ id: 1, nome_vertice: 'P-01', tipo_ponto: 'P', lat: -24.1, lon: -53.1, lat_corrigido: -24.2, lon_corrigido: -53.2 }],
+    ctxMock
+  );
+  assert.deepEqual(chamadas, [[-24.2, -53.2]]);
+  assert.equal(linhas.length, 1);
+  assert.match(linhas[0], /^ACAO=NOVO;BLOCO=BL-MEMOVEP3;X=300000\.1234;Y=7300000\.5678;Z=0\.0000;ATRIB\(ID:P-01,TIPO:P,/);
 });

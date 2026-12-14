@@ -9,6 +9,7 @@
 
 import { showToast } from '../../utils';
 import { compararPorOrdemPositiva } from '../../utils/ordemPontos';
+import { coordenadaPonto, pontosParaMapa } from './coordenadas_mapa';
 import type { MesaTrabalhoContext } from './mesa_trabalho_context';
 import { importarDoCADClipboard as importarDoCADClipboardImpl } from './sincronizacao_cad_modal';
 import { pontoCorrigido, statusPonto } from './status_ponto';
@@ -117,10 +118,11 @@ export function gerarPayloadCAD(pontos: any[], ctx: MesaTrabalhoContext): string
     let x = p.e_corrigido || p.e_original;
     let y = p.n_corrigido || p.n_original;
 
-    // Fallback: converte lat/lon para UTM se não houver coordenadas planas
+    // Fallback: converte lat/lon verdadeira para UTM se não houver coordenadas planas
     if (!x || !y) {
-      if (p.lat && p.lon) {
-        const utm = ctx.latLonToUTM(p.lat, p.lon);
+      const coord = coordenadaPonto(p);
+      if (coord) {
+        const utm = ctx.latLonToUTM(coord.lat, coord.lon);
         x = utm.e;
         y = utm.n;
       }
@@ -279,7 +281,7 @@ function escaparXML(texto: string | number | null | undefined): string {
  * e, quando houver ao menos 3 vértices de perímetro, o polígono do caminhamento.
  */
 export function exportarParaKML(ctx: MesaTrabalhoContext): void {
-  const pontosExport = filtrarPontosParaExportacao(ctx).filter(p => p.lat && p.lon);
+  const pontosExport = pontosParaMapa(filtrarPontosParaExportacao(ctx)).filter(p => coordenadaPonto(p) !== null);
 
   if (pontosExport.length === 0) {
     alert("Nenhum vértice com coordenadas geodésicas para exportar!");
