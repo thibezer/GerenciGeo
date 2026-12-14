@@ -3,7 +3,7 @@ import { initIcons, showToast, escapeHtml } from '../../../utils';
 import { compararPontosTabela, ORDEM_SEM_VALOR } from '../../../utils/ordemPontos';
 import { renderAuditoriaTranslacaoHtml, obterCorArquivo } from '../mesa_trabalho_tabela';
 import { aplicarFiltrosMesa, bancoPontosDaMatricula, filtrarPorDesenhoAtivo, pertenceAoDesenhoAtivo } from '../pontos_visiveis';
-import { pontosParaMapa } from '../coordenadas_mapa';
+import { coordenadaPonto, pontosParaMapa } from '../coordenadas_mapa';
 import { pontoCorrigido } from '../status_ponto';
 import { atualizarCamadaRascunhoVirtual } from '../camada_rascunho_virtual';
 import type { MesaTrabalhoContext } from '../mesa_trabalho_context';
@@ -235,24 +235,35 @@ export const renderTabelaMesaGeodesica = (ctx: MesaTrabalhoContext): void => {
       let nCorrNum = p.n_corrigido !== undefined && p.n_corrigido !== null ? p.n_corrigido : (p.n_original || p.lat || 0);
       let eCorrNum = p.e_corrigido !== undefined && p.e_corrigido !== null ? p.e_corrigido : (p.e_original || p.lon || 0);
 
+      const altCorr = p.alt_corrigido ?? p.alt;
+      const altOrig = p.alt_original;
+      const temAltDelta = altCorr != null && altOrig != null;
+
       let deltaNNum = 0;
       let deltaENum = 0;
       let deltaHNum = 0;
 
       if (p.e_corrigido !== undefined && p.e_corrigido !== null && p.n_corrigido !== undefined && p.n_corrigido !== null) {
-        if (p.e_original && p.n_original) {
+        if (p.e_original != null && p.n_original != null) {
           deltaENum = Math.round((p.e_corrigido - p.e_original) * 1000);
           deltaNNum = Math.round((p.n_corrigido - p.n_original) * 1000);
-          deltaHNum = Math.round(((p.alt || 0) - (p.alt_original || 0)) * 1000);
         }
-      } else if (p.lat && p.lon) {
-        const utm = ctx.latLonToUTM(p.lat, p.lon);
-        nCorrNum = utm.n;
-        eCorrNum = utm.e;
-        if (p.e_original && p.n_original) {
-          deltaENum = Math.round((utm.e - p.e_original) * 1000);
-          deltaNNum = Math.round((utm.n - p.n_original) * 1000);
-          deltaHNum = Math.round(((p.alt || 0) - (p.alt_original || 0)) * 1000);
+        if (temAltDelta) {
+          deltaHNum = Math.round((Number(altCorr) - Number(altOrig)) * 1000);
+        }
+      } else {
+        const coord = coordenadaPonto(p);
+        if (coord) {
+          const utm = ctx.latLonToUTM(coord.lat, coord.lon);
+          nCorrNum = utm.n;
+          eCorrNum = utm.e;
+          if (p.e_original != null && p.n_original != null) {
+            deltaENum = Math.round((utm.e - p.e_original) * 1000);
+            deltaNNum = Math.round((utm.n - p.n_original) * 1000);
+          }
+          if (temAltDelta) {
+            deltaHNum = Math.round((Number(altCorr) - Number(altOrig)) * 1000);
+          }
         }
       }
 
@@ -272,8 +283,8 @@ export const renderTabelaMesaGeodesica = (ctx: MesaTrabalhoContext): void => {
         lon_bruta_str: p.lon ? p.lon.toFixed(8) : '-',
         lat_corr_str: p.lat_corrigido ? p.lat_corrigido.toFixed(8) : (p.lat ? p.lat.toFixed(8) : '-'),
         lon_corr_str: p.lon_corrigido ? p.lon_corrigido.toFixed(8) : (p.lon ? p.lon.toFixed(8) : '-'),
-        alt_bruta_str: p.alt_original ? p.alt_original.toFixed(3) : (p.alt ? p.alt.toFixed(3) : '-'),
-        alt_corr_str: p.alt ? p.alt.toFixed(3) : (p.alt_original ? p.alt_original.toFixed(3) : '-'),
+        alt_bruta_str: altOrig != null ? Number(altOrig).toFixed(3) : (p.alt != null ? Number(p.alt).toFixed(3) : '-'),
+        alt_corr_str: altCorr != null ? Number(altCorr).toFixed(3) : (altOrig != null ? Number(altOrig).toFixed(3) : '-'),
         delta_n_str: deltaNNum !== 0 ? (deltaNNum > 0 ? `+${deltaNNum}` : `${deltaNNum}`) : '-',
         delta_e_str: deltaENum !== 0 ? (deltaENum > 0 ? `+${deltaENum}` : `${deltaENum}`) : '-',
         delta_h_str: deltaHNum !== 0 ? (deltaHNum > 0 ? `+${deltaHNum}` : `${deltaHNum}`) : '-',

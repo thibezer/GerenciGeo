@@ -18,7 +18,8 @@ export const TOLERANCIA_INCRA = {
  */
 export const latLonToUTM = (lat: number, lon: number, zonaForcada?: number): { e: number; n: number; zone: number } => {
   const sa = 6378137.0;
-  const sb = 6356752.314245;
+  const f = 1 / 298.257222101; // Elipsoide GRS80 (SIRGAS 2000)
+  const sb = sa * (1 - f);
   const e2cuadrado = (sa * sa - sb * sb) / (sb * sb);
   const c = (sa * sa) / sb;
 
@@ -183,4 +184,105 @@ export const calcularDistanciaHaversineMetros = (
     Math.sin(df / 2) * Math.sin(df / 2) +
     Math.cos(f1) * Math.cos(f2) * Math.sin(dl / 2) * Math.sin(dl / 2);
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+};
+
+/**
+ * Calcula distância elipsoidal (m) e azimute direto (graus) no elipsoide GRS80 (SIRGAS 2000)
+ * pelo método inverso de Vincenty, em paridade com pyproj.Geod(ellps="GRS80").
+ */
+export const calcularGeodesicaGRS80 = (
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number
+): { distanciaM: number; azimuteDec: number } => {
+  if (lat1 === lat2 && lon1 === lon2) {
+    return { distanciaM: 0, azimuteDec: 0 };
+  }
+
+  const a = 6378137.0;
+  const f = 1 / 298.257222101;
+  const b = a * (1 - f);
+
+  const phi1 = (lat1 * Math.PI) / 180;
+  const phi2 = (lat2 * Math.PI) / 180;
+  const U1 = Math.atan((1 - f) * Math.tan(phi1));
+  const U2 = Math.atan((1 - f) * Math.tan(phi2));
+  const L = ((lon2 - lon1) * Math.PI) / 180;
+
+  const sinU1 = Math.sin(U1);
+  const cosU1 = Math.cos(U1);
+  const sinU2 = Math.sin(U2);
+  const cosU2 = Math.cos(U2);
+
+  let lambda = L;
+  let lambdaP = 0;
+  let iter = 0;
+  let sinSigma = 0;
+  let cosSigma = 0;
+  let sigma = 0;
+  let sinAlpha = 0;
+  let cos2Alpha = 0;
+  let cos2SigmaM = 0;
+
+  while (Math.abs(lambda - lambdaP) > 1e-12 && iter < 200) {
+    iter++;
+    const sinLambda = Math.sin(lambda);
+    const cosLambda = Math.cos(lambda);
+    sinSigma = Math.hypot(
+      cosU2 * sinLambda,
+      cosU1 * sinU2 - sinU1 * cosU2 * cosLambda
+    );
+    if (sinSigma === 0) {
+      return { distanciaM: 0, azimuteDec: 0 };
+    }
+    cosSigma = sinU1 * sinU2 + cosU1 * cosU2 * cosLambda;
+    sigma = Math.atan2(sinSigma, cosSigma);
+    sinAlpha = (cosU1 * cosU2 * sinLambda) / sinSigma;
+    cos2Alpha = 1 - sinAlpha * sinAlpha;
+    cos2SigmaM = cos2Alpha !== 0 ? cosSigma - (2 * sinU1 * sinU2) / cos2Alpha : 0;
+
+    const C = (f / 16) * cos2Alpha * (4 + f * (4 - 3 * cos2Alpha));
+    lambdaP = lambda;
+    lambda =
+      L +
+      (1 - C) *
+        f *
+        sinAlpha *
+        (sigma + C * sinSigma * (cos2SigmaM + C * cosSigma * (-1 + 2 * cos2SigmaM * cos2SigmaM)));
+  }
+
+  // Fallback esférico caso os pontos sejam quase antípodas e não convirjam
+  if (iter >= 200) {
+    const dLon = ((lon2 - lon1) * Math.PI) / 180;
+    const y = Math.sin(dLon) * Math.cos(phi2);
+    const x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLon);
+    let az = (Math.atan2(y, x) * 180) / Math.PI;
+    if (az < 0) az += 360;
+    return {
+      distanciaM: calcularDistanciaHaversineMetros(lat1, lon1, lat2, lon2),
+      azimuteDec: az
+    };
+  }
+
+  const u2 = (cos2Alpha * (a * a - b * b)) / (b * b);
+  const A = 1 + (u2 / 16384) * (4096 + u2 * (-768 + u2 * (320 - 175 * u2)));
+  const B = (u2 / 1024) * (256 + u2 * (-128 + u2 * (74 - 47 * u2)));
+  const deltaSigma =
+    B *
+    sinSigma *
+    (cos2SigmaM +
+      (B / 4) *
+        (cosSigma * (-1 + 2 * cos2SigmaM * cos2SigmaM) -
+          (B / 6) * cos2SigmaM * (-3 + 4 * sinSigma * sinSigma) * (-3 + 4 * cos2SigmaM * cos2SigmaM)));
+
+  const s = b * A * (sigma - deltaSigma);
+  const alpha1 = Math.atan2(
+    cosU2 * Math.sin(lambda),
+    cosU1 * sinU2 - sinU1 * cosU2 * Math.cos(lambda)
+  );
+  let azDeg = (alpha1 * 180) / Math.PI;
+  if (azDeg < 0) azDeg += 360;
+
+  return { distanciaM: s, azimuteDec: azDeg };
 };

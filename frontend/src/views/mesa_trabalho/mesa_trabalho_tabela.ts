@@ -7,6 +7,7 @@
 
 import { escapeHtml } from '../../utils';
 import type { Ponto as PontoApp } from '../../types';
+import { coordenadaPonto } from './coordenadas_mapa';
 
 // Interface auxiliar para os pontos (campos comuns vêm do Ponto oficial de types.ts)
 interface Ponto extends PontoApp {
@@ -56,38 +57,47 @@ export const renderAuditoriaTranslacaoHtml = (
   let devN = '0.0';
   let devH = '0.0';
 
+  const altCorr = p.alt_corrigido ?? p.alt;
+  const altOrig = p.alt_original;
+  const calcularDevH = (): string => {
+    if (altCorr == null || altOrig == null) return '0.0';
+    const dH = (Number(altCorr) - Number(altOrig)) * 1000;
+    return dH >= 0 ? '+' + dH.toFixed(1) : dH.toFixed(1);
+  };
+
   if (p.e_corrigido !== undefined && p.e_corrigido !== null && p.n_corrigido !== undefined && p.n_corrigido !== null) {
      corrE = p.e_corrigido.toFixed(3);
      corrN = p.n_corrigido.toFixed(3);
 
-     if (p.e_original && p.n_original) {
+     if (p.e_original != null && p.n_original != null) {
         originalE = p.e_original.toFixed(3);
         originalN = p.n_original.toFixed(3);
 
         const dE = (p.e_corrigido - p.e_original) * 1000;
         const dN = (p.n_corrigido - p.n_original) * 1000;
-        const dH = ((p.alt || 0) - (p.alt_original || 0)) * 1000;
 
         devE = dE >= 0 ? '+' + dE.toFixed(1) : dE.toFixed(1);
         devN = dN >= 0 ? '+' + dN.toFixed(1) : dN.toFixed(1);
-        devH = dH >= 0 ? '+' + dH.toFixed(1) : dH.toFixed(1);
+        devH = calcularDevH();
      }
-  } else if (p.lat && p.lon) {
-     const utmCorr = latLonToUTM(p.lat, p.lon);
-     corrE = utmCorr.e.toFixed(3);
-     corrN = utmCorr.n.toFixed(3);
+  } else {
+     const coord = coordenadaPonto(p);
+     if (coord) {
+       const utmCorr = latLonToUTM(coord.lat, coord.lon);
+       corrE = utmCorr.e.toFixed(3);
+       corrN = utmCorr.n.toFixed(3);
 
-     if (p.e_original && p.n_original) {
-        originalE = p.e_original.toFixed(3);
-        originalN = p.n_original.toFixed(3);
+       if (p.e_original != null && p.n_original != null) {
+          originalE = p.e_original.toFixed(3);
+          originalN = p.n_original.toFixed(3);
 
-        const dE = (utmCorr.e - p.e_original) * 1000;
-        const dN = (utmCorr.n - p.n_original) * 1000;
-        const dH = ((p.alt || 0) - (p.alt_original || 0)) * 1000;
+          const dE = (utmCorr.e - p.e_original) * 1000;
+          const dN = (utmCorr.n - p.n_original) * 1000;
 
-        devE = dE >= 0 ? '+' + dE.toFixed(1) : dE.toFixed(1);
-        devN = dN >= 0 ? '+' + dN.toFixed(1) : dN.toFixed(1);
-        devH = dH >= 0 ? '+' + dH.toFixed(1) : dH.toFixed(1);
+          devE = dE >= 0 ? '+' + dE.toFixed(1) : dE.toFixed(1);
+          devN = dN >= 0 ? '+' + dN.toFixed(1) : dN.toFixed(1);
+          devH = calcularDevH();
+       }
      }
   }
 

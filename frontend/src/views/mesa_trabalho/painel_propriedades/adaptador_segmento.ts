@@ -6,7 +6,7 @@ import {
 import type { Ponto, Confrontante } from '../painel_propriedades_helpers';
 import {
   calcularDistanciaAzimute,
-  calcularDistanciaHaversineMetros,
+  calcularGeodesicaGRS80,
   formatarAzimuteDMS
 } from '../geodesica/geodesica_calculos';
 import { coordenadaPonto } from '../coordenadas_mapa';
@@ -233,33 +233,29 @@ function calcularMetricasSegmento(pIni?: any, pFim?: any): {
     };
   }
 
-  const e1 = pIni.e_corrigido ?? pIni.e_original ?? pIni.este;
-  const n1 = pIni.n_corrigido ?? pIni.n_original ?? pIni.norte;
-  const e2 = pFim.e_corrigido ?? pFim.e_original ?? pFim.este;
-  const n2 = pFim.n_corrigido ?? pFim.n_original ?? pFim.norte;
-
   let distM: number | null = null;
   let azimuteGms = '-';
 
-  if (e1 != null && n1 != null && e2 != null && n2 != null) {
-    const calc = calcularDistanciaAzimute(
-      { e: Number(e1), n: Number(n1) },
-      { e: Number(e2), n: Number(n2) }
-    );
-    distM = calc.distancia;
-    azimuteGms = formatarAzimuteDMS(calc.azimuteDec, 1);
+  // Prioriza o cálculo elipsoidal GRS80 com coordenadas corrigidas (paridade com a auditoria/SIGEF)
+  const cIni = coordenadaPonto(pIni);
+  const cFim = coordenadaPonto(pFim);
+  if (cIni && cFim) {
+    const geod = calcularGeodesicaGRS80(cIni.lat, cIni.lon, cFim.lat, cFim.lon);
+    distM = geod.distanciaM;
+    azimuteGms = formatarAzimuteDMS(geod.azimuteDec, 1);
   } else {
-    const cIni = coordenadaPonto(pIni);
-    const cFim = coordenadaPonto(pFim);
-    if (cIni && cFim) {
-      const phi1 = (cIni.lat * Math.PI) / 180;
-      const phi2 = (cFim.lat * Math.PI) / 180;
-      const dLambda = ((cFim.lon - cIni.lon) * Math.PI) / 180;
-      distM = calcularDistanciaHaversineMetros(cIni.lat, cIni.lon, cFim.lat, cFim.lon);
+    const e1 = pIni.e_corrigido ?? pIni.e_original ?? pIni.este;
+    const n1 = pIni.n_corrigido ?? pIni.n_original ?? pIni.norte;
+    const e2 = pFim.e_corrigido ?? pFim.e_original ?? pFim.este;
+    const n2 = pFim.n_corrigido ?? pFim.n_original ?? pFim.norte;
 
-      const y = Math.sin(dLambda) * Math.cos(phi2);
-      const x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLambda);
-      azimuteGms = formatarAzimuteDMS((Math.atan2(y, x) * 180) / Math.PI, 1);
+    if (e1 != null && n1 != null && e2 != null && n2 != null) {
+      const calc = calcularDistanciaAzimute(
+        { e: Number(e1), n: Number(n1) },
+        { e: Number(e2), n: Number(n2) }
+      );
+      distM = calc.distancia;
+      azimuteGms = formatarAzimuteDMS(calc.azimuteDec, 1);
     }
   }
 
