@@ -125,3 +125,16 @@ test('Ordem positiva (offset/virtuais): seleção mista mantém ordenados na fre
   );
   assert.deepEqual(ordenados, [40, 20, 10, 30, 99]);
 });
+
+test('Ordem positiva (compartilhado/virtuais): equivalência com sort numérico após filtro de ordem > 0', () => {
+  const entrada = [
+    { id: 1, ordem_caminhamento: 10 },
+    { id: 2, ordem_caminhamento: 2 },
+    { id: 3, ordem_caminhamento: '3' },
+    { id: 4, ordem_caminhamento: 1 },
+  ] as any[];
+  const antigo = [...entrada].sort((a, b) => Number(a.ordem_caminhamento) - Number(b.ordem_caminhamento)).map(p => p.id);
+  const novo = [...entrada].sort(compararPorOrdemPositiva).map(p => p.id);
+  assert.deepEqual(novo, antigo);
+  assert.deepEqual(novo, [4, 2, 3, 1]);
+});

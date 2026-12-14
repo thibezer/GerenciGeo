@@ -30,3 +30,16 @@ test('continuidade: só pontos fora do perímetro (rascunho) não avisam', () =>
 test('continuidade: menos de 2 pontos não avalia', () => {
   assert.equal(avisoContinuidadeAlinhamento([todos[0]], todos, 1), null);
 });
+
+test('continuidade: ordena perímetro mesmo quando lista chega fora de ordem ou com strings', () => {
+  const foraDeOrdem = [
+    pt(3, '3' as any),
+    pt(1, 1),
+    pt(5, 5),
+    pt(2, '2' as any),
+    pt(4, 4),
+  ];
+  assert.equal(avisoContinuidadeAlinhamento([foraDeOrdem[3], foraDeOrdem[0]], foraDeOrdem, 1), null);
+  const msg = avisoContinuidadeAlinhamento([foraDeOrdem[1], foraDeOrdem[2]], foraDeOrdem, 1);
+  assert.ok(msg && msg.includes('3 pontos'));
+});

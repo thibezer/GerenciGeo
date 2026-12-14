@@ -1,6 +1,7 @@
 import type { RouteDef } from '../types';
 import { API_BASE } from '../config';
 import { initIcons, showToast, formatUTM, escapeHtml } from '../utils';
+import { compararPorOrdemPositiva } from '../utils/ordemPontos';
 import { renderCompartilhado } from './compartilhado_template';
 let mapController: any = null;
 let currentPublicData: any = null;
@@ -66,7 +67,7 @@ const pontosDoPerimetro = (): any[] => {
     const pontos = currentPublicData?.pontos || [];
     const ordenados = pontos
         .filter((p: any) => p.ordem_caminhamento !== null && p.ordem_caminhamento !== undefined && p.ordem_caminhamento !== 0)
-        .sort((a: any, b: any) => a.ordem_caminhamento - b.ordem_caminhamento);
+        .sort(compararPorOrdemPositiva);
     return ordenados.length > 0 ? ordenados : pontos;
 };
 
@@ -295,7 +296,7 @@ const renderTabelasBase = () => {
         </tr>`;
     }).join('');
     
-    const orgPontos = pontos.filter((p: any) => p.ordem_caminhamento != null && Number(p.ordem_caminhamento) !== 0).sort((a: any, b: any) => a.ordem_caminhamento - b.ordem_caminhamento);
+    const orgPontos = pontos.filter((p: any) => p.ordem_caminhamento != null && Number(p.ordem_caminhamento) !== 0).sort(compararPorOrdemPositiva);
 
     if (orgPontos.length === 0) {
         tbodyOrg.innerHTML = '<tr><td colspan="6" class="text-center p-6 text-white/40 italic">O caminhamento não possui sequência de ordem salva.</td></tr>';
@@ -482,7 +483,7 @@ const plotMapData = () => {
     if (segmentos.length > 0) {
         mapController.plotSegmentos(segmentos, pontos);
     } else {
-        const orgPontos = pontos.filter((p: any) => p.ordem_caminhamento != null && Number(p.ordem_caminhamento) !== 0).sort((a: any, b: any) => a.ordem_caminhamento - b.ordem_caminhamento);
+        const orgPontos = pontos.filter((p: any) => p.ordem_caminhamento != null && Number(p.ordem_caminhamento) !== 0).sort(compararPorOrdemPositiva);
         mapController.plotPolilinhaTemporaria(orgPontos.length > 0 ? orgPontos : pontos);
     }
     

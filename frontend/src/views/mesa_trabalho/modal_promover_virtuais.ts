@@ -1,5 +1,6 @@
 import { API_BASE } from '../../config';
 import { showToast, escapeHtml } from '../../utils';
+import { compararPorOrdemPositiva } from '../../utils/ordemPontos';
 import type { MesaTrabalhoContext } from './mesa_trabalho_context';
 
 /** Vértice virtual criado como rascunho: fora do polígono até ser inserido no perímetro. */
@@ -84,7 +85,7 @@ export async function promoverVerticesVirtuais(ctx: MesaTrabalhoContext): Promis
 
   const perimetro = todos
     .filter(p => String(p.matricula_id) === String(matId) && Number(p.ignorar_poligono) !== 1 && p.tipo_ponto !== 'B' && Number(p.ordem_caminhamento) > 0)
-    .sort((a, b) => Number(a.ordem_caminhamento) - Number(b.ordem_caminhamento));
+    .sort(compararPorOrdemPositiva);
 
   const ancora = await escolherPosicao(perimetro, rascunhos.length);
   if (ancora === undefined) return;

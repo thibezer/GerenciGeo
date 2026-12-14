@@ -3,6 +3,8 @@
  * Aviso apenas informativo: nunca bloqueia a operação.
  */
 
+import { compararPorOrdemPositiva } from './ordemPontos';
+
 interface PontoOrdenavel {
   id: number | string;
   ordem_caminhamento?: number | string | null;
@@ -30,7 +32,7 @@ export function avisoContinuidadeAlinhamento(
       !p.ignorar_poligono &&
       p.tipo_ponto !== 'B' &&
       (!matriculaId || String(p.matricula_id) === String(matriculaId)))
-    .sort((a, b) => ordemDe(a) - ordemDe(b));
+    .sort(compararPorOrdemPositiva);
   const posicao = new Map(perimetro.map((p, i) => [String(p.id), i]));
 
   const posicoes = selecionados.map(p => posicao.get(String(p.id)));
