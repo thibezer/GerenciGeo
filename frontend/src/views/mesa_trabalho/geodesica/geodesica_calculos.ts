@@ -95,7 +95,7 @@ export const avaliarToleranciaIncra = (
 /**
  * Formata um azimute em formato sexagesimal profissional: G° M' S.ss"
  */
-export const formatarAzimuteDMS = (grausDecimais: number): string => {
+export const formatarAzimuteDMS = (grausDecimais: number, casasSegundos = 2): string => {
   let gDec = grausDecimais % 360;
   if (gDec < 0) gDec += 360;
 
@@ -105,7 +105,8 @@ export const formatarAzimuteDMS = (grausDecimais: number): string => {
   const s = (minResto - m) * 60;
 
   const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`);
-  const sFormatado = s.toFixed(2).padStart(5, '0');
+  const larguraSeg = casasSegundos > 0 ? casasSegundos + 3 : 2;
+  const sFormatado = s.toFixed(casasSegundos).padStart(larguraSeg, '0');
 
   return `${pad(d)}° ${pad(m)}' ${sFormatado}"`;
 };

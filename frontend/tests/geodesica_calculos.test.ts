@@ -59,6 +59,10 @@ test('formatarAzimuteDMS formata sexagesimal com graus, minutos e segundos', () 
 
   // 125.5 graus -> 125° 30' 00.00"
   assert.equal(formatarAzimuteDMS(125.5), `125° 30' 00.00"`);
+
+  // 1 casa decimal nos segundos (usado no painel de segmento)
+  assert.equal(formatarAzimuteDMS(90, 1), `90° 00' 00.0"`);
+  assert.equal(formatarAzimuteDMS(125.501, 1), `125° 30' 03.6"`);
 });
 
 test('calcularDistanciaAzimute calcula distância plana e orientação correta', () => {

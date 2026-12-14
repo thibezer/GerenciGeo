@@ -4,7 +4,11 @@ import {
   LIMITES_SIGEF
 } from '../painel_propriedades_helpers';
 import type { Ponto, Confrontante } from '../painel_propriedades_helpers';
-import { calcularDistanciaHaversineMetros } from '../geodesica/geodesica_calculos';
+import {
+  calcularDistanciaAzimute,
+  calcularDistanciaHaversineMetros,
+  formatarAzimuteDMS
+} from '../geodesica/geodesica_calculos';
 
 export function gerarPropriedadesSegmento(segmento: any, ctx: any): {
   categorias: CategoriaPropriedades[];
@@ -237,20 +241,12 @@ function calcularMetricasSegmento(pIni?: any, pFim?: any): {
   let azimuteGms = '-';
 
   if (e1 != null && n1 != null && e2 != null && n2 != null) {
-    const de = Number(e2) - Number(e1);
-    const dn = Number(n2) - Number(n1);
-    distM = Math.hypot(de, dn);
-
-    let rad = Math.atan2(de, dn);
-    if (rad < 0) rad += 2 * Math.PI;
-    const degTotal = (rad * 180) / Math.PI;
-
-    const g = Math.floor(degTotal);
-    const mTotal = (degTotal - g) * 60;
-    const m = Math.floor(mTotal);
-    const s = (mTotal - m) * 60;
-
-    azimuteGms = `${String(g).padStart(2, '0')}° ${String(m).padStart(2, '0')}' ${s.toFixed(1).padStart(4, '0')}"`;
+    const calc = calcularDistanciaAzimute(
+      { e: Number(e1), n: Number(n1) },
+      { e: Number(e2), n: Number(n2) }
+    );
+    distM = calc.distancia;
+    azimuteGms = formatarAzimuteDMS(calc.azimuteDec, 1);
   } else if (pIni.lat != null && pIni.lon != null && pFim.lat != null && pFim.lon != null) {
     const phi1 = (Number(pIni.lat) * Math.PI) / 180;
     const phi2 = (Number(pFim.lat) * Math.PI) / 180;
@@ -259,14 +255,7 @@ function calcularMetricasSegmento(pIni?: any, pFim?: any): {
 
     const y = Math.sin(dLambda) * Math.cos(phi2);
     const x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLambda);
-    let azRad = Math.atan2(y, x);
-    if (azRad < 0) azRad += 2 * Math.PI;
-    const degTotal = (azRad * 180) / Math.PI;
-    const g = Math.floor(degTotal);
-    const mTotal = (degTotal - g) * 60;
-    const m = Math.floor(mTotal);
-    const s = (mTotal - m) * 60;
-    azimuteGms = `${String(g).padStart(2, '0')}° ${String(m).padStart(2, '0')}' ${s.toFixed(1).padStart(4, '0')}"`;
+    azimuteGms = formatarAzimuteDMS((Math.atan2(y, x) * 180) / Math.PI, 1);
   }
 
   const z1 = pIni.alt_corrigido ?? pIni.alt ?? pIni.alt_original ?? pIni.altitude;
