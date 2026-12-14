@@ -650,9 +650,6 @@ export const mesaTrabalhoRoute: RouteDef = {
                   const pId = parseInt(btnEl.getAttribute('data-ponto-id') || '0');
                   if (pId) {
                     // Executa a injeção sequencial do ponto na lista
-                    const pontosMatCompleto = ctx.pontosList.filter(p => p.matricula_id === null && p.tipo_ponto !== 'B' && p.tipo !== 'B');
-                    pontosMatCompleto.sort((a, b) => (a.ordem_caminhamento || 0) - (b.ordem_caminhamento || 0));
-
                     const ptParaMover = ctx.pontosList.find(p => p.id === pId);
                     if (ptParaMover) {
                       if (ctx.sequenciaCliqueProximoIndice === null) {
