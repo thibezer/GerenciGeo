@@ -40,40 +40,31 @@ class SigefValidator:
     @classmethod
     def validar_autointerssecao(cls, pontos_plano: list) -> bool:
         """
-        Algoritmo deterministico e robusto sem dependencias baseado em orientacao CCW (Counter Clockwise)
-        para detectar autointerssecao (self-intersection) em poligonos fechados 2D no espaco UTM.
-        Retorna True se houver cruzamento irregular de divisas (poligonal autocortante).
+        Detecta autointerseção e sobreposição colinear em polígonos fechados 2D no espaço UTM.
+        Retorna True se houver cruzamento ou sobreposição irregular de divisas.
         """
+        from services.processamento.geometria_topologica import segmentos_se_cruzam
+
         n = len(pontos_plano)
         if n < 4:
-            return False # Triangulos nao se autointersectam
+            return False  # Triângulos não se autointersectam
 
-        segmentos = []
-        for i in range(n):
-            p1 = (pontos_plano[i]["e"], pontos_plano[i]["n"])
-            p2 = (pontos_plano[(i + 1) % n]["e"], pontos_plano[(i + 1) % n]["n"])
-            segmentos.append((p1, p2))
+        segmentos = [
+            (
+                (float(pontos_plano[i]["e"]), float(pontos_plano[i]["n"])),
+                (float(pontos_plano[(i + 1) % n]["e"]), float(pontos_plano[(i + 1) % n]["n"])),
+            )
+            for i in range(n)
+        ]
 
-        def ccw(A, B, C):
-            # Retorna True se a curva ABC estiver no sentido anti-horario
-            return (C[1] - A[1]) * (B[0] - A[0]) > (B[1] - A[1]) * (C[0] - A[0])
-
-        def intersect(A, B, C, D):
-            # Ignora intersecoes validas em vertices comuns das extremidades dos segmentos
-            if A == C or A == D or B == C or B == D:
-                return False
-            # Dois segmentos se cruzam se as orientacoes das extremidades forem opostas
-            return ccw(A, C, D) != ccw(B, C, D) and ccw(A, B, C) != ccw(A, B, D)
-
-        # Compara todos os pares de segmentos nao consecutivos
+        # Compara todos os pares de segmentos não consecutivos (em UTM em metros)
         for i in range(n):
             for j in range(i + 2, n):
-                # Evita comparar o primeiro segmento com o ultimo (compartilham a base comum de fechamento)
                 if i == 0 and j == n - 1:
                     continue
-                A, B = segmentos[i]
-                C, D = segmentos[j]
-                if intersect(A, B, C, D):
+                a, b = segmentos[i]
+                c, d = segmentos[j]
+                if segmentos_se_cruzam(a, b, c, d, eps=1e-7, eps_bbox=1e-6):
                     return True
         return False
 

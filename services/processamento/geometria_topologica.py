@@ -7,15 +7,36 @@ import math
 from typing import List, Dict, Any, Tuple
 
 
+def _ponto_no_segmento(a: Tuple[float, float], b: Tuple[float, float],
+                       c: Tuple[float, float], eps: float = 1e-9) -> bool:
+    """Verifica se o ponto colinear b está contido no retângulo delimitador de [a, c]."""
+    return (
+        min(a[0], c[0]) - eps <= b[0] <= max(a[0], c[0]) + eps
+        and min(a[1], c[1]) - eps <= b[1] <= max(a[1], c[1]) + eps
+    )
+
+
+def _sobreposicao_colinear_1d(a: Tuple[float, float], b: Tuple[float, float],
+                              c: Tuple[float, float], d: Tuple[float, float],
+                              eps: float = 1e-9) -> bool:
+    """Verifica se dois segmentos colineares têm sobreposição de comprimento maior que eps."""
+    eixo = 0 if abs(b[0] - a[0]) >= abs(b[1] - a[1]) else 1
+    ab_min, ab_max = sorted((a[eixo], b[eixo]))
+    cd_min, cd_max = sorted((c[eixo], d[eixo]))
+    return min(ab_max, cd_max) - max(ab_min, cd_min) > eps
+
+
 def segmentos_se_cruzam(p1: Tuple[float, float], p2: Tuple[float, float],
-                        p3: Tuple[float, float], p4: Tuple[float, float]) -> bool:
+                        p3: Tuple[float, float], p4: Tuple[float, float],
+                        eps: float = 1e-12, eps_bbox: float = 1e-9) -> bool:
     """
-    Determina se o segmento aberto (p1, p2) intercepta estritamente o segmento aberto (p3, p4).
-    Cada ponto é uma tupla (x, y) ou (lat, lon).
+    Determina se o segmento (p1, p2) intercepta ou se sobrepõe ao segmento (p3, p4),
+    incluindo cruzamentos em X, sobreposição colinear e toque de vértice no interior de outro segmento.
+    Segmentos que apenas compartilham uma extremidade (adjacentes) sem sobreposição retornam False.
     """
     def orientacao(a: Tuple[float, float], b: Tuple[float, float], c: Tuple[float, float]) -> int:
         val = (b[1] - a[1]) * (c[0] - b[0]) - (b[0] - a[0]) * (c[1] - b[1])
-        if abs(val) < 1e-12:
+        if abs(val) <= eps:
             return 0  # Colinear
         return 1 if val > 0 else 2  # 1: Horário, 2: Anti-horário
 
@@ -24,9 +45,26 @@ def segmentos_se_cruzam(p1: Tuple[float, float], p2: Tuple[float, float],
     o3 = orientacao(p3, p4, p1)
     o4 = orientacao(p3, p4, p2)
 
+    compartilha_vertice = (p1 == p3 or p1 == p4 or p2 == p3 or p2 == p4)
+    if compartilha_vertice:
+        # Só há conflito entre segmentos com vértice comum se forem colineares e se sobrepuserem
+        if o1 == 0 and o2 == 0 and o3 == 0 and o4 == 0:
+            return _sobreposicao_colinear_1d(p1, p2, p3, p4, eps_bbox)
+        return False
+
     # Interseção estrita quando os pontos estão em lados opostos
     if o1 != 0 and o2 != 0 and o3 != 0 and o4 != 0:
         return (o1 != o2) and (o3 != o4)
+
+    # Casos colineares sem extremidade comum: sobreposição de trechos ou vértice encostando em outro segmento
+    if o1 == 0 and _ponto_no_segmento(p1, p3, p2, eps_bbox):
+        return True
+    if o2 == 0 and _ponto_no_segmento(p1, p4, p2, eps_bbox):
+        return True
+    if o3 == 0 and _ponto_no_segmento(p3, p1, p4, eps_bbox):
+        return True
+    if o4 == 0 and _ponto_no_segmento(p3, p2, p4, eps_bbox):
+        return True
 
     return False
 
@@ -39,9 +77,11 @@ def _obter_coordenadas_ponto(p: Dict[str, Any]) -> Tuple[float, float]:
 
 
 def _distancia_metrica_2d(p1: Dict[str, Any], p2: Dict[str, Any]) -> float:
-    """Calcula a distância métrica euclidiana aproximada entre dois pontos em metros."""
-    e1, n1 = p1.get("e_original"), p1.get("n_original")
-    e2, n2 = p2.get("e_original"), p2.get("n_original")
+    """Calcula a distância métrica euclidiana aproximada entre dois pontos em metros, priorizando coordenadas corrigidas."""
+    e1 = p1.get("e_corrigido") if p1.get("e_corrigido") is not None else p1.get("e_original")
+    n1 = p1.get("n_corrigido") if p1.get("n_corrigido") is not None else p1.get("n_original")
+    e2 = p2.get("e_corrigido") if p2.get("e_corrigido") is not None else p2.get("e_original")
+    n2 = p2.get("n_corrigido") if p2.get("n_corrigido") is not None else p2.get("n_original")
     if e1 is not None and n1 is not None and e2 is not None and n2 is not None:
         try:
             dx = float(e1) - float(e2)

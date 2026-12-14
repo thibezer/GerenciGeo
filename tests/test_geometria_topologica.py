@@ -77,6 +77,47 @@ class TestGeometriaTopologica(unittest.TestCase):
         cruzamentos = detectar_autointersecoes_poligono(resolvido)
         self.assertEqual(len(cruzamentos), 0)
 
+    def test_detectar_sobreposicao_colinear_de_divisas(self):
+        # Trecho (P3 -> P4) volta por cima de parte do trecho (P1 -> P2)
+        pontos = [
+            {"id": 1, "nome_vertice": "P1", "lat": 0.0, "lon": 0.0},
+            {"id": 2, "nome_vertice": "P2", "lat": 0.0, "lon": 2.0},
+            {"id": 3, "nome_vertice": "P3", "lat": 0.0, "lon": 1.0},
+            {"id": 4, "nome_vertice": "P4", "lat": 1.0, "lon": 1.0},
+            {"id": 5, "nome_vertice": "P5", "lat": 1.0, "lon": 0.0},
+        ]
+        cruzamentos = detectar_autointersecoes_poligono(pontos)
+        self.assertGreater(len(cruzamentos), 0)
+
+    def test_detectar_vertice_encostando_em_divisa_nao_adjacente(self):
+        # Vértice P4 (0.0, 1.0) encosta exatamente no meio do segmento (P1 -> P2) sem cruzar para o outro lado
+        pontos = [
+            {"id": 1, "nome_vertice": "P1", "lat": 0.0, "lon": 0.0},
+            {"id": 2, "nome_vertice": "P2", "lat": 0.0, "lon": 2.0},
+            {"id": 3, "nome_vertice": "P3", "lat": 1.0, "lon": 2.0},
+            {"id": 4, "nome_vertice": "P4", "lat": 0.0, "lon": 1.0},
+            {"id": 5, "nome_vertice": "P5", "lat": 1.0, "lon": 0.0},
+        ]
+        cruzamentos = detectar_autointersecoes_poligono(pontos)
+        self.assertGreater(len(cruzamentos), 0)
+
+    def test_sigef_validator_detecta_sobreposicao_colinear_utm(self):
+        from services.processamento.sigef_validator import SigefValidator
+        pontos_sobrepostos = [
+            {"e": 500000.0, "n": 7000000.0},
+            {"e": 500100.0, "n": 7000000.0},
+            {"e": 500050.0, "n": 7000000.0},
+            {"e": 500050.0, "n": 7000100.0},
+            {"e": 500000.0, "n": 7000100.0},
+        ]
+        self.assertTrue(SigefValidator.validar_autointerssecao(pontos_sobrepostos))
+
+    def test_distancia_metrica_prioriza_coordenadas_corrigidas(self):
+        from services.processamento.geometria_topologica import _distancia_metrica_2d
+        p1 = {"e_original": 100.0, "n_original": 100.0, "e_corrigido": 105.0, "n_corrigido": 100.0}
+        p2 = {"e_original": 110.0, "n_original": 100.0, "e_corrigido": 108.0, "n_corrigido": 100.0}
+        self.assertAlmostEqual(_distancia_metrica_2d(p1, p2), 3.0, places=6)
+
 
 if __name__ == "__main__":
     unittest.main()
