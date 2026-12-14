@@ -39,6 +39,11 @@ export function pontosParaMapa<T extends Record<string, any>>(lista: T[] | null 
   return (lista || []).map(pontoParaMapa);
 }
 
+/** Lista de coordenadas verdadeiras válidas para enquadramento (`fitBounds`) no mapa. */
+export function coordenadasValidas(lista: any[] | null | undefined): CoordenadaPonto[] {
+  return (lista || []).map(coordenadaPonto).filter((c): c is CoordenadaPonto => c !== null);
+}
+
 /** Zona UTM (1–60) natural de uma longitude. */
 export function zonaUtmDaLongitude(lon: number): number {
   const z = Math.floor((lon + 180) / 6) + 1;

@@ -8,6 +8,7 @@ import { estadoDe, type ConfrontanteResumo } from './lista_confrontantes_tipos';
 import { criarPassosCartorio } from './passos_cartorio';
 import { criarControleDocumentosUI } from './controle_documentos_ui';
 import { homologadosDaMatricula } from './pontos_visiveis';
+import { coordenadasValidas } from './coordenadas_mapa';
 import { configurarSplitterCartorio } from './splitter_cartorio';
 import {
   normalizarEstadoCivil,
@@ -723,9 +724,9 @@ export function setupGeradorDocumentos(ctx: MesaTrabalhoContext) {
         }
 
         const pontosMat = ctx.pontosList;
-        const validCoords = pontosMat.filter(p => p.lat && p.lon && p.lat !== 0 && p.lon !== 0);
+        const validCoords = coordenadasValidas(pontosMat);
         if (validCoords.length === 0 && ctx.triagemMap) {
-          const validHomologadosCoords = pontosDoProjeto.filter((p: any) => p.lat && p.lon && p.lat !== 0 && p.lon !== 0).map((p: any) => L.latLng(p.lat, p.lon));
+          const validHomologadosCoords = coordenadasValidas(pontosDoProjeto).map(c => L.latLng(c.lat, c.lon));
           if (validHomologadosCoords.length > 0) {
             const bounds = L.latLngBounds(validHomologadosCoords);
             ctx.triagemMap.fitBounds(bounds, { padding: [40, 40] });

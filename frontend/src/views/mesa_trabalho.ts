@@ -6,7 +6,7 @@ import { renderMesaTrabalho } from './mesa_trabalho_template';
 import { bancoPontosDaMatricula, filtrarPorDesenhoAtivo, homologadosDaMatricula, pertenceAoDesenhoAtivo, pontosOficiaisDaMatricula } from './mesa_trabalho/pontos_visiveis';
 import { abrirModalGerenciarDesenhos } from './mesa_trabalho/modal_desenhos';
 import { limparCamadaRascunhoVirtual } from './mesa_trabalho/camada_rascunho_virtual';
-import { coordenadaPonto, pontosParaMapa } from './mesa_trabalho/coordenadas_mapa';
+import { coordenadaPonto, coordenadasValidas, pontosParaMapa } from './mesa_trabalho/coordenadas_mapa';
 import { atualizarPainelPropriedades } from './mesa_trabalho/painel_propriedades';
 import { atualizarAreaMedida } from './mesa_trabalho/area_medida';
 import { selecionarVerticeClicado, instalarAlternanciaPilha } from './mesa_trabalho/seletor_sobrepostos';
@@ -709,7 +709,7 @@ export const mesaTrabalhoRoute: RouteDef = {
           const pontosMat = ctx.currentMatriculaId
             ? filtrarPorDesenhoAtivo(ctx, ctx.pontosList)
             : ctx.pontosList;
-          const validCoords = pontosMat.filter(p => p.lat && p.lon && p.lat !== 0 && p.lon !== 0).map(p => L.latLng(p.lat, p.lon));
+          const validCoords = coordenadasValidas(pontosMat).map(c => L.latLng(c.lat, c.lon));
           if (validCoords.length > 0 && ctx.triagemMap) {
             const bounds = L.latLngBounds(validCoords);
             try {
