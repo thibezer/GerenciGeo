@@ -115,10 +115,26 @@ def reordenar_perimetro_matricula(levantamento_id: int, matricula_id: int) -> di
             from services.gestores.desenho_manager import garantir_desenho_da_matricula
             desenho_id = garantir_desenho_da_matricula(int(matricula_id))
 
+        colunas_pontos = """
+            id, nome_vertice, tipo_ponto,
+            CASE
+                WHEN lat_corrigido IS NOT NULL AND lat_corrigido != 0
+                 AND lon_corrigido IS NOT NULL AND lon_corrigido != 0
+                THEN lat_corrigido ELSE lat
+            END AS lat,
+            CASE
+                WHEN lat_corrigido IS NOT NULL AND lat_corrigido != 0
+                 AND lon_corrigido IS NOT NULL AND lon_corrigido != 0
+                THEN lon_corrigido ELSE lon
+            END AS lon,
+            COALESCE(alt_corrigido, alt) AS alt,
+            ordem_caminhamento, sigma_n
+        """
+
         # 1. Recupera todos os pontos cadastrados para o desenho da matrícula (ou avulsos)
         if desenho_id is None:
-            query_pontos = """
-                SELECT id, nome_vertice, tipo_ponto, lat, lon, alt, ordem_caminhamento, sigma_n
+            query_pontos = f"""
+                SELECT {colunas_pontos}
                 FROM pontos
                 WHERE levantamento_id = ? AND desenho_id IS NULL AND matricula_id IS NULL AND tipo_ponto != 'B' AND (ignorar_poligono IS NULL OR ignorar_poligono = 0)
                 ORDER BY CASE WHEN ordem_caminhamento IS NULL OR ordem_caminhamento = 0 THEN 999999 ELSE ordem_caminhamento END ASC, id ASC
@@ -126,8 +142,8 @@ def reordenar_perimetro_matricula(levantamento_id: int, matricula_id: int) -> di
             params_query = (levantamento_id,)
             msg_erro = "O levantamento precisa de pelo menos 3 pontos avulsos com coordenadas para ordenar."
         else:
-            query_pontos = """
-                SELECT id, nome_vertice, tipo_ponto, lat, lon, alt, ordem_caminhamento, sigma_n
+            query_pontos = f"""
+                SELECT {colunas_pontos}
                 FROM pontos
                 WHERE levantamento_id = ? AND desenho_id = ? AND tipo_ponto != 'B' AND (ignorar_poligono IS NULL OR ignorar_poligono = 0)
                 ORDER BY CASE WHEN ordem_caminhamento IS NULL OR ordem_caminhamento = 0 THEN 999999 ELSE ordem_caminhamento END ASC, id ASC
