@@ -1,10 +1,14 @@
 import logging
 import shapefile
 from pathlib import Path
-from pyproj import Geod
 from utils.transformer_cache import get_transformer
 from database.connection import execute_query
 from config import EXPORT_BASE_FOLDER
+from services.geodesia.constantes import BORDER_LAT, BORDER_LON
+from services.geodesia.elipsoide import (
+    calcular_distancia_fronteira_km,
+    calcular_menor_distancia_fronteira_pontos,
+)
 
 from services.documentacao.erros import ErroDocumento, NaoEncontrado
 from services.documentacao.fronteira_arquivos import extrair_zip_seguro
@@ -34,10 +38,6 @@ from services.documentacao.cartorio.qualificacao import (
 )
 
 logger = logging.getLogger(__name__)
-
-# Coordenada fixada da Fronteira Internacional Brasil-Paraguai estabelecida constitucionalmente
-BORDER_LAT = -24.0671222
-BORDER_LON = -54.2868778
 
 # Cache da leitura de shapefiles: (caminho, mtime, tamanho) -> (dist_km, lat, lon). O modal de fronteira pede a
 # distância de TODAS as matrículas; sem cache cada uma relia o mesmo arquivo do disco.
@@ -74,12 +74,8 @@ def medir_shapefile(shp_path: Path) -> tuple[float, float, float] | None:
         return _CACHE_SHAPEFILE[chave]
 
     with shapefile.Reader(str(shp_path)) as sf:
-        menor_dist = float('inf')
-        ponto_mais_proximo = (0.0, 0.0)
-
         transformer = _transformador_para_sirgas(shp_path)
-        geod = Geod(ellps="GRS80")
-        pontos_lidos = 0
+        coords_sirgas: list[tuple[float, float]] = []
 
         for shape in sf.shapes():
             for pt in shape.points:
@@ -89,16 +85,9 @@ def medir_shapefile(shp_path: Path) -> tuple[float, float, float] | None:
                     lon, lat = transformer.transform(x, y)
                 else:
                     lon, lat = x, y
+                coords_sirgas.append((float(lat), float(lon)))
 
-                _, _, dist_m = geod.inv(lon, lat, BORDER_LON, BORDER_LAT)
-                dist_k = dist_m / 1000.0
-                pontos_lidos += 1
-
-                if dist_k < menor_dist:
-                    menor_dist = dist_k
-                    ponto_mais_proximo = (lat, lon)
-
-    resultado = (menor_dist, ponto_mais_proximo[0], ponto_mais_proximo[1]) if pontos_lidos > 0 else None
+    resultado = calcular_menor_distancia_fronteira_pontos(coords_sirgas) if coords_sirgas else None
     if len(_CACHE_SHAPEFILE) >= _CACHE_SHAPEFILE_MAX:
         _CACHE_SHAPEFILE.clear()
     _CACHE_SHAPEFILE[chave] = resultado
@@ -174,7 +163,6 @@ def calcular_menor_distancia_fronteira(propriedade_id: int, matricula_id: int = 
         fetch_all=True,
     )
 
-    geod = Geod(ellps="GRS80")
     menor_dist = float('inf')
     coord_referencia = (0.0, 0.0)
     for row in rows or []:
@@ -184,11 +172,10 @@ def calcular_menor_distancia_fronteira(propriedade_id: int, matricula_id: int = 
         if not lat or not lon:
             continue
         try:
-            _, _, dist_m = geod.inv(float(lon), float(lat), BORDER_LON, BORDER_LAT)
+            dist_k = calcular_distancia_fronteira_km(float(lat), float(lon))
         except Exception as e_geod:
             logger.warning(f"[FRONTEIRA] Erro ao calcular distância geodésica para ponto '{pt.get('nome_vertice')}': {e_geod}")
             continue
-        dist_k = dist_m / 1000.0
         if dist_k < menor_dist:
             menor_dist = dist_k
             coord_referencia = (float(lat), float(lon))

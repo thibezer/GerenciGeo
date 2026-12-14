@@ -13,14 +13,23 @@ from services.gestores.cliente_manager import (
 )
 from services.gestores.workspace_manager import WorkspaceManager
 from services.documentacao.exportacao_service import ExportacaoService
-from services.processamento.geoprocessamento import geodesic_to_ecef, ecef_to_geodesic, calcular_zona_utm_segura
+from services.geodesia.projecoes import (
+    calcular_zona_utm_segura,
+    latlon_to_utm,
+    utm_to_latlon,
+)
+from services.geodesia.translacao import (
+    calcular_delta_ecef_base,
+    calcular_deltas_mm,
+    reverter_coordenada_bruta,
+    transladar_rover_ecef,
+)
 from services.processamento.topologia_segmentos import (
     CAMPOS_HERDADOS,
     COLUNAS_SELECT_SEGMENTOS,
     montar_info_segmentos,
     segmentos_antigos_para_dicts,
 )
-from utils.transformer_cache import get_transformer
 
 logger = logging.getLogger(__name__)
 
@@ -139,58 +148,31 @@ def recomputar_rover_apos_vinculo_base(ponto_id: int, novo_base_id: int, pt_anti
         )
         if row_new_base and row_new_base["status_ponto"] == "CORRIGIDO":
             base = dict(row_new_base)
-            
-            # 1. Determina a projeção UTM com base na longitude corrigida da base
+
             zona_utm = calcular_zona_utm_segura(base["lon"])
-            epsg_utm = f"319{60 + zona_utm}"
-            
-            transformer_to_utm = get_transformer("epsg:4674", f"epsg:{epsg_utm}", always_xy=True)
-            transformer_to_latlon = get_transformer(f"epsg:{epsg_utm}", "epsg:4674", always_xy=True)
-            
-            # Conversão para ECEF requer geodesic_to_ecef / ecef_to_geodesic
-            
-            # Ajuste preventivo contra valores nulos nas coordenadas originais da base
-            e_base_orig = base["e_original"]
-            n_base_orig = base["n_original"]
-            alt_base_orig = base["alt_original"]
-            if e_base_orig is None or n_base_orig is None:
-                lat_base_orig = base["lat"] or 0.0
-                lon_base_orig = base["lon"] or 0.0
-            else:
-                lon_base_orig, lat_base_orig = transformer_to_latlon.transform(e_base_orig, n_base_orig)
-            if alt_base_orig is None:
-                alt_base_orig = base["alt"] or 0.0
-                
-            # 2. Calcula o Vetor de Translação ECEF 3D constante
-            x_base_corr, y_base_corr, z_base_corr = geodesic_to_ecef(base["lat"], base["lon"], base["alt"] or 0.0)
-            x_base_orig, y_base_orig, z_base_orig = geodesic_to_ecef(lat_base_orig, lon_base_orig, alt_base_orig)
+            alt_base_orig = base["alt_original"] if base["alt_original"] is not None else (base["alt"] or 0.0)
+            delta_ecef = calcular_delta_ecef_base(
+                e_orig=base["e_original"],
+                n_orig=base["n_original"],
+                alt_orig=alt_base_orig,
+                lat_corr=base["lat"],
+                lon_corr=base["lon"],
+                alt_corr=base["alt"] or 0.0,
+                zona_utm=zona_utm,
+            )
 
-            delta_x = x_base_corr - x_base_orig
-            delta_y = y_base_corr - y_base_orig
-            delta_z = z_base_corr - z_base_orig
-            
-            # Ajuste preventivo contra valores nulos nas coordenadas originais do rover
-            e_rover_orig = pt_antigo["e_original"]
-            n_rover_orig = pt_antigo["n_original"]
-            alt_rover_orig = pt_antigo["alt_original"]
-            if e_rover_orig is None or n_rover_orig is None:
-                lat_rover_orig = pt_antigo["lat"] or 0.0
-                lon_rover_orig = pt_antigo["lon"] or 0.0
-            else:
-                lon_rover_orig, lat_rover_orig = transformer_to_latlon.transform(e_rover_orig, n_rover_orig)
-            if alt_rover_orig is None:
-                alt_rover_orig = pt_antigo["alt"] or 0.0
-                
-            # 3. Aplica a translação no espaço ECEF 3D do Rover
-            x_rover_orig, y_rover_orig, z_rover_orig = geodesic_to_ecef(lat_rover_orig, lon_rover_orig, alt_rover_orig)
+            alt_rover_orig = pt_antigo["alt_original"] if pt_antigo["alt_original"] is not None else (pt_antigo["alt"] or 0.0)
+            res_rover = transladar_rover_ecef(
+                e_orig=pt_antigo["e_original"],
+                n_orig=pt_antigo["n_original"],
+                alt_orig=alt_rover_orig,
+                delta_ecef=delta_ecef,
+                zona_utm=zona_utm,
+                lat_fallback=pt_antigo["lat"] or 0.0,
+                lon_fallback=pt_antigo["lon"] or 0.0,
+            )
+            lat_c, lon_c, alt_c = res_rover["lat"], res_rover["lon"], res_rover["alt"]
 
-            x_rover_corr = x_rover_orig + delta_x
-            y_rover_corr = y_rover_orig + delta_y
-            z_rover_corr = z_rover_orig + delta_z
-            
-            # 4. Retroprojeta a coordenada ECEF corrigida para Geodésica no SIRGAS 2000
-            lat_c, lon_c, alt_c = ecef_to_geodesic(x_rover_corr, y_rover_corr, z_rover_corr)
-            
             execute_query(
                 """
                 UPDATE pontos 
@@ -203,18 +185,16 @@ def recomputar_rover_apos_vinculo_base(ponto_id: int, novo_base_id: int, pt_anti
                 commit=True
             )
         else:
-            zona_utm = 22 # Fallback
-            transformer_to_latlon = get_transformer(f"epsg:319{60 + zona_utm}", "epsg:4674", always_xy=True)
-            e_orig = pt_antigo["e_original"]
-            n_orig = pt_antigo["n_original"]
-            if e_orig is None or n_orig is None:
-                if pt_antigo["lat"] is not None and pt_antigo["lon"] is not None:
-                    lon_bruto, lat_bruto = pt_antigo["lon"], pt_antigo["lat"]
-                else:
-                    lon_bruto, lat_bruto = 0.0, 0.0
-            else:
-                lon_bruto, lat_bruto = transformer_to_latlon.transform(e_orig, n_orig)
-            
+            alt_bruta = pt_antigo["alt_original"] if pt_antigo["alt_original"] is not None else pt_antigo["alt"]
+            lat_bruto, lon_bruto, alt_bruta = reverter_coordenada_bruta(
+                e_orig=pt_antigo["e_original"],
+                n_orig=pt_antigo["n_original"],
+                alt_orig=alt_bruta,
+                zona_utm=22,
+                lat_fallback=pt_antigo["lat"],
+                lon_fallback=pt_antigo["lon"],
+            )
+
             execute_query(
                 """
                 UPDATE pontos 
@@ -223,22 +203,20 @@ def recomputar_rover_apos_vinculo_base(ponto_id: int, novo_base_id: int, pt_anti
                     status_ponto = 'BRUTO' 
                 WHERE id = ?
                 """,
-                (lat_bruto, lon_bruto, pt_antigo["alt_original"] if pt_antigo["alt_original"] is not None else pt_antigo["alt"], ponto_id),
+                (lat_bruto, lon_bruto, alt_bruta, ponto_id),
                 commit=True
             )
     else:
-        zona_utm = 22 # Fallback
-        transformer_to_latlon = get_transformer(f"epsg:319{60 + zona_utm}", "epsg:4674", always_xy=True)
-        e_orig = pt_antigo["e_original"]
-        n_orig = pt_antigo["n_original"]
-        if e_orig is None or n_orig is None:
-            if pt_antigo["lat"] is not None and pt_antigo["lon"] is not None:
-                lon_bruto, lat_bruto = pt_antigo["lon"], pt_antigo["lat"]
-            else:
-                lon_bruto, lat_bruto = 0.0, 0.0
-        else:
-            lon_bruto, lat_bruto = transformer_to_latlon.transform(e_orig, n_orig)
-        
+        alt_bruta = pt_antigo["alt_original"] if pt_antigo["alt_original"] is not None else pt_antigo["alt"]
+        lat_bruto, lon_bruto, alt_bruta = reverter_coordenada_bruta(
+            e_orig=pt_antigo["e_original"],
+            n_orig=pt_antigo["n_original"],
+            alt_orig=alt_bruta,
+            zona_utm=22,
+            lat_fallback=pt_antigo["lat"],
+            lon_fallback=pt_antigo["lon"],
+        )
+
         execute_query(
             """
             UPDATE pontos 
@@ -247,7 +225,7 @@ def recomputar_rover_apos_vinculo_base(ponto_id: int, novo_base_id: int, pt_anti
                 status_ponto = 'BRUTO' 
             WHERE id = ?
             """,
-            (lat_bruto, lon_bruto, pt_antigo["alt_original"] if pt_antigo["alt_original"] is not None else pt_antigo["alt"], ponto_id),
+            (lat_bruto, lon_bruto, alt_bruta, ponto_id),
             commit=True
         )
 
@@ -659,11 +637,9 @@ def atualizar_ponto_geodesico(pid: int, data: dict) -> dict:
 
         if n_eff is not None and e_eff is not None and (n_corr is not None or e_corr is not None or alt_corr is not None):
             zona = int(''.join(filter(str.isdigit, fuso_corr or "22S")))
-            epsg_utm = f"319{60 + zona}"
-            transformer_to_latlon = get_transformer(f"epsg:{epsg_utm}", "epsg:4674", always_xy=True)
-            lon_val, lat_val = transformer_to_latlon.transform(e_eff, n_eff)
-            data["lat"] = float(lat_val)
-            data["lon"] = float(lon_val)
+            lat_val, lon_val = utm_to_latlon(e_eff, n_eff, zona_utm=zona, hemisferio="S")
+            data["lat"] = lat_val
+            data["lon"] = lon_val
             if alt_eff is not None:
                 data["alt"] = float(alt_eff)
             if eh_base:
@@ -821,12 +797,10 @@ def atualizar_ponto_geodesico(pid: int, data: dict) -> dict:
         alt_orig = pt_antigo.get("alt_original")
 
         if n_corr_final is not None and e_corr_final is not None and n_orig is not None and e_orig is not None:
-            dn = round((float(n_corr_final) - float(n_orig)) * 1000, 2)
-            de = round((float(e_corr_final) - float(e_orig)) * 1000, 2)
-            dh = round((float(alt_corr_final) - float(alt_orig)) * 1000, 2) if (alt_corr_final is not None and alt_orig is not None) else 0.0
-            d3d = round(math.sqrt(dn * dn + de * de + dh * dh), 2)
+            deltas = calcular_deltas_mm(n_corr_final, e_corr_final, alt_corr_final, n_orig, e_orig, alt_orig)
 
-            for campo_delta, val_delta in [("delta_n", dn), ("delta_e", de), ("delta_h", dh), ("delta_3d", d3d)]:
+            for campo_delta in ("delta_n", "delta_e", "delta_h", "delta_3d"):
+                val_delta = deltas[campo_delta]
                 if val_delta != pt_antigo.get(campo_delta):
                     campos_update.append(f"{campo_delta} = ?")
                     valores_update.append(val_delta)
@@ -1053,10 +1027,7 @@ def analisar_duplicatas_e_sobreposicoes(levantamento_id: int, tolerancia_metros:
             n = p.get("n_corrigido") or p.get("n_original")
             if (e is None or n is None) and p.get("lat") and p.get("lon"):
                 try:
-                    zona = int((p["lon"] + 180) / 6) + 1
-                    epsg_code = f"319{60 + zona}"
-                    transformer = get_transformer("epsg:4674", f"epsg:{epsg_code}", always_xy=True)
-                    e_calc, n_calc = transformer.transform(p["lon"], p["lat"])
+                    e_calc, n_calc, _ = latlon_to_utm(p["lat"], p["lon"])
                     e, n = e_calc, n_calc
                 except Exception:
                     pass

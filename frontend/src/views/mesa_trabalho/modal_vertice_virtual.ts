@@ -7,6 +7,7 @@ import { coordenadaPonto } from './coordenadas_mapa';
 import { avisoContinuidadeAlinhamento } from '../../utils/continuidadeAlinhamento';
 import { ehVerticeVirtualRascunho } from './modal_promover_virtuais';
 import { compararPorOrdemPositiva } from '../../utils/ordemPontos';
+import { utmParaLatLonLocal } from './geodesica/geodesica_calculos';
 
 const PRESETS_DISTANCIA = [5, 10, 15, 20, 25, 30];
 const LIMITE_SIGMA_P_M = 0.5;
@@ -51,27 +52,6 @@ const lerJson = async (res: Response): Promise<any> => {
 };
 const mensagemErro = (data: any, padrao: string): string =>
   typeof data?.detail === 'string' && data.detail.trim() ? data.detail : padrao;
-
-// UTM → lat/lon a partir de um ponto de referência próximo (plano local + convergência meridiana)
-const utmParaLatLonLocal = (
-  ref: { lat: number; lon: number; e: number; n: number },
-  fuso: number,
-  e: number,
-  n: number,
-): [number, number] => {
-  const rad = Math.PI / 180;
-  const phi = ref.lat * rad;
-  const metrosPorGrauLat = 111132.92 - 559.82 * Math.cos(2 * phi) + 1.175 * Math.cos(4 * phi);
-  const metrosPorGrauLon = 111412.84 * Math.cos(phi) - 93.5 * Math.cos(3 * phi);
-  const lon0 = fuso * 6 - 183;
-  const gamma = Math.atan(Math.tan((ref.lon - lon0) * rad) * Math.sin(phi));
-  const dE = e - ref.e;
-  const dN = n - ref.n;
-  // O norte da grade está girado de gamma em relação ao norte verdadeiro
-  const dEv = dE * Math.cos(gamma) + dN * Math.sin(gamma);
-  const dNv = -dE * Math.sin(gamma) + dN * Math.cos(gamma);
-  return [ref.lat + dNv / metrosPorGrauLat, ref.lon + dEv / metrosPorGrauLon];
-};
 
 export async function abrirModalVerticeVirtual(ctx: MesaTrabalhoContext, abaInicial: Aba = 'intersecao'): Promise<void> {
   if (document.getElementById('vv-overlay')) return; // já aberto

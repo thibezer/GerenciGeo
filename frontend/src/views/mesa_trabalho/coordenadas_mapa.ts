@@ -10,6 +10,8 @@
  */
 
 import type { Ponto } from '../../types';
+import { zonaUtmDaLongitude } from './geodesica/geodesica_calculos';
+export { zonaUtmDaLongitude };
 
 export type CoordenadaPonto = Required<Pick<Ponto, 'lat' | 'lon'>>;
 
@@ -42,12 +44,6 @@ export function pontosParaMapa<T extends Record<string, any>>(lista: T[] | null 
 /** Lista de coordenadas verdadeiras válidas para enquadramento (`fitBounds`) no mapa. */
 export function coordenadasValidas(lista: any[] | null | undefined): CoordenadaPonto[] {
   return (lista || []).map(coordenadaPonto).filter((c): c is CoordenadaPonto => c !== null);
-}
-
-/** Zona UTM (1–60) natural de uma longitude. */
-export function zonaUtmDaLongitude(lon: number): number {
-  const z = Math.floor((lon + 180) / 6) + 1;
-  return Math.min(60, Math.max(1, z));
 }
 
 /** Zona UTM pela longitude média dos pontos do levantamento, ou null sem coordenadas. */

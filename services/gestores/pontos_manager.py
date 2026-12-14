@@ -5,7 +5,7 @@ de caminhamento). Extraído de routes/levantamento/pontos.py para manter as rota
 import logging
 
 from database.connection import DatabaseManager, execute_query
-from utils.transformer_cache import get_transformer
+from services.geodesia.projecoes import latlon_to_utm
 
 
 def _camada_homologada(r) -> int:
@@ -151,9 +151,7 @@ def _completar_utm_corrigido(p: dict) -> None:
     if not (lat_c and lon_c):
         return
     try:
-        zona_utm = p.get("fuso_utm") or (int((lon_c + 180) / 6) + 1)
-        transformer = get_transformer("epsg:4674", f"epsg:319{60 + zona_utm}", always_xy=True)
-        e_corr, n_corr = transformer.transform(lon_c, lat_c)
+        e_corr, n_corr, _ = latlon_to_utm(lat_c, lon_c, zona_utm=p.get("fuso_utm"))
         if p.get("e_corrigido") is None:
             p["e_corrigido"] = round(e_corr, 3)
         if p.get("n_corrigido") is None:

@@ -6,9 +6,8 @@ import unicodedata
 from datetime import date, datetime
 from pathlib import Path
 
-from pyproj import Geod
-
 from services.documentacao.erros import ErroDocumento
+from services.geodesia.elipsoide import calcular_distancia_sgl, calcular_geodesica_grs80
 
 logger = logging.getLogger(__name__)
 
@@ -270,31 +269,6 @@ def formatar_coord_gms(valor) -> str:
     return f"{sinal}{graus}°{minutos:02d}'{seg_str}\""
 
 
-def calcular_distancia_sgl(ini_lat, ini_lon, fim_lat, fim_lon, ini_alt=None, fim_alt=None) -> float:
-    """Calcula a distância horizontal no Sistema Geodésico Local (SGL) GRS80/SIRGAS 2000.
-
-    Considera a altitude média dos vértices para reduzir/elevar a distância elipsoidal
-    ao nível médio do terreno, em conformidade com o padrão do Memorial Descritivo do SIGEF.
-    """
-    import math
-
-    geod = Geod(ellps="GRS80")
-    _, _, dist_elip = geod.inv(ini_lon, ini_lat, fim_lon, fim_lat)
-
-    alts = [float(a) for a in (ini_alt, fim_alt) if a is not None]
-    if not alts:
-        return dist_elip
-
-    h_med = sum(alts) / len(alts)
-    # Raio médio gaussiano do elipsoide GRS80 na latitude média do segmento
-    a = 6378137.0
-    e2 = 0.006694380022900787
-    phi = math.radians((float(ini_lat) + float(fim_lat)) / 2.0)
-    sin_phi2 = math.sin(phi) ** 2
-    r_gauss = (a * math.sqrt(1.0 - e2)) / (1.0 - e2 * sin_phi2)
-    return dist_elip * (1.0 + h_med / r_gauss)
-
-
 def calcular_azimute_e_distancia(ini_lat, ini_lon, fim_lat, fim_lon, ini_alt=None, fim_alt=None) -> tuple[str, str]:
     """Calcula o azimute geodésico (GG°MM') e a distância SGL (em metros) no padrão SIGEF.
 
@@ -312,8 +286,7 @@ def calcular_azimute_e_distancia(ini_lat, ini_lon, fim_lat, fim_lon, ini_alt=Non
         Azimute formatado no padrão SIGEF (GG°MM') e distância em metros (ex: 1893,79 m).
     """
     try:
-        geod = Geod(ellps="GRS80")
-        az_ida, _, _ = geod.inv(ini_lon, ini_lat, fim_lon, fim_lat)
+        az_ida, _, _ = calcular_geodesica_grs80(ini_lat, ini_lon, fim_lat, fim_lon)
         distancia = calcular_distancia_sgl(ini_lat, ini_lon, fim_lat, fim_lon, ini_alt, fim_alt)
 
         distancia_str = f"{distancia:.2f}".replace(".", ",") + " m"

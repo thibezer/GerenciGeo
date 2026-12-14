@@ -1,99 +1,21 @@
-from utils.transformer_cache import get_transformer
+from services.geodesia.poligono import ordenar_perimetro_horario_extremo_norte
+from services.geodesia.projecoes import (
+    calcular_zona_utm_segura,
+    ecef_to_geodesic,
+    geodesic_to_ecef,
+    latlon_to_utm22s,
+)
+from services.geodesia.translacao import (
+    calcular_delta_ecef_base,
+    reverter_coordenada_bruta,
+    transladar_rover_ecef,
+)
 from services.processamento.topologia_segmentos import (
     CAMPOS_HERDADOS,
     COLUNAS_SELECT_SEGMENTOS,
     montar_info_segmentos,
     segmentos_antigos_para_dicts,
 )
-
-def latlon_to_utm22s(lat, lon):
-    """
-    Converte coordenadas Latitude/Longitude (SIRGAS2000) para UTM Zona 22S (SIRGAS 2000).
-    EPSG:4674 -> EPSG:31982
-    """
-    # Alterado de epsg:4326 para epsg:4674 para garantir consistência matemática absoluta
-    transformer = get_transformer("epsg:4674", "epsg:31982", always_xy=True)
-    easting, northing = transformer.transform(float(lon), float(lat))
-    return easting, northing
-
-def calcular_zona_utm_segura(lon) -> int:
-    """
-    Calcula dinamicamente a zona UTM a partir da longitude com tratamentos robustos
-    para valores nulos, vazios ou inválidos, fazendo fallback para a zona 22 (padrão).
-    """
-    if lon is None:
-        return 22
-    try:
-        lon_f = float(lon)
-        if -180.0 <= lon_f <= 180.0:
-            return int((lon_f + 180) / 6) + 1
-        return 22
-    except (ValueError, TypeError):
-        return 22
-
-def geodesic_to_ecef(lat: float, lon: float, alt: float) -> tuple[float, float, float]:
-    """
-    Converte coordenadas geodésicas (Latitude/Longitude em graus decimais, Altitude em metros) 
-    para cartesianas ECEF (X, Y, Z em metros) usando o elipsoide GRS80 (SIRGAS 2000).
-    """
-    import math
-    a = 6378137.0
-    f = 1 / 298.257222101
-    e2 = 2 * f - f ** 2
-    
-    lat_r = math.radians(lat)
-    lon_r = math.radians(lon)
-    
-    sin_lat = math.sin(lat_r)
-    cos_lat = math.cos(lat_r)
-    
-    N = a / math.sqrt(1.0 - e2 * sin_lat ** 2)
-    
-    x = (N + alt) * cos_lat * math.cos(lon_r)
-    y = (N + alt) * cos_lat * math.sin(lon_r)
-    z = (N * (1.0 - e2) + alt) * sin_lat
-    
-    return x, y, z
-
-def ecef_to_geodesic(x: float, y: float, z: float) -> tuple[float, float, float]:
-    """
-    Converte coordenadas cartesianas ECEF (X, Y, Z em metros) para geodésicas 
-    (Latitude/Longitude em graus decimais, Altitude em metros) usando o elipsoide GRS80 (Algoritmo de Bowring).
-    """
-    import math
-    a = 6378137.0
-    f = 1 / 298.257222101
-    e2 = 2 * f - f ** 2
-    
-    b = a * (1.0 - f)
-    e_prime2 = (a ** 2 - b ** 2) / (b ** 2)
-    
-    p = math.sqrt(x ** 2 + y ** 2)
-    
-    if p < 1e-10:  # Tratamento para os polos
-        lat = 90.0 if z > 0 else -90.0
-        lon = 0.0
-        alt = abs(z) - b
-        return lat, lon, alt
-        
-    theta = math.atan2(z * a, p * b)
-    
-    lat_r = math.atan2(
-        z + e_prime2 * b * (math.sin(theta) ** 3),
-        p - e2 * a * (math.cos(theta) ** 3)
-    )
-    
-    lon_r = math.atan2(y, x)
-    
-    sin_lat = math.sin(lat_r)
-    N = a / math.sqrt(1.0 - e2 * sin_lat ** 2)
-    
-    alt = p / math.cos(lat_r) - N
-    
-    lat = math.degrees(lat_r)
-    lon = math.degrees(lon_r)
-    
-    return lat, lon, alt
 
 def reordenar_perimetro_matricula(levantamento_id: int, matricula_id: int) -> dict:
     """
@@ -105,9 +27,8 @@ def reordenar_perimetro_matricula(levantamento_id: int, matricula_id: int) -> di
     5. Recria os segmentos com fechamento estrito em transação isolada de banco de dados.
     """
     import logging
-    from utils.transformer_cache import get_transformer
     from database.connection import DatabaseManager, execute_query
-    
+
     logger = logging.getLogger(__name__)
     try:
         desenho_id = None
@@ -152,20 +73,11 @@ def reordenar_perimetro_matricula(levantamento_id: int, matricula_id: int) -> di
             msg_erro = "A matrícula precisa de pelo menos 3 pontos com coordenadas para ordenar a poligonal."
 
         rows = execute_query(query_pontos, params=params_query, fetch_all=True)
-        pontos_filtrados = []
-        for r in (rows or []):
-            d = dict(r)
-            if d.get("lat") is not None and d.get("lon") is not None:
-                try:
-                    float(d["lat"])
-                    float(d["lon"])
-                    pontos_filtrados.append(d)
-                except (ValueError, TypeError):
-                    continue
-                    
-        pontos = pontos_filtrados
-        n = len(pontos)
-        if n < 3:
+        pontos = [dict(r) for r in (rows or [])]
+
+        # 2. Ordenação geométrica pura (extremo norte + sentido horário via Shoelace)
+        res_ord = ordenar_perimetro_horario_extremo_norte(pontos)
+        if not res_ord["sucesso"]:
             if desenho_id is not None:
                 try:
                     with DatabaseManager() as conn_clean:
@@ -178,71 +90,15 @@ def reordenar_perimetro_matricula(levantamento_id: int, matricula_id: int) -> di
                 "sucesso": False,
                 "erro": msg_erro
             }
-            
-        # 2. Identifica o ponto mais ao norte (Maior Latitude)
-        # Critério de desempate: maior longitude (mais a Leste)
-        ponto_norte_idx = 0
-        max_lat = -999.0
-        max_lon = -999.0
-        
-        for idx, pt in enumerate(pontos):
-            lat = float(pt["lat"])
-            lon = float(pt["lon"])
-            if lat > max_lat:
-                max_lat = lat
-                max_lon = lon
-                ponto_norte_idx = idx
-            elif abs(lat - max_lat) < 1e-9:  # Empate técnico de latitude
-                if lon > max_lon:
-                    max_lon = lon
-                    ponto_norte_idx = idx
 
-        ponto_norte = pontos[ponto_norte_idx]
-        logger.info(f"[TOPOLOGIA] Ponto mais ao norte identificado: {ponto_norte['nome_vertice']} (Lat: {ponto_norte['lat']:.8f})")
-
-        # 3. Conversão UTM Dinâmica para Cálculo do Shoelace
-        lon_referencia = pontos[0]["lon"]
-        zona_utm = calcular_zona_utm_segura(lon_referencia)
-        epsg_utm = f"319{60 + zona_utm}"  # EPSG para Hemisfério Sul
-        
-        transformer = get_transformer("epsg:4674", f"epsg:{epsg_utm}", always_xy=True)
-        
-        pontos_planos = []
-        for pt in pontos:
-            e, n_coord = transformer.transform(pt["lon"], pt["lat"])
-            pontos_planos.append({
-                "id": pt["id"],
-                "nome": pt["nome_vertice"],
-                "e": e,
-                "n": n_coord
-            })
-
-        # 4. Cálculo da Área Direcionada por Shoelace/Gauss
-        soma_shoelace = 0.0
-        for i in range(n):
-            curr = pontos_planos[i]
-            nxt = pontos_planos[(i + 1) % n]
-            soma_shoelace += (curr["e"] * nxt["n"]) - (nxt["e"] * curr["n"])
-            
-        area_sinalizada = soma_shoelace / 2.0
-        orientacao_original = "ANTI-HORÁRIO" if area_sinalizada > 0.0 else "HORÁRIO"
-        logger.info(f"[TOPOLOGIA] Área com sinal: {area_sinalizada:.3f} m². Orientação original: {orientacao_original}")
-
-        # 5. Inversão se for Anti-horário
-        if area_sinalizada > 0.0:
-            # Reverte a lista de pontos
-            pontos.reverse()
-            # Atualiza o índice do ponto norte após a inversão
-            for idx, pt in enumerate(pontos):
-                if pt["id"] == ponto_norte["id"]:
-                    ponto_norte_idx = idx
-                    break
-            logger.info("[TOPOLOGIA] Poligonal invertida com sucesso para sentido HORÁRIO.")
-        else:
-            logger.info("[TOPOLOGIA] Poligonal já se encontra no sentido HORÁRIO de caminhamento.")
-
-        # 6. Rotação Cíclica (Shift circular) para que o ponto mais ao norte seja o índice 0
-        pontos_ordenados = pontos[ponto_norte_idx:] + pontos[:ponto_norte_idx]
+        pontos_ordenados = res_ord["pontos_ordenados"]
+        n = res_ord["total_vertices"]
+        orientacao_original = res_ord["orientacao_original"]
+        ponto_inicial_nome = res_ord["ponto_inicial"]
+        logger.info(
+            f"[TOPOLOGIA] Ponto mais ao norte: {ponto_inicial_nome}. "
+            f"Área com sinal: {res_ord['area_sinalizada_m2']:.3f} m². Orientação original: {orientacao_original}"
+        )
         
         # 7. Persistência em Transação de Banco de Dados Protegida
         try:
@@ -299,7 +155,7 @@ def reordenar_perimetro_matricula(levantamento_id: int, matricula_id: int) -> di
                 "sucesso": True,
                 "total_vertices": n,
                 "orientacao_original": orientacao_original,
-                "ponto_inicial": ponto_norte["nome_vertice"],
+                "ponto_inicial": ponto_inicial_nome,
                 "mensagem": "Poligonal reordenada com sucesso para sentido horário iniciando no extremo norte."
             }
             
@@ -321,12 +177,10 @@ def corrigir_rovers_em_bloco(levantamento_id: int, base_id: int) -> int:
     para eliminar distorções de projeção e depois converte as coordenadas de volta 
     para geodésicas (Lat/Lon) no elipsoide GRS80 (SIRGAS 2000) para gravação.
     """
-    import math
     import logging
     from database.connection import execute_query, DatabaseManager
     from services.processamento.historico_campo import HistoricoCampoLogger
-    from utils.transformer_cache import get_transformer
-    
+
     logger = logging.getLogger(__name__)
     
     # 1. Recupera as informações da Base
@@ -349,37 +203,25 @@ def corrigir_rovers_em_bloco(levantamento_id: int, base_id: int) -> int:
         return 0
         
     try:
-        # A. Determina o fuso com base na longitude ou este original da base
+        # A. Determina o fuso com base na longitude da base
         longitude_base = base.get("lon")
         zona_utm = calcular_zona_utm_segura(longitude_base)
-        epsg_utm = f"319{60 + zona_utm}"
-        
-        # B. Converte a coordenada original UTM de campo da Base para Geodésica original
-        transformer_to_latlon = get_transformer(f"epsg:{epsg_utm}", "epsg:4674", always_xy=True)
-        lon_base_orig, lat_base_orig = transformer_to_latlon.transform(base["e_original"], base["n_original"])
-        alt_base_orig = base["alt_original"] if base["alt_original"] is not None else 0.0
-        
-        # C. Converte coordenada geodésica original da Base para ECEF original
-        x_base_orig, y_base_orig, z_base_orig = geodesic_to_ecef(lat_base_orig, lon_base_orig, alt_base_orig)
-        
-        # D. Converte coordenada geodésica corrigida da Base para ECEF corrigida
-        if base.get("n_corrigido") and base.get("e_corrigido"):
-            lon_c, lat_c = transformer_to_latlon.transform(base["e_corrigido"], base["n_corrigido"])
-            base_lat_corr = float(lat_c)
-            base_lon_corr = float(lon_c)
-            base_alt_corr = float(base.get("alt_corrigido") or base.get("alt") or alt_base_orig)
-        else:
-            base_lat_corr = float(base["lat"])
-            base_lon_corr = float(base["lon"])
-            base_alt_corr = float(base["alt"] or alt_base_orig)
-            
-        x_base_corr, y_base_corr, z_base_corr = geodesic_to_ecef(base_lat_corr, base_lon_corr, base_alt_corr)
-        
-        # E. Vetor Delta 3D ECEF
-        delta_x = x_base_corr - x_base_orig
-        delta_y = y_base_corr - y_base_orig
-        delta_z = z_base_corr - z_base_orig
-        
+
+        base_alt_orig = base["alt_original"] if base["alt_original"] is not None else 0.0
+        base_alt_corr = float(base.get("alt_corrigido") or base.get("alt") or base_alt_orig)
+
+        delta_x, delta_y, delta_z = calcular_delta_ecef_base(
+            e_orig=base["e_original"],
+            n_orig=base["n_original"],
+            alt_orig=base_alt_orig,
+            lat_corr=base.get("lat"),
+            lon_corr=base.get("lon"),
+            alt_corr=base_alt_corr,
+            zona_utm=zona_utm,
+            e_corr=base.get("e_corrigido"),
+            n_corr=base.get("n_corrigido"),
+        )
+
         logger.info(f"[GEOPROCESSAMENTO] Vetor Delta ECEF 3D para Base {base['nome_vertice']}: dX={delta_x:.4f}m, dY={delta_y:.4f}m, dZ={delta_z:.4f}m")
     except Exception as e_trans:
         logger.error(f"[GEOPROCESSAMENTO] Falha ao calcular vetor Delta ECEF para Base {base['nome_vertice']}: {e_trans}")
@@ -426,29 +268,17 @@ def corrigir_rovers_em_bloco(levantamento_id: int, base_id: int) -> int:
                     e_orig = float(r["e_original"])
                     n_orig = float(r["n_original"])
                     alt_orig = float(r["alt_original"]) if r.get("alt_original") is not None else 0.0
-                    
-                    # A. Converte UTM original do Rover para Geodésica original
-                    lon_orig, lat_orig = transformer_to_latlon.transform(e_orig, n_orig)
-                    
-                    # B. Converte Geodésica original do Rover para ECEF original
-                    x_orig, y_orig, z_orig = geodesic_to_ecef(lat_orig, lon_orig, alt_orig)
-                    
-                    # C. Aplica translação 3D ECEF
-                    x_corr = x_orig + delta_x
-                    y_corr = y_orig + delta_y
-                    z_corr = z_orig + delta_z
-                    
-                    # D. Converte ECEF corrigido para Geodésico corrigido
-                    lat_corr, lon_corr, alt_corr = ecef_to_geodesic(x_corr, y_corr, z_corr)
 
-                    # F. Converte de volta para UTM e calcula deltas
-                    transformer_to_utm = get_transformer("epsg:4674", f"epsg:{epsg_utm}", always_xy=True)
-                    e_rover_corr, n_rover_corr = transformer_to_utm.transform(lon_corr, lat_corr)
-
-                    dn = round((n_rover_corr - n_orig) * 1000, 2)
-                    de = round((e_rover_corr - e_orig) * 1000, 2)
-                    dh = round((alt_corr - alt_orig) * 1000, 2)
-                    d3d = round(math.sqrt(dn**2 + de**2 + dh**2), 2)
+                    res_rover = transladar_rover_ecef(
+                        e_orig=e_orig,
+                        n_orig=n_orig,
+                        alt_orig=alt_orig,
+                        delta_ecef=(delta_x, delta_y, delta_z),
+                        zona_utm=zona_utm,
+                    )
+                    lat_corr = res_rover["lat"]
+                    lon_corr = res_rover["lon"]
+                    alt_corr = res_rover["alt"]
 
                     # G. Atualiza no banco (coordenadas geodésicas, canônicas UTM, deltas e vínculo com a base;
                     # sigmas originais em sigma_n/sigma_e/sigma_z são preservados pois a base é absoluta)
@@ -463,10 +293,10 @@ def corrigir_rovers_em_bloco(levantamento_id: int, base_id: int) -> int:
                             ponto_base_id = ?
                         WHERE id = ? AND levantamento_id = ?
                         """,
-                        (lat_corr, lon_corr, alt_corr, 
+                        (lat_corr, lon_corr, alt_corr,
                          lat_corr, lon_corr, alt_corr,
-                         round(n_rover_corr, 4), round(e_rover_corr, 4),
-                         dn, de, dh, d3d,
+                         res_rover["n_corrigido"], res_rover["e_corrigido"],
+                         res_rover["delta_n"], res_rover["delta_e"], res_rover["delta_h"], res_rover["delta_3d"],
                          base_id, r["id"], levantamento_id)
                     )
                     total_corrigidos += 1
@@ -512,7 +342,6 @@ def reverter_rovers_para_bruto(levantamento_id: int, base_id: int) -> int:
     """
     import logging
     from database.connection import execute_query, DatabaseManager
-    from utils.transformer_cache import get_transformer
     from services.processamento.historico_campo import HistoricoCampoLogger
 
     logger = logging.getLogger(__name__)
@@ -536,28 +365,21 @@ def reverter_rovers_para_bruto(levantamento_id: int, base_id: int) -> int:
 
     try:
         # Tenta calcular a zona UTM correta com base na longitude da base original que está sendo desvinculada (Item 1)
-        epsg_dinamico = "31982"
+        zona_utm = 22
         try:
             query_base_coords = "SELECT lon FROM pontos WHERE id = ? AND lon IS NOT NULL AND lon != 0.0"
             row_base = execute_query(query_base_coords, params=(base_id,), fetch_one=True)
             if row_base:
-                longitude_base = row_base["lon"]
-                zona_utm = int((longitude_base + 180) / 6) + 1
-                epsg_dinamico = f"319{60 + zona_utm}"
-                logger.info(f"[REVERSAO_ORFÃOS] Fuso UTM recuperado da base original: Zona {zona_utm}S (EPSG:{epsg_dinamico})")
+                zona_utm = calcular_zona_utm_segura(row_base["lon"])
+                logger.info(f"[REVERSAO_ORFÃOS] Fuso UTM recuperado da base original: Zona {zona_utm}S (EPSG:319{60 + zona_utm})")
             else:
-                # Tenta pegar de qualquer outro ponto do levantamento
                 query_any_p = "SELECT lon FROM pontos WHERE levantamento_id = ? AND lon IS NOT NULL AND lon != 0.0 LIMIT 1"
                 row_any = execute_query(query_any_p, params=(levantamento_id,), fetch_one=True)
                 if row_any:
-                    longitude_p = row_any["lon"]
-                    zona_utm = int((longitude_p + 180) / 6) + 1
-                    epsg_dinamico = f"319{60 + zona_utm}"
-                    logger.info(f"[REVERSAO_ORFÃOS] Fuso UTM inferido de outro ponto: Zona {zona_utm}S (EPSG:{epsg_dinamico})")
+                    zona_utm = calcular_zona_utm_segura(row_any["lon"])
+                    logger.info(f"[REVERSAO_ORFÃOS] Fuso UTM inferido de outro ponto: Zona {zona_utm}S (EPSG:319{60 + zona_utm})")
         except Exception as e_fuso_orf:
             logger.warning(f"[REVERSAO_ORFÃOS] Falha ao recuperar fuso dinâmico para órfãos: {e_fuso_orf}")
-
-        transformer_to_latlon = get_transformer(f"epsg:{epsg_dinamico}", "epsg:4674", always_xy=True)
 
         with DatabaseManager() as conn:
             cursor = conn.cursor()
@@ -567,8 +389,9 @@ def reverter_rovers_para_bruto(levantamento_id: int, base_id: int) -> int:
                     continue
 
                 # Retroprojeta de volta sem aplicar nenhum delta
-                lon_bruta, lat_bruta = transformer_to_latlon.transform(r["e_original"], r["n_original"])
-                alt_bruta = r["alt_original"]
+                lat_bruta, lon_bruta, alt_bruta = reverter_coordenada_bruta(
+                    r["e_original"], r["n_original"], r["alt_original"], zona_utm=zona_utm
+                )
 
                 # Coordenadas originais, desvios originais
                 sig_lat = r["sigma_n"] or 0.0

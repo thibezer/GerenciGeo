@@ -7,8 +7,8 @@ import logging
 from typing import List, Optional
 
 from database.connection import DatabaseManager, execute_query
+from services.geodesia.projecoes import latlon_to_utm, utm_to_latlon
 from services.gestores.pontos_manager import sanitizar_ordens_duplicadas
-from utils.transformer_cache import get_transformer
 
 # Fusos UTM que cobrem o território brasileiro (SIRGAS 2000 / UTM 18S a 25S)
 FUSO_UTM_MIN, FUSO_UTM_MAX = 18, 25
@@ -65,9 +65,7 @@ def obter_pontos_apoio_db_lote(ponto_ids: List[int]):
             lat = p.get("lat_corrigido") or p.get("lat")
             lon = p.get("lon_corrigido") or p.get("lon")
             if lat is not None and lon is not None:
-                fuso = p.get("fuso_utm") or (int((lon + 180) / 6) + 1)
-                transformer = get_transformer("epsg:4674", f"epsg:319{60 + fuso}", always_xy=True)
-                e_calc, n_calc = transformer.transform(lon, lat)
+                e_calc, n_calc, _ = latlon_to_utm(lat, lon, zona_utm=p.get("fuso_utm"))
                 e = e or e_calc
                 n = n or n_calc
             else:
@@ -171,8 +169,7 @@ def inserir_vertice_virtual(levantamento_id: int, matricula_id: int, d: dict) ->
     from services.processamento.vertices_virtuais import MotorVerticesVirtuais
 
     fuso = d.get("fuso_utm") or 22
-    transformer = get_transformer(f"epsg:319{60 + fuso}", "epsg:4674", always_xy=True)
-    lon_calc, lat_calc = transformer.transform(d["este"], d["norte"])
+    lat_calc, lon_calc = utm_to_latlon(d["este"], d["norte"], zona_utm=fuso)
 
     des_id = _resolver_desenho_no_levantamento(levantamento_id, matricula_id)
     if des_id is not None:
@@ -271,7 +268,6 @@ def inserir_lote_vertices_virtuais(
     if not (FUSO_UTM_MIN <= fuso <= FUSO_UTM_MAX):
         raise VerticeVirtualErro(400, f"Fuso UTM inválido ({fuso}). Deve situar-se entre {FUSO_UTM_MIN} e {FUSO_UTM_MAX}.")
 
-    transformer = get_transformer(f"epsg:319{60 + fuso}", "epsg:4674", always_xy=True)
     des_id = _resolver_desenho_no_levantamento(levantamento_id, matricula_id)
     nomes_ocupados = {str(n).strip().upper() for n in _nomes_da_matricula_ou_orfaos(levantamento_id, matricula_id)}
 
@@ -280,7 +276,7 @@ def inserir_lote_vertices_virtuais(
     with DatabaseManager() as conn:
         cursor = conn.cursor()
         for v in vertices:
-            lon_calc, lat_calc = transformer.transform(v["este"], v["norte"])
+            lat_calc, lon_calc = utm_to_latlon(v["este"], v["norte"], zona_utm=fuso)
 
             nome_pedido = (v["nome_vertice"] or "V-01").strip()
             nome_final = nome_pedido

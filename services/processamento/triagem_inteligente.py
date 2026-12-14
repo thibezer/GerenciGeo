@@ -5,21 +5,19 @@ import math
 from datetime import datetime
 import logging
 
+import logging
+
+from services.geodesia.constantes import FUSO_UTM_PADRAO
+from services.geodesia.projecoes import calcular_zona_utm_segura, ecef_to_geodesic
+
 logger = logging.getLogger(__name__)
 
 def xyz_to_llh(x, y, z):
     """Converte coordenadas XYZ (ECEF) para Latitude e Longitude (GRS80/SIRGAS 2000)"""
-    if abs(x) < 1 or abs(y) < 1: return 0, 0
-    a = 6378137.0
-    f = 1 / 298.257222101
-    b = a * (1 - f)
-    e2 = (a**2 - b**2) / a**2
-    ep2 = (a**2 - b**2) / b**2
-    p = math.sqrt(x**2 + y**2)
-    th = math.atan2(a * z, b * p)
-    lon = math.atan2(y, x)
-    lat = math.atan2(z + ep2 * b * (math.sin(th)**3), p - e2 * a * (math.cos(th)**3))
-    return math.degrees(lat), math.degrees(lon)
+    if abs(x) < 1 or abs(y) < 1:
+        return 0, 0
+    lat, lon, _ = ecef_to_geodesic(x, y, z)
+    return lat, lon
 
 def ler_metadados_rinex(caminho_arquivo):
     metadados = {
@@ -520,9 +518,9 @@ def gerar_alertas_integridade():
             lons = pts_by_lev.get(str(lev_id))
             if lons:
                 lon_media = sum(lons) / len(lons)
-                fuso_derivado = int((lon_media + 180) / 6) + 1
+                fuso_derivado = calcular_zona_utm_segura(lon_media)
                 mc_derivado = fuso_derivado * 6 - 183
-                fuso_configurado = 22
+                fuso_configurado = FUSO_UTM_PADRAO
 
                 if fuso_derivado != fuso_configurado:
                     mc_derivado_str = f"{abs(mc_derivado)} W" if mc_derivado < 0 else f"{mc_derivado} E"

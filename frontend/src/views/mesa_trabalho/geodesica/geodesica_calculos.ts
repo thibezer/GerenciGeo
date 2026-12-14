@@ -13,6 +13,14 @@ export const TOLERANCIA_INCRA = {
 } as const;
 
 /**
+ * Zona UTM (1–60) natural de uma longitude.
+ */
+export const zonaUtmDaLongitude = (lon: number): number => {
+  const z = Math.floor((lon + 180) / 6) + 1;
+  return Math.min(60, Math.max(1, z));
+};
+
+/**
  * Converte coordenadas Latitude/Longitude para UTM SIRGAS 2000 (elipsoide GRS80).
  * `zonaForcada` projeta no fuso UTM escolhido; se omitido, calcula o fuso natural a partir da longitude.
  */
@@ -28,7 +36,7 @@ export const latLonToUTM = (lat: number, lon: number, zonaForcada?: number): { e
 
   const zone = zonaForcada && zonaForcada >= 1 && zonaForcada <= 60
     ? zonaForcada
-    : Math.floor((lon + 180) / 6) + 1;
+    : zonaUtmDaLongitude(lon);
   const lonSMRad = (((zone - 1) * 6 - 180 + 3) * Math.PI) / 180;
 
   const deltaLon = lonRad - lonSMRad;
@@ -285,4 +293,41 @@ export const calcularGeodesicaGRS80 = (
   if (azDeg < 0) azDeg += 360;
 
   return { distanciaM: s, azimuteDec: azDeg };
+};
+
+// Coordenada do limite internacional Brasil-Paraguai (Faixa de Fronteira)
+export const BORDER_LAT = -24.0671222;
+export const BORDER_LON = -54.2868778;
+
+/**
+ * Calcula a distância geodésica aproximada (Haversine, raio médio 6.371 km) em quilômetros.
+ */
+export const calcularDistanciaHaversineKm = (
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number
+): number => calcularDistanciaHaversineMetros(lat1, lon1, lat2, lon2) / 1000;
+
+/**
+ * UTM → lat/lon a partir de um ponto de referência próximo (plano local + convergência meridiana).
+ */
+export const utmParaLatLonLocal = (
+  ref: { lat: number; lon: number; e: number; n: number },
+  fuso: number,
+  e: number,
+  n: number,
+): [number, number] => {
+  const rad = Math.PI / 180;
+  const phi = ref.lat * rad;
+  const metrosPorGrauLat = 111132.92 - 559.82 * Math.cos(2 * phi) + 1.175 * Math.cos(4 * phi);
+  const metrosPorGrauLon = 111412.84 * Math.cos(phi) - 93.5 * Math.cos(3 * phi);
+  const lon0 = fuso * 6 - 183;
+  const gamma = Math.atan(Math.tan((ref.lon - lon0) * rad) * Math.sin(phi));
+  const dE = e - ref.e;
+  const dN = n - ref.n;
+  // O norte da grade está girado de gamma em relação ao norte verdadeiro
+  const dEv = dE * Math.cos(gamma) + dN * Math.sin(gamma);
+  const dNv = -dE * Math.sin(gamma) + dN * Math.cos(gamma);
+  return [ref.lat + dNv / metrosPorGrauLat, ref.lon + dEv / metrosPorGrauLon];
 };

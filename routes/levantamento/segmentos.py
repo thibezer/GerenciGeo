@@ -21,6 +21,7 @@ from services.gestores.anuencia_status import (
     status_efetivo,
 )
 from services.documentacao.cartorio.qualificacao import normalizar_representantes
+from services.geodesia.elipsoide import calcular_distancia_elipsoidal_m
 from utils.geodesia_parser import (
     extract_codigo_parts,
     parse_num_robust,
@@ -865,9 +866,6 @@ def get_resumo_confrontantes_matricula(id: int, matricula_id: int):
     Divisas sem confrontante vêm agrupadas em `sem_confrontante`.
     """
     try:
-        from pyproj import Geod
-        geod = Geod(ellps="GRS80")
-
         from services.gestores.desenho_manager import obter_desenho_da_matricula
         des_id = obter_desenho_da_matricula(matricula_id)
         filtro_col = "s.desenho_id = ?" if des_id is not None else "s.matricula_id = ?"
@@ -896,7 +894,7 @@ def get_resumo_confrontantes_matricula(id: int, matricula_id: int):
         def comprimento(r):
             if None in (r["lat1"], r["lon1"], r["lat2"], r["lon2"]):
                 return 0.0
-            return geod.inv(r["lon1"], r["lat1"], r["lon2"], r["lat2"])[2]
+            return calcular_distancia_elipsoidal_m(r["lat1"], r["lon1"], r["lat2"], r["lon2"])
 
         status_registrado = execute_query_status_anuencias(id)
 

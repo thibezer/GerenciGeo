@@ -1,24 +1,18 @@
 import math
-import pyproj
-from utils.transformer_cache import get_transformer
-from services.processamento.geoprocessamento import calcular_zona_utm_segura
+
+from services.geodesia.constantes import LIMITES_ALTIMETRICOS, LIMITES_PLANIMETRICOS
+from services.geodesia.elipsoide import calcular_geodesica_grs80, formatar_azimute_gms
+from services.geodesia.poligono import calcular_area_shoelace
+from services.geodesia.projecoes import calcular_zona_utm_segura, epsg_utm_sirgas2000, latlon_to_utm
 
 class SigefValidator:
     """Implementa cálculo de erro Sigma, validação a 95% de confiança da norma do INCRA e auditoria topológica de polígonos"""
     
     # 3a Edicao limites planimetricos
-    LIMITES = {
-        'artificial': 0.50,    # metros
-        'natural': 3.00,       # metros
-        'inacessivel': 7.50,   # metros
-    }
+    LIMITES = LIMITES_PLANIMETRICOS
 
     # 3a Edicao limites altimetricos (tipicamente o dobro da planimetria pela Norma INCRA/SIGEF)
-    LIMITES_ALTIMETRICOS = {
-        'artificial': 1.00,    # metros
-        'natural': 6.00,       # metros
-        'inacessivel': 15.00,  # metros
-    }
+    LIMITES_ALTIMETRICOS = LIMITES_ALTIMETRICOS
 
     @classmethod
     def validar_conformidade_vertical(cls, sigma_z: float, tipo_limite: str) -> tuple[bool, str]:
@@ -136,14 +130,12 @@ class SigefValidator:
         # 1. Determinação dinâmica da Zona UTM e EPSG SIRGAS 2000 correspondente no Hemisfério Sul
         lon0 = pontos_validos[0]["lon"]
         zona_utm = calcular_zona_utm_segura(lon0)
-        epsg_utm = f"319{60 + zona_utm}"
-        
-        transformer = get_transformer("epsg:4674", f"epsg:{epsg_utm}", always_xy=True)
-        
+        epsg_utm = epsg_utm_sirgas2000(zona_utm, "S").split(":")[1]
+
         # Projetar coordenadas geodésicas para o plano plano-altimétrico UTM
         pontos_plano = []
         for p in pontos_validos:
-            e, n = transformer.transform(p["lon"], p["lat"])
+            e, n, _ = latlon_to_utm(p["lat"], p["lon"], zona_utm=zona_utm, hemisferio="S")
             pontos_plano.append({
                 "nome": p["nome_vertice"],
                 "e": e,
@@ -152,30 +144,29 @@ class SigefValidator:
                 "lon": p["lon"],
                 "alt": p["alt"] or 0.0
             })
-            
+
         n = len(pontos_plano)
         segmentos_analise = []
         perimetro_total = 0.0
-        
-        # Geodesic calculator for rigorous ellipsoidal distance and azimuth
-        geod = pyproj.Geod(ellps="GRS80")
 
         # 2. Caminhamento geométrico ao longo do perímetro da divisa
         for i in range(n):
             curr = pontos_plano[i]
             next_pt = pontos_plano[(i + 1) % n]
-            
+
             de = next_pt["e"] - curr["e"]
             dn = next_pt["n"] - curr["n"]
             dh = next_pt["alt"] - curr["alt"]
-            
+
             # Use strict ellipsoidal geometry (pyproj.Geod with GRS80) instead of planar Euclidean
-            az_forward, _, d_horizontal = geod.inv(curr["lon"], curr["lat"], next_pt["lon"], next_pt["lat"])
+            az_forward, _, d_horizontal = calcular_geodesica_grs80(
+                curr["lat"], curr["lon"], next_pt["lat"], next_pt["lon"]
+            )
 
             perimetro_total += d_horizontal
-            
+
             az_deg = az_forward % 360.0
-            
+
             segmentos_analise.append({
                 "do_ponto": curr["nome"],
                 "para_ponto": next_pt["nome"],
@@ -188,13 +179,7 @@ class SigefValidator:
             })
 
         # 3. Cálculo de Área pela Fórmula de Gauss (Shoelace Algorithm)
-        soma_shoelace = 0.0
-        for i in range(n):
-            curr = pontos_plano[i]
-            next_pt = pontos_plano[(i + 1) % n]
-            soma_shoelace += (curr["e"] * next_pt["n"]) - (next_pt["e"] * curr["n"])
-            
-        area_m2 = abs(soma_shoelace) / 2.0
+        area_m2 = calcular_area_shoelace([(p["e"], p["n"]) for p in pontos_plano])
         area_ha = area_m2 / 10000.0
 
         # 3.1. Validação de Autointerssecção
@@ -228,33 +213,7 @@ class SigefValidator:
     @staticmethod
     def _formatar_azimute(az_deg: float) -> str:
         """Formata azimute em graus, minutos e segundos decimais (ex: 125° 30' 45.20")"""
-        if az_deg is None or math.isnan(az_deg) or math.isinf(az_deg):
-            raise ValueError("Azimute inválido")
-
-        # Normaliza o azimute para o intervalo [0, 360)
-        az_deg = az_deg % 360.0
-
-        graus = int(az_deg)
-        minutos_dec = (az_deg - graus) * 60.0
-        minutos = int(minutos_dec)
-        segundos = (minutos_dec - minutos) * 60.0
-
-        # Arredondamento explícito dos segundos para 2 casas decimais
-        segundos_arredondados = round(segundos, 2)
-
-        # Cascata de arredondamento
-        if segundos_arredondados >= 60.0:
-            segundos_arredondados -= 60.0
-            minutos += 1
-
-        if minutos >= 60:
-            minutos -= 60
-            graus += 1
-
-        if graus >= 360:
-            graus -= 360
-
-        return f"{graus}° {minutos:02d}' {segundos_arredondados:05.2f}\""
+        return formatar_azimute_gms(az_deg, casas_segundos=2)
 
 class VertexGenerator:
     """Gerador e Sequenciador de nomes de vértice (Ex: ABCD-M-0001)"""

@@ -3,14 +3,16 @@
  * Nenhuma chamada de API aqui. Apenas cálculos, formatação e manipulação de DOM pontual.
  */
 import { initIcons } from '../../utils';
-import { calcularDistanciaHaversineMetros } from '../mesa_trabalho/geodesica/geodesica_calculos';
+import {
+  BORDER_LAT,
+  BORDER_LON,
+  calcularDistanciaHaversineKm,
+} from '../mesa_trabalho/geodesica/geodesica_calculos';
 
-// Coordenada do Paraguai/Fronteira estabelecida
-export const BORDER_LAT = -24.0671222;
-export const BORDER_LON = -54.2868778;
+export { BORDER_LAT, BORDER_LON };
 
 export const calcularHaversine = (lat1: number, lon1: number, lat2: number, lon2: number) =>
-  calcularDistanciaHaversineMetros(lat1, lon1, lat2, lon2) / 1000;
+  calcularDistanciaHaversineKm(lat1, lon1, lat2, lon2);
 
 export const exibirDadosNoMonitor = (ref: string, status: string, lat: number, lon: number, dist: number) => {
   const monNome = document.getElementById('mon-vertice-nome');

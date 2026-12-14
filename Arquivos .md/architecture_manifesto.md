@@ -379,6 +379,16 @@ O processamento científico automatizado é executado por `business/ppp_processo
 ## 4. O Motor Geodésico Matemático
 O núcleo geométrico calcula translações tridimensionais elipsoidais e espaciais no elipsoide de referência oficial **SIRGAS 2000 / GRS80** ($a = 6378137.0\text{ m}$, $f = 1/298.257222101$) [43, 53].
 
+### 4.0 Arquitetura Modular SRP (`services/geodesia/` e Frontend)
+*   **Núcleo Puro Backend (`services/geodesia/`):** Todos os cálculos matemáticos e geodésicos foram centralizados em um pacote puro, sem acoplamento a banco de dados, rotas HTTP ou I/O de disco:
+    *   `constantes.py`: constantes GRS80, EPSG SIRGAS 2000, fuso padrão 22S, coordenada de fronteira e tolerâncias INCRA.
+    *   `projecoes.py`: zonas UTM, conversões `latlon_to_utm` / `utm_to_latlon`, `geodesic_to_ecef` / `ecef_to_geodesic` e WKT oficial SIRGAS 2000 UTM.
+    *   `elipsoide.py`: geodésicas GRS80 (`calcular_geodesica_grs80`), distâncias elipsoidais, SGL, distância à faixa de fronteira e formatação DMS.
+    *   `translacao.py`: deltas em mm, vetor delta ECEF da base, translação de rovers e reversão de coordenadas brutas.
+    *   `poligono.py`: área de Gauss (Shoelace), extremo norte e ordenação horária de perímetro.
+    *   `divisao_geometria.py`: cálculo puro de geometria para divisão de lotes com snap.
+*   **Centralização Frontend (`frontend/src/views/mesa_trabalho/geodesica/geodesica_calculos.ts`):** Consolida as projeções SIRGAS 2000 UTM (`latLonToUTM`, `zonaUtmDaLongitude`, `utmParaLatLonLocal`), geodésica GRS80, Haversine (`calcularDistanciaHaversineKm`, `calcularDistanciaHaversineMetros`), área de Gauss, tolerâncias INCRA e constantes de fronteira para os módulos da Mesa de Trabalho e Fronteira.
+
 ### 4.1 Conversão Geocêntrica Tridimensional ECEF $\leftrightarrow$ Geodésica
 *   **Geodésico para ECEF (`geodesic_to_ecef`):** Converte a coordenada angular $(\phi, \lambda, h)$ para coordenadas cartesianas tridimensionais $(X, Y, Z)$ [54]:
     $$N = \frac{a}{\sqrt{1 - e^2 \sin^2\phi}}$$

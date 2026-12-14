@@ -3,26 +3,9 @@ import zipfile
 import shapefile
 import logging
 from database.connection import execute_query
+from services.geodesia.projecoes import latlon_to_utm, obter_wkt_epsg_sirgas2000_south
 
 logger = logging.getLogger(__name__)
-
-def obter_wkt_epsg_sirgas2000_south(zona: int) -> str:
-    """Retorna a string WKT oficial da EPSG UTM correspondente no Hemisfério Sul (EPSG:31981 a 31984)"""
-    epsg = 31960 + zona
-    central_meridian = 6 * zona - 183
-    wkt = (
-        f'PROJCS["SIRGAS 2000 / UTM zone {zona}S",GEOGCS["SIRGAS 2000",'
-        'DATUM["Sistema_de_Referencia_Geocentrico_para_las_AmericaS_2000",'
-        'SPHEROID["GRS 1980",6378137,298.257222101],TOWGS84[0,0,0,0,0,0,0]],'
-        'PRIMEM["Greenwich",0,AUTHORITY["EPSG","8901"]],'
-        'UNIT["degree",0.0174532925199433,AUTHORITY["EPSG","9122"]],AUTHORITY["EPSG","4674"]],'
-        'PROJECTION["Transverse_Mercator"],PARAMETER["latitude_of_origin",0],'
-        f'PARAMETER["central_meridian",{central_meridian}],PARAMETER["scale_factor",0.9996],'
-        'PARAMETER["false_easting",500000],PARAMETER["false_northing",10000000],'
-        f'UNIT["metre",1,AUTHORITY["EPSG","9001"]],AXIS["Easting",EAST],AXIS["Northing",NORTH],'
-        f'AUTHORITY["EPSG","{epsg}"]]'
-    )
-    return wkt
 
 class ShapefileExporter:
     @staticmethod
@@ -114,11 +97,7 @@ class ShapefileExporter:
 
         # O sistema de projeção padrão é SIRGAS 2000 / UTM Zone 22S (EPSG:31982) incondicionalmente para os limites Shapefile exportados do projeto.
         zona_utm = 22
-        epsg_utm = 31982
         wkt_prj_dinamico = obter_wkt_epsg_sirgas2000_south(22)
-
-        from utils.transformer_cache import get_transformer
-        transformer_dinamico = get_transformer("epsg:4674", f"epsg:{epsg_utm}", always_xy=True)
 
         pontos_processados = []
         coordenadas_utm_poligono = []
@@ -134,7 +113,7 @@ class ShapefileExporter:
                 continue
 
             try:
-                x_utm, y_utm = transformer_dinamico.transform(lon_f, lat_f)
+                x_utm, y_utm, _ = latlon_to_utm(lat_f, lon_f, zona_utm=zona_utm, hemisferio="S")
             except Exception as e_proj:
                 logger.error(f"Erro ao projetar vértice {pt['nome_vertice']} para UTM Zone {zona_utm}S: {e_proj}")
                 continue
