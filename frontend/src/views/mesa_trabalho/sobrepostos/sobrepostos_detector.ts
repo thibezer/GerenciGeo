@@ -1,5 +1,7 @@
 import type { MesaTrabalhoContext } from '../mesa_trabalho_context';
 import { pertenceAoDesenhoAtivo } from '../pontos_visiveis';
+import { coordenadaPonto } from '../coordenadas_mapa';
+import { calcularDistanciaHaversineMetros } from '../geodesica/geodesica_calculos';
 
 export interface PontoSobrepostoInfo {
   ponto: any;
@@ -24,29 +26,20 @@ export function calcularDistancia2D(p1: any, p2: any, ctx: MesaTrabalhoContext):
   const n2 = p2.n_corrigido ?? p2.northing ?? p2.northing_corrigido;
 
   if (e1 != null && n1 != null && e2 != null && n2 != null && !isNaN(e1) && !isNaN(n1) && !isNaN(e2) && !isNaN(n2)) {
-    const dx = Number(e1) - Number(e2);
-    const dy = Number(n1) - Number(n2);
-    return Math.sqrt(dx * dx + dy * dy);
+    return Math.hypot(Number(e1) - Number(e2), Number(n1) - Number(n2));
   }
 
-  const lat1 = Number(p1.lat_corrigido ?? p1.lat ?? 0);
-  const lon1 = Number(p1.lon_corrigido ?? p1.lon ?? 0);
-  const lat2 = Number(p2.lat_corrigido ?? p2.lat ?? 0);
-  const lon2 = Number(p2.lon_corrigido ?? p2.lon ?? 0);
-
-  if (!lat1 || !lon1 || !lat2 || !lon2) return 999999;
+  const c1 = coordenadaPonto(p1);
+  const c2 = coordenadaPonto(p2);
+  if (!c1 || !c2) return 999999;
 
   if (ctx.latLonToUTM) {
-    const u1 = ctx.latLonToUTM(lat1, lon1);
-    const u2 = ctx.latLonToUTM(lat2, lon2);
-    const dx = u1.e - u2.e;
-    const dy = u1.n - u2.n;
-    return Math.sqrt(dx * dx + dy * dy);
+    const u1 = ctx.latLonToUTM(c1.lat, c1.lon);
+    const u2 = ctx.latLonToUTM(c2.lat, c2.lon);
+    return Math.hypot(u1.e - u2.e, u1.n - u2.n);
   }
 
-  const dLat = (lat1 - lat2) * 111139;
-  const dLon = (lon1 - lon2) * 111139 * Math.cos((lat1 * Math.PI) / 180);
-  return Math.sqrt(dLat * dLat + dLon * dLon);
+  return calcularDistanciaHaversineMetros(c1.lat, c1.lon, c2.lat, c2.lon);
 }
 
 /**

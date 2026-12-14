@@ -6,6 +6,7 @@ import {
   calcularScoreMestre,
   detectarGruposSobrepostos
 } from '../src/views/mesa_trabalho/sobrepostos/sobrepostos_detector';
+import { calcularDistanciaHaversineMetros } from '../src/views/mesa_trabalho/geodesica/geodesica_calculos';
 
 test('Caneta: deve identificar ponto no interior do polígono (Ray-Casting)', () => {
   const quadrado = [
@@ -41,6 +42,18 @@ test('Sobrepostos: calcula distância euclidiana 2D corretamente via UTM', () =>
   const p2 = { easting: 103, northing: 204 };
   const dist = calcularDistancia2D(p1, p2, mockCtx);
   assert.ok(Math.abs(dist - 5.0) < 0.001);
+});
+
+test('Sobrepostos: sem conversor UTM usa Haversine preciso e exige par completo de coordenadas', () => {
+  const ctxSemUtm: any = { currentMatriculaId: 1 };
+  const p1 = { lat: -24.0, lon: -53.0 };
+  const p2 = { lat: -24.001, lon: -53.001 };
+  const esperado = calcularDistanciaHaversineMetros(p1.lat, p1.lon, p2.lat, p2.lon);
+  assert.equal(calcularDistancia2D(p1, p2, ctxSemUtm), esperado);
+
+  // Não mistura lat_corrigido sem lon_corrigido; sem par bruto válido devolve 999999
+  assert.equal(calcularDistancia2D({ lat_corrigido: -24.0, lon: 0 }, p2, ctxSemUtm), 999999);
+  assert.equal(calcularDistancia2D({ lat: 0, lon: -53.0 }, p2, ctxSemUtm), 999999);
 });
 
 test('Sobrepostos: calcula score mestre priorizando CORRIGIDO e marcos M oficiais SIGEF', () => {
