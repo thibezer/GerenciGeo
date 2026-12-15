@@ -467,17 +467,17 @@ export const renderClientesTemplate = (): string => `
 
     <!-- MODAL DE DETALHES (FICHA COMPACTA: SEÇÕES CONTÍNUAS, RÓTULO/VALOR EM GRADE ÚNICA) -->
     <ui-modal id="modal-detalhes-cliente" titulo="Detalhes do Cliente" tamanho="grande">
-       <div class="space-y-2">
+       <div class="-mt-1.5 space-y-1">
           <!-- Cabeçalho: identidade + indicadores + ações -->
-          <div class="flex items-start justify-between pb-1 gap-2">
-             <div class="flex items-center gap-3 min-w-0">
-                <ui-avatar id="det-cli-avatar" nome="??" tamanho="md"></ui-avatar>
+          <div class="flex items-center justify-between gap-2">
+             <div class="flex items-center gap-2.5 min-w-0">
+                <ui-avatar id="det-cli-avatar" nome="??" tamanho="sm"></ui-avatar>
                 <div class="min-w-0">
                    <div class="flex items-center gap-2">
-                      <h3 class="text-sm font-bold text-white truncate" id="det-cli-titulo">Nome do Cliente</h3>
+                      <h3 class="text-sm font-bold text-white leading-tight truncate" id="det-cli-titulo">Nome do Cliente</h3>
                       <span id="det-cli-badge-tipo" class="text-[8.5px] px-1.5 py-0.5 rounded font-mono font-bold bg-mint-vibrant/10 text-mint-vibrant border border-mint-vibrant/20">PF</span>
                    </div>
-                   <div class="flex items-center flex-wrap gap-x-3 gap-y-1 mt-1">
+                   <div class="flex items-center flex-wrap gap-x-2.5 gap-y-0.5 mt-0.5">
                       <span class="flex items-center gap-1">
                          <p class="text-[11px] text-white/50 font-mono leading-none" id="det-cli-subtitulo">CPF: 000.000.000-00</p>
                          <button type="button" class="btn-copy-field text-white/40 hover:text-mint-vibrant p-0.5 rounded hover:bg-white/5 transition-colors cursor-pointer" data-copy-target="det-cli-subtitulo" title="Copiar CPF/CNPJ" aria-label="Copiar documento principal">
@@ -490,15 +490,15 @@ export const renderClientesTemplate = (): string => `
                 </div>
              </div>
              <div class="flex items-center gap-1.5 shrink-0">
-                <ui-botao variante="secundario" id="btn-det-importar-pdf" title="Importar e Ler PDF da Identidade (RG/CNH)">
-                    <i data-lucide="file-up" class="w-4 h-4 text-mint-vibrant"></i>
+                <ui-botao variante="secundario" tamanho="sm" id="btn-det-importar-pdf" title="Importar e Ler PDF da Identidade (RG/CNH)">
+                    <i data-lucide="file-up" class="w-3.5 h-3.5 text-mint-vibrant"></i>
                 </ui-botao>
                 <input type="file" id="input-det-importar-pdf" accept=".pdf,application/pdf" class="hidden">
-                <ui-botao variante="secundario" id="btn-det-editar" title="Editar Cliente">
-                    <i data-lucide="edit" class="w-4 h-4"></i>
+                <ui-botao variante="secundario" tamanho="sm" id="btn-det-editar" title="Editar Cliente">
+                    <i data-lucide="edit" class="w-3.5 h-3.5"></i>
                 </ui-botao>
-                <ui-botao variante="destrutivo" id="btn-det-excluir" title="Excluir Cliente">
-                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                <ui-botao variante="destrutivo" tamanho="sm" id="btn-det-excluir" title="Excluir Cliente">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                 </ui-botao>
              </div>
           </div>
