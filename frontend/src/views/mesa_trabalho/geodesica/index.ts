@@ -449,36 +449,9 @@ export function setupMesaGeodesica(ctx: MesaTrabalhoContext): void {
     ctx.ferramentaCaneta.alternar();
   });
 
-  document.getElementById('btn-mapa-caneta-flutuante')?.addEventListener('click', () => {
-    if (!ctx.ferramentaCaneta) {
-      ctx.ferramentaCaneta = new FerramentaCanetaSelecao(ctx);
-    }
-    ctx.ferramentaCaneta.alternar();
-  });
-
-  // Ferramenta Divisão de Lotes no Mapa
-  document.getElementById('btn-mapa-divisao-flutuante')?.addEventListener('click', async () => {
-    if (!ctx.ferramentaDivisaoLotes) {
-      const { FerramentaDivisaoLotes } = await import('../ferramenta_divisao_lotes');
-      ctx.ferramentaDivisaoLotes = new FerramentaDivisaoLotes(ctx);
-    }
-    ctx.ferramentaDivisaoLotes.alternar();
-  });
-
-  // Ferramenta Offset CAD no Mapa (padrão kit Elipsoide SIGEF)
-  document.getElementById('btn-mapa-offset-flutuante')?.addEventListener('click', async () => {
-    const { alternarOffsetKit } = await import('./offset_kit');
-    alternarOffsetKit(ctx);
-  });
-
-  // Assistente de Vértice Virtual (Forma 1)
-  document.getElementById('btn-mapa-vvirtual-flutuante')?.addEventListener('click', async () => {
-    const { abrirModalVerticeVirtual } = await import('../modal_vertice_virtual');
-    abrirModalVerticeVirtual(ctx);
-  });
   initIcons();
 
-  // Atalhos de teclado: 'P' para Caneta, 'O' para Offset CAD
+  // Atalhos de teclado: P Caneta, D Dividir, O Offset CAD, V Vértice Virtual, N Vizinhos
   if ((ctx as any)._canetaKeydownListener) {
     window.removeEventListener('keydown', (ctx as any)._canetaKeydownListener);
   }
@@ -504,6 +477,13 @@ export function setupMesaGeodesica(ctx: MesaTrabalhoContext): void {
       e.preventDefault();
       const { alternarOffsetKit } = await import('./offset_kit');
       alternarOffsetKit(ctx);
+    } else if (tecla === 'v' && ctx.etapaAtiva !== 'documentos') {
+      e.preventDefault();
+      const { abrirModalVerticeVirtual } = await import('../modal_vertice_virtual');
+      abrirModalVerticeVirtual(ctx);
+    } else if (tecla === 'n' && ctx.etapaAtiva !== 'documentos') {
+      e.preventDefault();
+      document.getElementById('mesa-ribbon')?.dispatchEvent(new CustomEvent('ui-ferramenta', { detail: { id: 'btn-toggle-vizinhos-mapa' } }));
     }
   };
   window.addEventListener('keydown', (ctx as any)._canetaKeydownListener);

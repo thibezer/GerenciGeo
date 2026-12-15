@@ -24,6 +24,8 @@ export const SVGS = {
   fileText: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg>`,
   fileCheck: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="m9 15 2 2 4-4"/></svg>`,
   shieldCheck: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>`,
+  penTool: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19 7-7 3 3-7 7-3-3z"/><path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="m2 2 7.6 7.6"/><circle cx="11" cy="11" r="2"/></svg>`,
+  scissors: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.12 15.88"/><path d="M14.47 14.48 20 20"/><path d="M8.12 8.12 12 12"/></svg>`,
   offsetCad: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/><path d="M5 18h14"/></svg>`,
   verticeVirtual: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>`,
   eye: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>`,
@@ -99,6 +101,7 @@ export function obterAbasMesaRibbon(ctx: MesaTrabalhoContext): RibbonAba[] {
               rotulo: 'Exibir no Mapa',
               tamanho: 'pequeno',
               tipo: 'toggle',
+              atalho: 'N',
               ativo: ctx.exibirVizinhosNoMapa !== false,
               icone: SVGS.eye
             },
@@ -221,6 +224,24 @@ export function obterAbasMesaRibbon(ctx: MesaTrabalhoContext): RibbonAba[] {
           prioridade: 5,
           itens: [
             {
+              id: 'btn-ferramenta-caneta',
+              rotulo: 'Caneta',
+              rotuloAcessivel: 'Caneta de seleção poligonal no mapa',
+              tamanho: 'grande',
+              tipo: 'botao',
+              atalho: 'P',
+              icone: SVGS.penTool
+            },
+            {
+              id: 'btn-dividir-lotes',
+              rotulo: 'Dividir',
+              rotuloAcessivel: 'Divisão de lotes por área ou offset',
+              tamanho: 'grande',
+              tipo: 'botao',
+              atalho: 'D',
+              icone: SVGS.scissors
+            },
+            {
               id: 'btn-offset-cad',
               rotulo: 'Offset CAD',
               tamanho: 'grande',
@@ -233,6 +254,7 @@ export function obterAbasMesaRibbon(ctx: MesaTrabalhoContext): RibbonAba[] {
               rotulo: 'Vértice Virtual',
               tamanho: 'grande',
               tipo: 'botao',
+              atalho: 'V',
               icone: SVGS.verticeVirtual
             },
             {
@@ -480,6 +502,22 @@ export function setupRibbonInteractions(ctx: MesaTrabalhoContext): () => void {
         } else {
           document.getElementById('container-pecas-cartorio')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
+        return;
+      }
+
+      if (toolId === 'btn-ferramenta-caneta') {
+        import('../caneta').then(({ FerramentaCanetaSelecao }) => {
+          if (!ctx.ferramentaCaneta) ctx.ferramentaCaneta = new FerramentaCanetaSelecao(ctx);
+          ctx.ferramentaCaneta.alternar();
+        });
+        return;
+      }
+
+      if (toolId === 'btn-dividir-lotes') {
+        import('../ferramenta_divisao_lotes').then(({ FerramentaDivisaoLotes }) => {
+          if (!ctx.ferramentaDivisaoLotes) ctx.ferramentaDivisaoLotes = new FerramentaDivisaoLotes(ctx);
+          ctx.ferramentaDivisaoLotes.alternar();
+        });
         return;
       }
 
