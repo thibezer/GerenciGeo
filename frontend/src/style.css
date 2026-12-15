@@ -852,7 +852,7 @@ ui-select::part(select) {
    Ficha de Detalhes do Cliente (rótulo/valor denso, seções contínuas)
    ========================================================================== */
 .det-sec { display: flex; flex-direction: column; gap: 6px; }
-.det-sec + .det-sec { border-top: 1px solid rgba(255, 255, 255, 0.05); padding-top: 8px; }
+.det-sec:not(.hidden) ~ .det-sec:not(.hidden) { border-top: 1px solid rgba(255, 255, 255, 0.05); padding-top: 8px; }
 .det-sec-titulo { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-mint-vibrant, #00e08a); line-height: 1; }
 .det-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; margin: 0; }
 @media (min-width: 640px) { .det-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

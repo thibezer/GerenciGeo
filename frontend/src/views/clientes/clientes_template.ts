@@ -469,7 +469,7 @@ export const renderClientesTemplate = (): string => `
     <ui-modal id="modal-detalhes-cliente" titulo="Detalhes do Cliente" tamanho="grande">
        <div class="space-y-2">
           <!-- Cabeçalho: identidade + indicadores + ações -->
-          <div class="flex items-start justify-between pb-2 border-b border-white/5 gap-2">
+          <div class="flex items-start justify-between pb-1 gap-2">
              <div class="flex items-center gap-3 min-w-0">
                 <ui-avatar id="det-cli-avatar" nome="??" tamanho="md"></ui-avatar>
                 <div class="min-w-0">
