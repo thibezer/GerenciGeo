@@ -34,3 +34,8 @@ Base normativa: Manual Técnico para o Georreferenciamento de Imóveis Rurais, 2
 - **Dados legados** gravados como `PA1+PA2`: listar e corrigir em separado.
 - **Ramo livre (sem pontos de apoio):** σ padrão mantido, com aviso ao operador.
 - Pasta `Manuais Sigef/` e `PROTOCOLO_KIT_APP_PONTOS.md` não entram no commit.
+
+## Segunda rodada (decisões do operador, 15/12/2026)
+- Vértices já gravados com `PA1+PA2`: mantidos, sem migração.
+- Altitude por vértice na prévia: implementada no kit (`referenciasAltitude` / `referenciasAltitudeOffset`), sem commit nem publicação.
+- Ramo livre do mapa: recusado, por falta de vértices de apoio (Manual 3.3).

@@ -112,16 +112,15 @@ Base: Manual Técnico para o Georreferenciamento de Imóveis Rurais, 2ª ed. (pa
 |---|---|---|
 | 2.4.2.3 / Tab. 2 | Vértice posicionado de forma indireta é tipo `V` | `tipo_ponto = 'V'` |
 | 3.3.1 / Tab. 7 | `PA1` = Paralela, `PA2` = Interseção de Retas; um código por vértice | Offset grava `PA1` em todos os vértices (inclusive cantos); combo faixa+divisa e PA2 puro gravam `PA2`. O composto `PA1+PA2` não existe no SIGEF e é convertido para `PA2` na inserção |
-| 3.3 | Todo vértice por geometria analítica tem altitude; sem ela, média dos vértices de referência | Offset herda a altitude do ponto de apoio; ponto sem altitude recebe a média dos apoios (0 só se nenhum tiver). Ramo livre do mapa usa a altitude média da matrícula |
+| 3.3 | Todo vértice por geometria analítica tem altitude; sem ela, média dos vértices de referência | Offset herda a altitude do ponto de apoio; ponto sem altitude recebe a média dos apoios (0 só se nenhum tiver). Prévia do kit usa a altitude de cada vértice |
 | 3.8.1 b | SGL com origem na média geocêntrica dos vértices de referência | `_preparar_sgl` (servidor) e `criarPlanoSgl` (kit), com `canvas.altitudeOffset` = altitude média dos apoios |
 | SIGEF (entrada UTM) | Fuso único da parcela; fora dele, coordenadas geodésicas | `validar_escopo_pontos_apoio` rejeita fusos mistos; grava-se lat/lon e o fuso devolvido pelo servidor |
 
-**Pendências conhecidas**
-- Offset de perímetro fechado segue como cadeia aberta (o canto de fechamento não é interceptado).
-- A prévia do kit usa uma altitude média por feição; o servidor usa a de cada ponto (diferença de milímetros).
-- Ramo livre (sem pontos de apoio) grava incerteza padrão de 0,02 m e avisa o operador.
-- Vértices gravados antes desta revisão com `PA1+PA2` continuam no banco: listar com `SELECT id, nome_vertice FROM pontos WHERE metodo_posicionamento = 'PA1+PA2'` e corrigir (cantos de offset → `PA1`; combo → `PA2`).
-- O texto exato do item 3.8.1 foi conferido no PDF; os itens 3.8.1/3.8.2 citados no kit coincidem.
+**Decisões e pendências**
+- **Altitude por vértice no kit:** o canvas ganhou `referenciasAltitudeOffset` (`[lat, lon, altitude]` por vértice de referência). O SGL da prévia usa a altitude de cada vértice, como o servidor. Em kit anterior a essa alteração a propriedade é ignorada e vale só a altitude média (`altitudeOffset`). **Alteração no kit ainda sem commit/publicação; o app precisa atualizar a versão do kit depois.**
+- **Sem pontos de apoio:** o offset a partir de uma feição qualquer do mapa é recusado (a feição criada é removida). O Manual SIGEF 3.3 exige que o vértice por geometria analítica parta de vértices posicionados diretamente; sem eles não há incerteza nem altitude confiáveis.
+- **Vértices antigos:** os já gravados com `PA1+PA2` foram mantidos como estão (decisão do operador, a coordenada não muda). Só os novos saem com `PA1`/`PA2`. Antes de exportar para o SIGEF, conferir se há vértices com `PA1+PA2`: o código não existe na Tabela 7 do manual.
+- **Perímetro fechado:** quando não há seleção, o offset usa todos os vértices da matrícula como uma linha aberta; o canto onde o último vértice volta ao primeiro não é calculado.
 
 ---
 

@@ -60,23 +60,24 @@ function altitudeMedia(pontos: any[]): number {
   return alts.length > 0 ? alts.reduce((a, b) => a + b, 0) / alts.length : 0;
 }
 
+/** `[lat, lon, altitude]` de cada vértice de referência: o SGL do kit usa a altitude de cada um (Manual SIGEF 3.3). */
+function referenciasAltitude(pontos: any[]): Array<[number, number, number]> {
+  const refs: Array<[number, number, number]> = [];
+  for (const p of pontos) {
+    const c = coordenadaPonto(p);
+    const v = p?.alt_corrigido ?? p?.alt;
+    const alt = v === null || v === undefined || v === '' ? NaN : Number(v);
+    if (c && Number.isFinite(alt)) refs.push([c.lat, c.lon, alt]);
+  }
+  return refs;
+}
+
 function limparCamadaTemporaria(canvas: any): void {
   try {
     canvas?.limparCamadaFeicoes?.(CAMADA_OFFSET_TMP);
   } catch {
     // Camada já removida ou mapa destruído
   }
-}
-
-function extrairLatLons(geometria: any): [number, number][] {
-  if (!geometria) return [];
-  if (geometria.tipo === 'LineString' && Array.isArray(geometria.coordenadas)) {
-    return geometria.coordenadas;
-  }
-  if (geometria.tipo === 'Polygon' && Array.isArray(geometria.aneis?.[0])) {
-    return geometria.aneis[0];
-  }
-  return [];
 }
 
 async function persistirOffsetDoKit(ctx: MesaTrabalhoContext, detalhe: any): Promise<void> {
@@ -93,7 +94,6 @@ async function persistirOffsetDoKit(ctx: MesaTrabalhoContext, detalhe: any): Pro
   const ladoApi = lado === 'esquerda' ? 'ESQUERDA' : 'DIREITA';
   const startIdx = obterProximoIndiceVirtual(ctx);
   let fuso = zonaUtmDoLevantamento(ctx.pontosList) || 22;
-  const pontosMatricula = (ctx.pontosList || []).filter((p) => !matId || String(p.matricula_id) === String(matId));
 
   gravando = true;
   let inserido = false;
@@ -135,24 +135,11 @@ async function persistirOffsetDoKit(ctx: MesaTrabalhoContext, detalhe: any): Pro
         metodo: r.metodo
       }));
     } else {
-      const coords = extrairLatLons(criada?.geometria);
-      if (coords.length < 2) {
-        throw new Error('Geometria gerada pelo offset não possui vértices suficientes.');
-      }
-      // Sem pontos de apoio: altitude = média dos vértices da matrícula (Manual SIGEF 3.3), incerteza padrão
-      const altRef = altitudeMedia(pontosMatricula);
-      showToast('Offset sem pontos de apoio: incerteza padrão assumida (0,02 m). Prefira selecionar os vértices de referência.', 'info', 6000);
-      verticesPayload = coords.map(([lat, lon], idx) => ({
-        nome_vertice: `V-${String(startIdx + idx).padStart(2, '0')}`,
-        lat,
-        lon,
-        altitude: altRef,
-        sigma_este: 0.02,
-        sigma_norte: 0.02,
-        sigma_altitude: 0.03,
-        sigma_planimetrico: 0.0283,
-        metodo: 'PA1'
-      }));
+      // Manual SIGEF 3.3: vértice por geometria analítica nasce de vértices posicionados diretamente. Sem pontos de
+      // apoio não há incerteza nem altitude confiáveis para propagar; recusa e remove a feição criada no mapa.
+      const canvasRecusa = obterCanvas();
+      if (criada?.camadaId && criada?.id) canvasRecusa?.removerFeicao?.(criada.camadaId, criada.id);
+      throw new Error('O offset precisa partir de vértices de apoio da matrícula (Manual SIGEF 3.3). Selecione os vértices e use Offset novamente.');
     }
 
     const resConf = await fetch(`${API_BASE}/levantamentos/${levId}/matriculas/${matId}/vertices-virtuais/confirmar-lote`, {
@@ -242,7 +229,10 @@ export function alternarOffsetKit(ctx: MesaTrabalhoContext): void {
 
   // Garante padrão oficial SIGEF (Elipsoide SGL) sempre ativo, na altitude média dos vértices de referência
   canvas.modoOffset = 'elipsoide';
-  canvas.altitudeOffset = altitudeMedia(pontosDaSelecao(ctx).length >= 2 ? pontosDaSelecao(ctx) : pontosAtivosMatricula(ctx));
+  const pontosReferencia = pontosDaSelecao(ctx).length >= 2 ? pontosDaSelecao(ctx) : pontosAtivosMatricula(ctx);
+  canvas.altitudeOffset = altitudeMedia(pontosReferencia);
+  // Kit com altitude por vértice (propriedade ausente em versões anteriores: nesse caso vale só a média acima)
+  canvas.referenciasAltitudeOffset = referenciasAltitude(pontosReferencia);
 
   const selecionados = pontosDaSelecao(ctx);
   if (selecionados.length >= 2) {
