@@ -93,7 +93,7 @@ class TestMotorVerticesVirtuais(unittest.TestCase):
 
         self.assertEqual(resultado.nome, "V01")
         self.assertEqual(resultado.tipo_ponto, "V")
-        self.assertEqual(resultado.metodo, "PA1+PA2")
+        self.assertEqual(resultado.metodo, "PA2")  # Manual SIGEF Tab. 7: interseção de retas
 
         # Ponto esperado: E = 500025.0, N = 7000500.0
         self.assertAlmostEqual(resultado.este, 500025.0, places=3)
@@ -144,7 +144,7 @@ class TestMotorVerticesVirtuais(unittest.TestCase):
         ]
         res = MotorVerticesVirtuais.calcular_offset_polilinha(pts, 10.0, LadoOffset.ESQUERDA)
         canto = res[1]
-        self.assertEqual(canto.metodo, "PA1+PA2")
+        self.assertEqual(canto.metodo, "PA1")  # Manual SIGEF Tab. 7: paralela; código único por vértice
         simples = math.hypot(0.05, 0.02)
         self.assertGreater(canto.sigma_este, 0.02)
         self.assertNotAlmostEqual(canto.sigma_este, simples, places=3)
@@ -281,6 +281,84 @@ class TestMotorVerticesVirtuais(unittest.TestCase):
         canto = resultados[1]
         dist_do_original = math.hypot(canto.este - p2.este, canto.norte - p2.norte)
         self.assertLessEqual(dist_do_original, 2.5 * distancia + 1.0)
+
+
+class TestOffsetSglSigef(unittest.TestCase):
+    """Offset no SGL (Manual SIGEF 3.3 e 3.8.1 b) conferido contra geodésica independente (pyproj)."""
+
+    @staticmethod
+    def _ponto(nome, lat, lon, alt, fuso=22):
+        from services.geodesia.projecoes import latlon_to_utm
+        e, n, _ = latlon_to_utm(lat, lon, zona_utm=fuso)
+        return PontoApoio(nome, e, n, alt, 0.02, 0.02, 0.03, lat=lat, lon=lon, fuso_utm=fuso)
+
+    @staticmethod
+    def _geod():
+        from pyproj import Geod
+        return Geod(a=6378137.0, f=1 / 298.257222101)
+
+    def _linha(self, alt):
+        g = self._geod()
+        lon1, lat1, _ = g.fwd(-51.0, -25.0, 90.0, 200.0)
+        return self._ponto("A", -25.0, -51.0, alt), self._ponto("B", lat1, lon1, alt)
+
+    def test_distancia_offset_eh_a_do_sgl_na_altitude_dos_pontos(self):
+        """30 m no SGL à altitude h valem 30·R/(R+h) no elipsoide (precisão de 1 mm)."""
+        from services.geodesia.projecoes import utm_to_latlon
+        g = self._geod()
+        for alt in (0.0, 600.0, 1500.0):
+            a, b = self._linha(alt)
+            r = MotorVerticesVirtuais.calcular_offset_polilinha([a, b], 30.0, LadoOffset.DIREITA)[0]
+            lat, lon = utm_to_latlon(r.este, r.norte, 22)
+            _, _, d = g.inv(-51.0, -25.0, lon, lat)
+            esperado = 30.0 * 6371000.0 / (6371000.0 + alt)
+            self.assertAlmostEqual(d, esperado, delta=0.002, msg=f"alt={alt}")
+
+    def test_lado_direita_vai_para_o_sul_quando_alinhamento_segue_leste(self):
+        a, b = self._linha(600.0)
+        dire = MotorVerticesVirtuais.calcular_offset_polilinha([a, b], 30.0, LadoOffset.DIREITA)[0]
+        esq = MotorVerticesVirtuais.calcular_offset_polilinha([a, b], 30.0, LadoOffset.ESQUERDA)[0]
+        self.assertLess(dire.norte, a.norte)
+        self.assertGreater(esq.norte, a.norte)
+
+    def test_resultado_traz_lat_lon_consistentes_com_utm(self):
+        """O front grava lat/lon do servidor; E/N devem ser a projeção exata deles."""
+        from services.geodesia.projecoes import latlon_to_utm
+        a, b = self._linha(600.0)
+        for r in MotorVerticesVirtuais.calcular_offset_polilinha([a, b], 30.0, LadoOffset.DIREITA):
+            self.assertIsNotNone(r.lat)
+            self.assertIsNotNone(r.lon)
+            e, n, _ = latlon_to_utm(r.lat, r.lon, zona_utm=22)
+            self.assertAlmostEqual(e, r.este, delta=0.001)
+            self.assertAlmostEqual(n, r.norte, delta=0.001)
+
+    def test_todos_os_vertices_do_offset_usam_codigo_pa1(self):
+        pts = [self._ponto("P0", -25.0, -51.0, 600.0),
+               self._ponto("P1", -25.0, -50.999, 600.0),
+               self._ponto("P2", -25.001, -50.999, 600.0)]
+        res = MotorVerticesVirtuais.calcular_offset_polilinha(pts, 20.0, LadoOffset.ESQUERDA)
+        self.assertEqual({r.metodo for r in res}, {"PA1"})
+
+    def test_borda_do_fuso_mantem_distancia(self):
+        """A 3° do meridiano central a conversão para a grade UTM não altera a distância real."""
+        from services.geodesia.projecoes import utm_to_latlon
+        g = self._geod()
+        lon1, lat1, _ = g.fwd(-54.0, -25.0, 90.0, 200.0)
+        a, b = self._ponto("A", -25.0, -54.0, 600.0), self._ponto("B", lat1, lon1, 600.0)
+        r = MotorVerticesVirtuais.calcular_offset_polilinha([a, b], 30.0, LadoOffset.DIREITA)[0]
+        lat, lon = utm_to_latlon(r.este, r.norte, 22)
+        _, _, d = g.inv(-54.0, -25.0, lon, lat)
+        self.assertAlmostEqual(d, 30.0 * 6371000.0 / (6371000.0 + 600.0), delta=0.002)
+
+
+class TestNormalizacaoMetodoSigef(unittest.TestCase):
+    def test_legado_composto_vira_codigo_unico(self):
+        from services.gestores.vertices_virtuais_manager import normalizar_metodo_sigef, _primeiro_valido
+        self.assertEqual(normalizar_metodo_sigef("PA1+PA2"), "PA2")
+        self.assertEqual(normalizar_metodo_sigef("pa1"), "PA1")
+        self.assertEqual(normalizar_metodo_sigef(None, padrao="PA1"), "PA1")
+        self.assertEqual(_primeiro_valido(None, 0.0, 5.0), 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

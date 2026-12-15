@@ -113,7 +113,7 @@ class TestVerticesVirtuaisAPI(unittest.TestCase):
 
         self.assertEqual(resultado["nome"], "V01")
         self.assertEqual(resultado["tipo_ponto"], "V")
-        self.assertEqual(resultado["metodo"], "PA1+PA2")
+        self.assertEqual(resultado["metodo"], "PA2")
         # No SGL oficial do SIGEF (elipsoide GRS80 com k0=0.9996 no meridiano central), 30 m reais ≈ 29.986 m na grade UTM
         self.assertAlmostEqual(resultado["este"], 500029.986, places=2)
         self.assertAlmostEqual(resultado["norte"], 7000500.0, places=2)
@@ -130,7 +130,7 @@ class TestVerticesVirtuaisAPI(unittest.TestCase):
             "sigma_norte": 0.02,
             "sigma_altitude": 0.03,
             "sigma_planimetrico": 0.028,
-            "metodo": "PA1+PA2",
+            "metodo": "PA2",
             "fuso_utm": 22
         }
         res = client.post(
@@ -179,6 +179,10 @@ class TestVerticesVirtuaisAPI(unittest.TestCase):
         resultados = data["resultados"]
         self.assertEqual(resultados[0]["nome"], "VT-01")
         self.assertEqual(resultados[1]["nome"], "VT-02")
+        # Manual SIGEF Tab. 7: paralela = PA1; fuso único e lat/lon devolvidos para o front gravar sem reprojetar
+        self.assertEqual({r["metodo"] for r in resultados}, {"PA1"})
+        self.assertEqual(data["fuso_utm"], 22)
+        self.assertTrue(all(r["lat"] is not None and r["lon"] is not None for r in resultados))
         # No SGL oficial do SIGEF, 15 m reais no meridiano central ≈ 14.993 m na grade UTM
         self.assertAlmostEqual(resultados[0]["este"], 500014.993, places=2)
         self.assertAlmostEqual(resultados[1]["este"], 500014.993, places=2)

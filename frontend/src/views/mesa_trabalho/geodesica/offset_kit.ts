@@ -49,6 +49,17 @@ function pontosAtivosMatricula(ctx: MesaTrabalhoContext): any[] {
     .sort(compararPorOrdemPositiva);
 }
 
+/** Altitude elipsoidal média dos pontos (Manual SIGEF 3.3: altitude de referência da geometria analítica). */
+function altitudeMedia(pontos: any[]): number {
+  const alts = pontos
+    .map((p) => {
+      const v = p?.alt_corrigido ?? p?.alt;
+      return v === null || v === undefined || v === '' ? NaN : Number(v);
+    })
+    .filter((v) => Number.isFinite(v));
+  return alts.length > 0 ? alts.reduce((a, b) => a + b, 0) / alts.length : 0;
+}
+
 function limparCamadaTemporaria(canvas: any): void {
   try {
     canvas?.limparCamadaFeicoes?.(CAMADA_OFFSET_TMP);
@@ -81,7 +92,8 @@ async function persistirOffsetDoKit(ctx: MesaTrabalhoContext, detalhe: any): Pro
   const pontoIds: number[] | undefined = origem?.propriedades?.pontoIds;
   const ladoApi = lado === 'esquerda' ? 'ESQUERDA' : 'DIREITA';
   const startIdx = obterProximoIndiceVirtual(ctx);
-  const fuso = zonaUtmDoLevantamento(ctx.pontosList) || 22;
+  let fuso = zonaUtmDoLevantamento(ctx.pontosList) || 22;
+  const pontosMatricula = (ctx.pontosList || []).filter((p) => !matId || String(p.matricula_id) === String(matId));
 
   gravando = true;
   let inserido = false;
@@ -105,10 +117,16 @@ async function persistirOffsetDoKit(ctx: MesaTrabalhoContext, detalhe: any): Pro
       if (!resCalc.ok) {
         throw new Error(typeof dataCalc.detail === 'string' ? dataCalc.detail : 'Erro ao calcular offset no servidor.');
       }
+      // O fuso do cálculo é o dos pontos de apoio (único, validado no servidor): usar o mesmo ao gravar
+      if (Number.isFinite(Number(dataCalc.fuso_utm)) && Number(dataCalc.fuso_utm) > 0) {
+        fuso = Number(dataCalc.fuso_utm);
+      }
       verticesPayload = dataCalc.resultados.map((r: any) => ({
         nome_vertice: r.nome,
         este: r.este,
         norte: r.norte,
+        lat: r.lat ?? undefined,
+        lon: r.lon ?? undefined,
         altitude: r.altitude,
         sigma_este: r.sigma_este,
         sigma_norte: r.sigma_norte,
@@ -121,11 +139,14 @@ async function persistirOffsetDoKit(ctx: MesaTrabalhoContext, detalhe: any): Pro
       if (coords.length < 2) {
         throw new Error('Geometria gerada pelo offset não possui vértices suficientes.');
       }
+      // Sem pontos de apoio: altitude = média dos vértices da matrícula (Manual SIGEF 3.3), incerteza padrão
+      const altRef = altitudeMedia(pontosMatricula);
+      showToast('Offset sem pontos de apoio: incerteza padrão assumida (0,02 m). Prefira selecionar os vértices de referência.', 'info', 6000);
       verticesPayload = coords.map(([lat, lon], idx) => ({
         nome_vertice: `V-${String(startIdx + idx).padStart(2, '0')}`,
         lat,
         lon,
-        altitude: 0,
+        altitude: altRef,
         sigma_este: 0.02,
         sigma_norte: 0.02,
         sigma_altitude: 0.03,
@@ -219,8 +240,9 @@ export function alternarOffsetKit(ctx: MesaTrabalhoContext): void {
     return;
   }
 
-  // Garante padrão oficial SIGEF (Elipsoide SGL) sempre ativo
+  // Garante padrão oficial SIGEF (Elipsoide SGL) sempre ativo, na altitude média dos vértices de referência
   canvas.modoOffset = 'elipsoide';
+  canvas.altitudeOffset = altitudeMedia(pontosDaSelecao(ctx).length >= 2 ? pontosDaSelecao(ctx) : pontosAtivosMatricula(ctx));
 
   const selecionados = pontosDaSelecao(ctx);
   if (selecionados.length >= 2) {

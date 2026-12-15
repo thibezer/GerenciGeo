@@ -96,6 +96,7 @@ $$\sigma_P = \sqrt{\sigma_{E_V}^2 + \sigma_{N_V}^2} \le 0,50\,\text{m (Tolerânc
 ```
 > [!NOTE]
 > O endpoint consulta os vértices existentes da matrícula (`SELECT nome_vertice FROM pontos WHERE levantamento_id = ? AND matricula_id = ?`) e calcula dinamicamente o próximo índice numérico livre para o prefixo (ex: se já existem `V-01` a `V-04`, os novos vértices calculados iniciam a partir de `V-05`).
+- **Resposta**: além de `este`/`norte`, devolve `lat`/`lon` (SIRGAS 2000) de cada vértice e `fuso_utm` único dos pontos de apoio. O front reenvia lat/lon e esse fuso ao confirmar, sem reprojetar com outro fuso.
 - **Rota de Confirmação em Lote**: `POST /levantamentos/{id}/matriculas/{matricula_id}/vertices-virtuais/confirmar-lote`
 - Insere atomicamente a cadeia de vértices virtuais com `tipo_ponto = 'V'`, `status_ponto = 'CORRIGIDO'`, `camada_ciclo_vida = 'PERIMETRO'`, conversão automática para SIRGAS 2000 Geográficas (EPSG:4674), sequência em `ordem_caminhamento` e histórico de campo.
 - Possui salvaguarda atômica com desambiguação automática via `MotorVerticesVirtuais.gerar_nomes_unicos` para impedir qualquer violação da restrição de integridade `UNIQUE(levantamento_id, matricula_id, nome_vertice, tipo_ponto)`.
@@ -103,6 +104,24 @@ $$\sigma_P = \sqrt{\sigma_{E_V}^2 + \sigma_{N_V}^2} \le 0,50\,\text{m (Tolerânc
 ### 4.4 Confirmação e Inserção Atômica Individual
 - **Rota**: `POST /levantamentos/{id}/matriculas/{matricula_id}/vertices-virtuais/confirmar`
 - Insere atômico em `pontos` com `tipo_ponto = 'V'`, `status_ponto = 'CORRIGIDO'`, `camada_ciclo_vida = 'PERIMETRO'`, conversão automática para SIRGAS 2000 Geográficas (EPSG:4674) e registro no histórico físico de campo.
+
+### 4.4 Regras do Manual SIGEF aplicadas ao offset (revisão de 15/12/2026)
+Base: Manual Técnico para o Georreferenciamento de Imóveis Rurais, 2ª ed. (pasta `Manuais Sigef/`). Plano e raciocínio completos em `PLANO_REVISAO_OFFSET_SIGEF.md`.
+
+| Item do manual | Regra | Como o sistema cumpre |
+|---|---|---|
+| 2.4.2.3 / Tab. 2 | Vértice posicionado de forma indireta é tipo `V` | `tipo_ponto = 'V'` |
+| 3.3.1 / Tab. 7 | `PA1` = Paralela, `PA2` = Interseção de Retas; um código por vértice | Offset grava `PA1` em todos os vértices (inclusive cantos); combo faixa+divisa e PA2 puro gravam `PA2`. O composto `PA1+PA2` não existe no SIGEF e é convertido para `PA2` na inserção |
+| 3.3 | Todo vértice por geometria analítica tem altitude; sem ela, média dos vértices de referência | Offset herda a altitude do ponto de apoio; ponto sem altitude recebe a média dos apoios (0 só se nenhum tiver). Ramo livre do mapa usa a altitude média da matrícula |
+| 3.8.1 b | SGL com origem na média geocêntrica dos vértices de referência | `_preparar_sgl` (servidor) e `criarPlanoSgl` (kit), com `canvas.altitudeOffset` = altitude média dos apoios |
+| SIGEF (entrada UTM) | Fuso único da parcela; fora dele, coordenadas geodésicas | `validar_escopo_pontos_apoio` rejeita fusos mistos; grava-se lat/lon e o fuso devolvido pelo servidor |
+
+**Pendências conhecidas**
+- Offset de perímetro fechado segue como cadeia aberta (o canto de fechamento não é interceptado).
+- A prévia do kit usa uma altitude média por feição; o servidor usa a de cada ponto (diferença de milímetros).
+- Ramo livre (sem pontos de apoio) grava incerteza padrão de 0,02 m e avisa o operador.
+- Vértices gravados antes desta revisão com `PA1+PA2` continuam no banco: listar com `SELECT id, nome_vertice FROM pontos WHERE metodo_posicionamento = 'PA1+PA2'` e corrigir (cantos de offset → `PA1`; combo → `PA2`).
+- O texto exato do item 3.8.1 foi conferido no PDF; os itens 3.8.1/3.8.2 citados no kit coincidem.
 
 ---
 

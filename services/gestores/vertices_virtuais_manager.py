@@ -3,6 +3,7 @@ Persistência e regras de escopo dos vértices virtuais (apoio de cálculo, inse
 ao perímetro). Extraído de routes/levantamento/pontos.py; o cálculo geométrico em si fica em
 services/processamento/vertices_virtuais.py.
 """
+import dataclasses
 import logging
 from typing import List, Optional
 
@@ -35,6 +36,26 @@ def _exigir_matricula_no_levantamento(levantamento_id: int, matricula_id: int) -
         raise VerticeVirtualErro(404, "Matrícula informada não pertence a este levantamento.")
 
 
+def _primeiro_valido(*valores):
+    """Primeiro valor que não seja None (diferente de `or`, preserva 0 e 0.0 como valores legítimos)."""
+    for v in valores:
+        if v is not None:
+            return v
+    return None
+
+
+# Código legado gravado antes de a revisão do Manual SIGEF (Tab. 7: PA1 Paralela, PA2 Interseção de Retas)
+_METODO_LEGADO = {"PA1+PA2": "PA2"}
+
+
+def normalizar_metodo_sigef(metodo: Optional[str], padrao: str = "PA2") -> str:
+    """Garante um único código SIGEF por vértice; mapeia o composto legado `PA1+PA2`."""
+    m = (metodo or "").strip().upper()
+    if not m:
+        return padrao
+    return _METODO_LEGADO.get(m, m)
+
+
 def obter_pontos_apoio_db_lote(ponto_ids: List[int]):
     from services.processamento.vertices_virtuais import PontoApoio
 
@@ -57,19 +78,19 @@ def obter_pontos_apoio_db_lote(ponto_ids: List[int]):
     for row in (rows or []):
         p = dict(row)
         pid = p["id"]
-        e = p.get("e_corrigido") or p.get("e_original")
-        n = p.get("n_corrigido") or p.get("n_original")
-        alt = p.get("alt_corrigido") or p.get("alt") or p.get("alt_original") or 0.0
+        e = _primeiro_valido(p.get("e_corrigido"), p.get("e_original"))
+        n = _primeiro_valido(p.get("n_corrigido"), p.get("n_original"))
+        alt = _primeiro_valido(p.get("alt_corrigido"), p.get("alt"), p.get("alt_original"))
 
         fuso = int(p.get("fuso_utm") or 22)
-        lat = p.get("lat_corrigido") or p.get("lat")
-        lon = p.get("lon_corrigido") or p.get("lon")
+        lat = _primeiro_valido(p.get("lat_corrigido"), p.get("lat"))
+        lon = _primeiro_valido(p.get("lon_corrigido"), p.get("lon"))
 
         if e is None or n is None:
             if lat is not None and lon is not None:
                 e_calc, n_calc, fuso_calc = latlon_to_utm(lat, lon, zona_utm=p.get("fuso_utm"))
-                e = e or e_calc
-                n = n or n_calc
+                e = _primeiro_valido(e, e_calc)
+                n = _primeiro_valido(n, n_calc)
                 fuso = int(p.get("fuso_utm") or fuso_calc or 22)
             else:
                 raise VerticeVirtualErro(
@@ -86,7 +107,7 @@ def obter_pontos_apoio_db_lote(ponto_ids: List[int]):
             nome=p.get("nome_vertice") or f"P{p['id']}",
             este=float(e),
             norte=float(n),
-            altitude=float(alt),
+            altitude=float(alt) if alt is not None else None,
             sigma_este=float(s_e),
             sigma_norte=float(s_n),
             sigma_altitude=float(s_z),
@@ -98,6 +119,14 @@ def obter_pontos_apoio_db_lote(ponto_ids: List[int]):
     for pid in ponto_ids:
         if pid not in pontos_map:
             raise VerticeVirtualErro(404, f"Ponto de apoio ID {pid} não encontrado.")
+
+    # Manual SIGEF 3.3: vértice por geometria analítica precisa de altitude; sem ela, usa-se a média
+    # das altitudes dos vértices de referência (e 0 apenas se nenhum tiver altitude).
+    alts = [pontos_map[pid].altitude for pid in ponto_ids if pontos_map[pid].altitude is not None]
+    alt_media = (sum(alts) / len(alts)) if alts else 0.0
+    for pid, ponto in list(pontos_map.items()):
+        if ponto.altitude is None:
+            pontos_map[pid] = dataclasses.replace(ponto, altitude=alt_media)
 
     return [pontos_map[pid] for pid in ponto_ids]
 
@@ -224,7 +253,7 @@ def inserir_vertice_virtual(levantamento_id: int, matricula_id: int, d: dict) ->
                 lat_calc, lon_calc, d["altitude"], lat_calc, lon_calc, d["altitude"],
                 d["norte"], d["este"],
                 d["sigma_norte"], d["sigma_este"], d["sigma_altitude"],
-                fuso, d["metodo"],
+                fuso, normalizar_metodo_sigef(d["metodo"]),
                 None, d.get("confrontante_id"),
             ),
         )
@@ -331,7 +360,7 @@ def inserir_lote_vertices_virtuais(
                     lat_calc, lon_calc, v["altitude"], lat_calc, lon_calc, v["altitude"],
                     norte_val, este_val, norte_val, este_val, v["altitude"],
                     v["sigma_norte"], v["sigma_este"], v["sigma_altitude"],
-                    fuso, v["metodo"],
+                    fuso, normalizar_metodo_sigef(v["metodo"], padrao="PA1"),
                     None, confrontante_id
                 ),
             )

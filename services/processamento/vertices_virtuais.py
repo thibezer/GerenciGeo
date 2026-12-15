@@ -42,10 +42,14 @@ class ResultadoVerticeVirtual:
     sigma_altitude: float
     sigma_planimetrico: float
     tipo_ponto: str = "V"
-    metodo: str = "PA1+PA2"
+    # Códigos SIGEF (Manual 2ª ed., Tab. 7): PA1 = Paralela, PA2 = Interseção de Retas
+    metodo: str = "PA2"
     conforme_norma_incra: bool = True
     alerta: str = ""
     angulo_intersecao_graus: float = 0.0
+    # Geodésicas SIRGAS 2000 do vértice (disponíveis quando o cálculo é feito no SGL)
+    lat: Optional[float] = None
+    lon: Optional[float] = None
 
 
 class MotorVerticesVirtuais:
@@ -106,11 +110,11 @@ class MotorVerticesVirtuais:
             for i, p in enumerate(pontos)
         ]
 
-        def sgl_para_utm(e_sgl: float, n_sgl: float) -> Tuple[float, float]:
+        def sgl_para_utm(e_sgl: float, n_sgl: float) -> Tuple[float, float, Optional[float], Optional[float]]:
             xyz_pt = xyz0 + rot.T @ np.array([float(e_sgl), float(n_sgl), 0.0], dtype=float)
             lat_v, lon_v, _ = ecef_to_geodesic(float(xyz_pt[0]), float(xyz_pt[1]), float(xyz_pt[2]))
             e_utm, n_utm, _ = latlon_to_utm(lat_v, lon_v, zona_utm=fuso)
-            return float(e_utm), float(n_utm)
+            return float(e_utm), float(n_utm), float(lat_v), float(lon_v)
 
         return pontos_sgl, sgl_para_utm
 
@@ -285,15 +289,17 @@ class MotorVerticesVirtuais:
             avisos.append(aviso_t)
         alerta = " ".join(avisos)
 
-        e_out, n_out = (
+        e_out, n_out, lat_out, lon_out = (
             sgl_para_utm(float(coords_v[0]), float(coords_v[1]))
             if sgl_para_utm is not None
-            else (float(coords_v[0]), float(coords_v[1]))
+            else (float(coords_v[0]), float(coords_v[1]), None, None)
         )
 
         return ResultadoVerticeVirtual(
             nome=nome_vertice,
             este=round(e_out, 3),
+            lat=lat_out,
+            lon=lon_out,
             norte=round(n_out, 3),
             altitude=round(alt_v, 3),
             sigma_este=round(sigma_este, 4),
@@ -301,7 +307,7 @@ class MotorVerticesVirtuais:
             sigma_altitude=round(sigma_alt, 4),
             sigma_planimetrico=round(sigma_p, 4),
             tipo_ponto="V",
-            metodo="PA1+PA2",
+            metodo="PA2",
             conforme_norma_incra=conforme,
             alerta=alerta,
             angulo_intersecao_graus=round(angulo_intersecao, 2),
@@ -394,15 +400,17 @@ class MotorVerticesVirtuais:
                 avisos.append(aviso_t)
         alerta = " ".join(avisos)
 
-        e_out, n_out = (
+        e_out, n_out, lat_out, lon_out = (
             sgl_para_utm(float(coords_v[0]), float(coords_v[1]))
             if sgl_para_utm is not None
-            else (float(coords_v[0]), float(coords_v[1]))
+            else (float(coords_v[0]), float(coords_v[1]), None, None)
         )
 
         return ResultadoVerticeVirtual(
             nome=nome_vertice,
             este=round(e_out, 3),
+            lat=lat_out,
+            lon=lon_out,
             norte=round(n_out, 3),
             altitude=round(alt_v, 3),
             sigma_este=round(sigma_este, 4),
@@ -558,7 +566,7 @@ class MotorVerticesVirtuais:
                 # Vértice intermediário: interseção analítica dos dois segmentos adjacentes
                 seg_ant = segmentos_offset[i - 1]
                 seg_post = segmentos_offset[i]
-                metodo = "PA1+PA2"
+                metodo = "PA1"
                 usar_media = False
                 try:
                     coord, _, angulo = cls._intersecao_retas_2d(
@@ -596,16 +604,18 @@ class MotorVerticesVirtuais:
                 f"Precisão de {sigma_p:.3f} m excede o limite regulamentar do INCRA ({cls.TOLERANCIA_ARTIFICIAL:.2f} m)."
             )
 
-            e_out, n_out = (
+            e_out, n_out, lat_out, lon_out = (
                 sgl_para_utm(float(coord[0]), float(coord[1]))
                 if sgl_para_utm is not None
-                else (float(coord[0]), float(coord[1]))
+                else (float(coord[0]), float(coord[1]), None, None)
             )
 
             resultados.append(
                 ResultadoVerticeVirtual(
                     nome=nome_v,
                     este=round(e_out, 3),
+            lat=lat_out,
+            lon=lon_out,
                     norte=round(n_out, 3),
                     altitude=round(float(pt_origem.altitude), 3),
                     sigma_este=round(sigma_e, 4),

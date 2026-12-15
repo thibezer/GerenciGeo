@@ -10,6 +10,8 @@ export interface PontoTopografico {
   nome: string;
   este: number;
   norte: number;
+  lat?: number | null;
+  lon?: number | null;
   altitude: number;
   sigmaEste: number;
   sigmaNorte: number;
@@ -44,7 +46,7 @@ export interface RespostaVerticeVirtual {
   sigmaAltitude: number;
   sigmaPlanimetrico: number;
   tipoPonto: 'V';
-  metodo: 'PA1+PA2' | 'PA2' | 'PA1';
+  metodo: 'PA2' | 'PA1';
   conformeNormaIncra: boolean;
   alerta?: string;
   anguloIntersecaoGraus?: number;

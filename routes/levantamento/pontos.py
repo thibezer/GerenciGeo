@@ -1501,7 +1501,7 @@ class PayloadInserirVerticeVirtual(BaseModel):
     sigma_norte: float
     sigma_altitude: float
     sigma_planimetrico: float
-    metodo: str = "PA1+PA2"
+    metodo: str = "PA2"
     fuso_utm: Optional[int] = 22
     ordem_caminhamento: Optional[int] = None
     confrontante_id: Optional[int] = None
@@ -1736,11 +1736,15 @@ def calcular_offset_lote_endpoint(id: int, matricula_id: int, payload: PayloadCa
         return {
             "sucesso": True,
             "total": len(resultados),
+            # Fuso único validado em validar_escopo_pontos_apoio; o front deve reenviá-lo ao confirmar
+            "fuso_utm": pontos_apoio[0].fuso_utm,
             "resultados": [
                 {
                     "nome": r.nome,
                     "este": r.este,
                     "norte": r.norte,
+                    "lat": r.lat,
+                    "lon": r.lon,
                     "altitude": r.altitude,
                     "sigma_este": r.sigma_este,
                     "sigma_norte": r.sigma_norte,
