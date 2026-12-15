@@ -19,7 +19,7 @@ HEADER_SIGNATURE = b"ZHD COLLECTED DATA FILE2"
 
 _RE_DATE = re.compile(r"Date:\s*(\d{4})/(\d{1,2})/(\d{1,2})")
 _RE_SERIAL_TS = re.compile(
-    r"ID:\s*([^-]+)-\s*(\d{1,2})-(\d{1,2}),\s*(\d{1,2}):\s*(\d{1,2})"
+    r"ID:\s*([^-]+)-\s*(\d{1,2})-\s*(\d{1,2}),\s*(\d{1,2}):\s*(\d{1,2})"
 )
 
 

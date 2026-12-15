@@ -82,6 +82,12 @@ class TestGnsHeader(unittest.TestCase):
         self.assertIsNone(h.longitude_deg)
         self.assertIsNone(h.altitude_m)
 
+    def test_serial_com_espaco_em_mes_e_dia(self) -> None:
+        buf = _montar_header_sintetico(serial_str=b"ID:1102125326- 3- 7,13:51\r\n")
+        h = parse_header_gns(bytes(buf), tamanho_arquivo=5221902)
+        self.assertEqual(h.serial, "1102125326")
+        self.assertEqual(h.timestamp_header, "2026-03-07T13:51:00")
+
     def test_arquivo_real_16062026(self) -> None:
         amostra = Path(
             r"D:\Programação\GerenciGeo\Arquivos de teste\16062026.GNS"
