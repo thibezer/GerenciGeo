@@ -11,6 +11,9 @@ const ID_ALINHAMENTO_TMP = 'alinhamento-selecionado';
 const conectados = new WeakSet<HTMLElement>();
 let contextoAtual: MesaTrabalhoContext | null = null;
 let gravando = false;
+let modoMultiplo = false;
+/** Feições temporárias (alinhamento e offsets criados) a remover do canvas; o kit não tem "limpar camada de feições". */
+const feicoesTmp = new Set<string>();
 
 function obterCanvas(): any | null {
   return document.getElementById('mapa-triagem') as any;
@@ -73,11 +76,16 @@ function referenciasAltitude(pontos: any[]): Array<[number, number, number]> {
 }
 
 function limparCamadaTemporaria(canvas: any): void {
-  try {
-    canvas?.limparCamadaFeicoes?.(CAMADA_OFFSET_TMP);
-  } catch {
-    // Camada já removida ou mapa destruído
+  feicoesTmp.add(`${CAMADA_OFFSET_TMP}\u0000${ID_ALINHAMENTO_TMP}`);
+  for (const chave of feicoesTmp) {
+    const [camadaId, id] = chave.split('\u0000');
+    try {
+      canvas?.removerFeicao?.(camadaId, id);
+    } catch {
+      // Feição já removida ou mapa destruído
+    }
   }
+  feicoesTmp.clear();
 }
 
 async function persistirOffsetDoKit(ctx: MesaTrabalhoContext, detalhe: any): Promise<void> {
@@ -90,6 +98,7 @@ async function persistirOffsetDoKit(ctx: MesaTrabalhoContext, detalhe: any): Pro
   }
 
   const { origem, criada, lado, metros } = detalhe || {};
+  if (criada?.camadaId && criada?.id) feicoesTmp.add(`${criada.camadaId}\u0000${criada.id}`);
   const pontoIds: number[] | undefined = origem?.propriedades?.pontoIds;
   const ladoApi = lado === 'esquerda' ? 'ESQUERDA' : 'DIREITA';
   const startIdx = obterProximoIndiceVirtual(ctx);
@@ -166,8 +175,8 @@ async function persistirOffsetDoKit(ctx: MesaTrabalhoContext, detalhe: any): Pro
 
   if (!inserido) return;
   const canvas = obterCanvas();
-  if (canvas && !canvas.desenhoOffset?.modoMultiplo) {
-    canvas.desativarFerramenta?.();
+  if (canvas && !modoMultiplo) {
+    canvas.definirFerramenta?.(null);
     limparCamadaTemporaria(canvas);
   }
   try {
@@ -195,6 +204,10 @@ function conectarEventosKit(canvas: any): void {
     if (texto) showToast(texto, 'info');
   });
 
+  canvas.addEventListener('cad-offset-estado', (ev: Event) => {
+    modoMultiplo = !!(ev as CustomEvent)?.detail?.multiplo;
+  });
+
   canvas.addEventListener('cad-ferramenta', (ev: Event) => {
     const ferramenta = (ev as CustomEvent)?.detail?.ferramenta;
     if (ferramenta !== 'offset') {
@@ -207,14 +220,19 @@ export function desativarOffsetKit(): void {
   const canvas = obterCanvas();
   if (!canvas) return;
   if (canvas.ferramentaAtiva === 'offset') {
-    canvas.desativarFerramenta?.();
+    canvas.definirFerramenta?.(null);
   }
   limparCamadaTemporaria(canvas);
 }
 
+function ativarFerramentaOffset(canvas: any): void {
+  const r = canvas.definirFerramenta('offset');
+  if (r && r.ok === false) showToast(`Não foi possível ativar o Offset${r.motivo ? ` (${r.motivo})` : ''}.`, 'info');
+}
+
 export function alternarOffsetKit(ctx: MesaTrabalhoContext): void {
   const canvas = obterCanvas();
-  if (!canvas || typeof canvas.alternarFerramenta !== 'function') {
+  if (!canvas || typeof canvas.definirFerramenta !== 'function') {
     showToast('O mapa ainda não está pronto para a ferramenta de offset.', 'info');
     return;
   }
@@ -253,7 +271,7 @@ export function alternarOffsetKit(ctx: MesaTrabalhoContext): void {
     }], { nome: 'Alinhamento Offset', visivel: true });
 
     canvas.selecionarFeicoes?.([{ camadaId: CAMADA_OFFSET_TMP, id: ID_ALINHAMENTO_TMP }]);
-    canvas.alternarFerramenta('offset');
+    ativarFerramentaOffset(canvas);
     return;
   }
 
@@ -266,7 +284,7 @@ export function alternarOffsetKit(ctx: MesaTrabalhoContext): void {
       propriedades: { pontoIds: perimetro.map((p) => p.id) },
       estilo: { cor: '#10b981', espessura: 2, opacidade: 0.4 }
     }], { nome: 'Alinhamento Offset', visivel: true });
-    canvas.alternarFerramenta('offset');
+    ativarFerramentaOffset(canvas);
     return;
   }
 
