@@ -115,10 +115,9 @@ O operador conta com duas modalidades complementares para gerar vértices virtua
    - Fornece abas para *Deslocamento em Cadeia (Offset)* e *Faixa Conjugada (PA1 + PA2)* com presets rápidos de distância (5m a 30m), alternância de lado (Direita/Esquerda), customização de prefixo e tabela completa de auditoria das incertezas antes da gravação.
    - Projeta live preview no mapa Leaflet.
 
-2. **Forma 2: Ferramenta Interativa Direta no Mapa (`ferramenta_offset_mapa.ts`)**:
-   - Acionada pelo botão **"Offset CAD"** na Ribbon, botão **"Offset"** na floating toolbar do mapa ou pelo atalho de teclado `O` (estilo AutoCAD).
-   - Detecta dinamicamente a posição do mouse em relação ao alinhamento selecionado e desenha a *ghost line* em tempo real.
-   - Permite ajustar a distância em um mini-banner flutuante e confirmar com um clique no mapa ou pressionando `Enter`.
+2. **Forma 2: Ferramenta Interativa Direta no Mapa (`geodesica/offset_kit.ts` + `<ui-canvas-cad>`)**:
+   - Acionada pelo botão **"Offset CAD"** na Ribbon, botão **"Offset"** na floating toolbar do mapa ou pelo atalho de teclado `O` (estilo AutoCAD), utilizando a ferramenta nativa do `@thibezer/ui-components-kit` no modo **Elipsoide (SGL GRS80 oficial INCRA/SIGEF)**.
+   - Suporta seleção prévia de vértices ou escolha direta no mapa, modos *Distância* e *Através*, prévia em tempo real e gravação atômica dos vértices virtuais no servidor com propagação de incerteza LPV no mesmo padrão SGL SIGEF.
 
 ---
 

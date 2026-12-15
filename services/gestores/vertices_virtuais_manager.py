@@ -61,17 +61,22 @@ def obter_pontos_apoio_db_lote(ponto_ids: List[int]):
         n = p.get("n_corrigido") or p.get("n_original")
         alt = p.get("alt_corrigido") or p.get("alt") or p.get("alt_original") or 0.0
 
+        fuso = int(p.get("fuso_utm") or 22)
+        lat = p.get("lat_corrigido") or p.get("lat")
+        lon = p.get("lon_corrigido") or p.get("lon")
+
         if e is None or n is None:
-            lat = p.get("lat_corrigido") or p.get("lat")
-            lon = p.get("lon_corrigido") or p.get("lon")
             if lat is not None and lon is not None:
-                e_calc, n_calc, _ = latlon_to_utm(lat, lon, zona_utm=p.get("fuso_utm"))
+                e_calc, n_calc, fuso_calc = latlon_to_utm(lat, lon, zona_utm=p.get("fuso_utm"))
                 e = e or e_calc
                 n = n or n_calc
+                fuso = int(p.get("fuso_utm") or fuso_calc or 22)
             else:
                 raise VerticeVirtualErro(
                     400, f"Vértice '{p.get('nome_vertice')}' não possui coordenadas UTM ou geográficas válidas."
                 )
+        elif lat is None or lon is None:
+            lat, lon = utm_to_latlon(float(e), float(n), zona_utm=fuso)
 
         s_e = p.get("sigma_e") or 0.02
         s_n = p.get("sigma_n") or 0.02
@@ -85,6 +90,9 @@ def obter_pontos_apoio_db_lote(ponto_ids: List[int]):
             sigma_este=float(s_e),
             sigma_norte=float(s_n),
             sigma_altitude=float(s_z),
+            lat=float(lat) if lat is not None else None,
+            lon=float(lon) if lon is not None else None,
+            fuso_utm=fuso,
         )
 
     for pid in ponto_ids:
@@ -276,7 +284,18 @@ def inserir_lote_vertices_virtuais(
     with DatabaseManager() as conn:
         cursor = conn.cursor()
         for v in vertices:
-            lat_calc, lon_calc = utm_to_latlon(v["este"], v["norte"], zona_utm=fuso)
+            if v.get("lat") is not None and v.get("lon") is not None:
+                lat_calc = float(v["lat"])
+                lon_calc = float(v["lon"])
+                este_calc, norte_calc, _ = latlon_to_utm(lat_calc, lon_calc, zona_utm=fuso)
+                este_val = round(float(este_calc), 3)
+                norte_val = round(float(norte_calc), 3)
+            elif v.get("este") is not None and v.get("norte") is not None:
+                este_val = float(v["este"])
+                norte_val = float(v["norte"])
+                lat_calc, lon_calc = utm_to_latlon(este_val, norte_val, zona_utm=fuso)
+            else:
+                raise VerticeVirtualErro(400, f"Vértice '{v.get('nome_vertice')}' sem coordenadas (lat/lon ou este/norte).")
 
             nome_pedido = (v["nome_vertice"] or "V-01").strip()
             nome_final = nome_pedido
@@ -310,7 +329,7 @@ def inserir_lote_vertices_virtuais(
                 (
                     levantamento_id, matricula_id, des_id, nome_final,
                     lat_calc, lon_calc, v["altitude"], lat_calc, lon_calc, v["altitude"],
-                    v["norte"], v["este"], v["norte"], v["este"], v["altitude"],
+                    norte_val, este_val, norte_val, este_val, v["altitude"],
                     v["sigma_norte"], v["sigma_este"], v["sigma_altitude"],
                     fuso, v["metodo"],
                     None, confrontante_id

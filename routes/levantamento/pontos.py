@@ -1517,13 +1517,15 @@ class PayloadCalcularOffsetLote(BaseModel):
 
 class VerticeVirtualLoteItem(BaseModel):
     nome_vertice: str
-    este: float
-    norte: float
-    altitude: float
-    sigma_este: float
-    sigma_norte: float
-    sigma_altitude: float
-    sigma_planimetrico: float
+    este: Optional[float] = None
+    norte: Optional[float] = None
+    lat: Optional[float] = None
+    lon: Optional[float] = None
+    altitude: float = 0.0
+    sigma_este: float = 0.02
+    sigma_norte: float = 0.02
+    sigma_altitude: float = 0.03
+    sigma_planimetrico: float = 0.0283
     metodo: str = "PA1"
     ordem_caminhamento: Optional[int] = None
 

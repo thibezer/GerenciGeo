@@ -114,7 +114,8 @@ class TestVerticesVirtuaisAPI(unittest.TestCase):
         self.assertEqual(resultado["nome"], "V01")
         self.assertEqual(resultado["tipo_ponto"], "V")
         self.assertEqual(resultado["metodo"], "PA1+PA2")
-        self.assertAlmostEqual(resultado["este"], 500030.0, places=2)
+        # No SGL oficial do SIGEF (elipsoide GRS80 com k0=0.9996 no meridiano central), 30 m reais ≈ 29.986 m na grade UTM
+        self.assertAlmostEqual(resultado["este"], 500029.986, places=2)
         self.assertAlmostEqual(resultado["norte"], 7000500.0, places=2)
         self.assertTrue(resultado["conforme_norma_incra"])
 
@@ -178,8 +179,9 @@ class TestVerticesVirtuaisAPI(unittest.TestCase):
         resultados = data["resultados"]
         self.assertEqual(resultados[0]["nome"], "VT-01")
         self.assertEqual(resultados[1]["nome"], "VT-02")
-        self.assertAlmostEqual(resultados[0]["este"], 500015.0, places=2)
-        self.assertAlmostEqual(resultados[1]["este"], 500015.0, places=2)
+        # No SGL oficial do SIGEF, 15 m reais no meridiano central ≈ 14.993 m na grade UTM
+        self.assertAlmostEqual(resultados[0]["este"], 500014.993, places=2)
+        self.assertAlmostEqual(resultados[1]["este"], 500014.993, places=2)
 
     def test_endpoint_confirmar_offset_lote(self):
         """Testa a persistência atômica de lote de vértices virtuais."""

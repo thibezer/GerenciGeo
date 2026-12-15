@@ -26,6 +26,9 @@ class PontoApoio:
     sigma_este: float
     sigma_norte: float
     sigma_altitude: float
+    lat: Optional[float] = None
+    lon: Optional[float] = None
+    fuso_utm: int = 22
 
 
 @dataclass(frozen=True)
@@ -54,6 +57,62 @@ class MotorVerticesVirtuais:
     TOLERANCIA_ARTIFICIAL = 0.50  # Limite Artificial (LA) = 0.50 m (Norma Técnica INCRA)
     EPSILON_SINGULARIDADE = 1e-7
     ANGULO_MINIMO_GRAUS = 1.0     # Rejeição de interseções extremamente oblíquas/instáveis
+
+    @staticmethod
+    def _preparar_sgl(pontos: List[PontoApoio]):
+        """
+        Quando todos os pontos possuem (lat, lon), converte para o Sistema Geodésico Local (SGL)
+        centrado na média das coordenadas geocêntricas ECEF (Manual INCRA 2ª Ed., item 3.8.1.b).
+        Retorna `(pontos_sgl, converter_para_utm)` ou `None` quando em modo cartesiano puro.
+        """
+        if not pontos or any(p.lat is None or p.lon is None for p in pontos):
+            return None
+
+        from services.geodesia.projecoes import geodesic_to_ecef, ecef_to_geodesic, latlon_to_utm
+
+        xyz = np.array(
+            [geodesic_to_ecef(float(p.lat), float(p.lon), float(p.altitude)) for p in pontos],
+            dtype=float,
+        )
+        xyz0 = np.mean(xyz, axis=0)
+        lat0, lon0, _ = ecef_to_geodesic(float(xyz0[0]), float(xyz0[1]), float(xyz0[2]))
+
+        phi0 = math.radians(lat0)
+        lam0 = math.radians(lon0)
+        sp, cp = math.sin(phi0), math.cos(phi0)
+        sl, cl = math.sin(lam0), math.cos(lam0)
+        rot = np.array([
+            [-sl, cl, 0.0],
+            [-sp * cl, -sp * sl, cp],
+            [cp * cl, cp * sl, sp],
+        ], dtype=float)
+
+        enu = (xyz - xyz0) @ rot.T
+        fuso = int(pontos[0].fuso_utm or 22)
+
+        pontos_sgl = [
+            PontoApoio(
+                nome=p.nome,
+                este=float(enu[i, 0]),
+                norte=float(enu[i, 1]),
+                altitude=p.altitude,
+                sigma_este=p.sigma_este,
+                sigma_norte=p.sigma_norte,
+                sigma_altitude=p.sigma_altitude,
+                lat=p.lat,
+                lon=p.lon,
+                fuso_utm=fuso,
+            )
+            for i, p in enumerate(pontos)
+        ]
+
+        def sgl_para_utm(e_sgl: float, n_sgl: float) -> Tuple[float, float]:
+            xyz_pt = xyz0 + rot.T @ np.array([float(e_sgl), float(n_sgl), 0.0], dtype=float)
+            lat_v, lon_v, _ = ecef_to_geodesic(float(xyz_pt[0]), float(xyz_pt[1]), float(xyz_pt[2]))
+            e_utm, n_utm, _ = latlon_to_utm(lat_v, lon_v, zona_utm=fuso)
+            return float(e_utm), float(n_utm)
+
+        return pontos_sgl, sgl_para_utm
 
     @staticmethod
     def _alerta_extrapolacao(rotulo: str, t: float) -> str:
@@ -148,6 +207,13 @@ class MotorVerticesVirtuais:
         if largura_faixa < 0:
             raise ValueError("A largura da faixa de domínio não pode ser negativa.")
 
+        sgl_ctx = cls._preparar_sgl([eixo_1, eixo_2, divisa_1, divisa_2])
+        if sgl_ctx is not None:
+            pts_sgl, sgl_para_utm = sgl_ctx
+            eixo_1, eixo_2, divisa_1, divisa_2 = pts_sgl
+        else:
+            sgl_para_utm = None
+
         p_e1 = np.array([eixo_1.este, eixo_1.norte], dtype=float)
         p_e2 = np.array([eixo_2.este, eixo_2.norte], dtype=float)
         p_d1 = np.array([divisa_1.este, divisa_1.norte], dtype=float)
@@ -219,10 +285,16 @@ class MotorVerticesVirtuais:
             avisos.append(aviso_t)
         alerta = " ".join(avisos)
 
+        e_out, n_out = (
+            sgl_para_utm(float(coords_v[0]), float(coords_v[1]))
+            if sgl_para_utm is not None
+            else (float(coords_v[0]), float(coords_v[1]))
+        )
+
         return ResultadoVerticeVirtual(
             nome=nome_vertice,
-            este=round(float(coords_v[0]), 3),
-            norte=round(float(coords_v[1]), 3),
+            este=round(e_out, 3),
+            norte=round(n_out, 3),
             altitude=round(alt_v, 3),
             sigma_este=round(sigma_este, 4),
             sigma_norte=round(sigma_norte, 4),
@@ -248,6 +320,13 @@ class MotorVerticesVirtuais:
         Executa o cálculo PA2 Puro (interseção analítica de 2 alinhamentos sem offset).
         Propagação estocástica por LPV Jacobiana (2x8).
         """
+        sgl_ctx = cls._preparar_sgl([alinhamento1_p1, alinhamento1_p2, alinhamento2_p1, alinhamento2_p2])
+        if sgl_ctx is not None:
+            pts_sgl, sgl_para_utm = sgl_ctx
+            alinhamento1_p1, alinhamento1_p2, alinhamento2_p1, alinhamento2_p2 = pts_sgl
+        else:
+            sgl_para_utm = None
+
         p1 = np.array([alinhamento1_p1.este, alinhamento1_p1.norte], dtype=float)
         p2 = np.array([alinhamento1_p2.este, alinhamento1_p2.norte], dtype=float)
         p3 = np.array([alinhamento2_p1.este, alinhamento2_p1.norte], dtype=float)
@@ -315,10 +394,16 @@ class MotorVerticesVirtuais:
                 avisos.append(aviso_t)
         alerta = " ".join(avisos)
 
+        e_out, n_out = (
+            sgl_para_utm(float(coords_v[0]), float(coords_v[1]))
+            if sgl_para_utm is not None
+            else (float(coords_v[0]), float(coords_v[1]))
+        )
+
         return ResultadoVerticeVirtual(
             nome=nome_vertice,
-            este=round(float(coords_v[0]), 3),
-            norte=round(float(coords_v[1]), 3),
+            este=round(e_out, 3),
+            norte=round(n_out, 3),
             altitude=round(alt_v, 3),
             sigma_este=round(sigma_este, 4),
             sigma_norte=round(sigma_norte, 4),
@@ -431,6 +516,12 @@ class MotorVerticesVirtuais:
         if len(pontos) < 2:
             raise ValueError("São necessários pelo menos 2 pontos para calcular o deslocamento paralelo.")
 
+        sgl_ctx = cls._preparar_sgl(pontos)
+        if sgl_ctx is not None:
+            pontos, sgl_para_utm = sgl_ctx
+        else:
+            sgl_para_utm = None
+
         num_pts = len(pontos)
         # 1. Calcula os segmentos deslocados para cada trecho consecutivo
         segmentos_offset = []
@@ -505,11 +596,17 @@ class MotorVerticesVirtuais:
                 f"Precisão de {sigma_p:.3f} m excede o limite regulamentar do INCRA ({cls.TOLERANCIA_ARTIFICIAL:.2f} m)."
             )
 
+            e_out, n_out = (
+                sgl_para_utm(float(coord[0]), float(coord[1]))
+                if sgl_para_utm is not None
+                else (float(coord[0]), float(coord[1]))
+            )
+
             resultados.append(
                 ResultadoVerticeVirtual(
                     nome=nome_v,
-                    este=round(float(coord[0]), 3),
-                    norte=round(float(coord[1]), 3),
+                    este=round(e_out, 3),
+                    norte=round(n_out, 3),
                     altitude=round(float(pt_origem.altitude), 3),
                     sigma_este=round(sigma_e, 4),
                     sigma_norte=round(sigma_n, 4),

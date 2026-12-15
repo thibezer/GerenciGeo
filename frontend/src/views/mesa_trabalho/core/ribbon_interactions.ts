@@ -484,11 +484,8 @@ export function setupRibbonInteractions(ctx: MesaTrabalhoContext): () => void {
       }
 
       if (toolId === 'btn-offset-cad' || toolId === 'btn-offset-cad-cartorio') {
-        import('../ferramenta_offset_mapa').then(({ FerramentaOffsetMapa }) => {
-          if (!ctx.ferramentaOffsetMapa) {
-            ctx.ferramentaOffsetMapa = new FerramentaOffsetMapa(ctx);
-          }
-          ctx.ferramentaOffsetMapa.alternar();
+        import('../geodesica/offset_kit').then(({ alternarOffsetKit }) => {
+          alternarOffsetKit(ctx);
         });
         return;
       }
@@ -661,7 +658,7 @@ export function setupRibbonInteractions(ctx: MesaTrabalhoContext): () => void {
 
   cleanups.push(() => {
     try {
-      ctx.ferramentaOffsetMapa?.desativar?.();
+      import('../geodesica/offset_kit').then(({ desativarOffsetKit }) => desativarOffsetKit()).catch(() => {});
       ctx.ferramentaDivisaoLotes?.desativar?.();
     } catch (_) {}
   });

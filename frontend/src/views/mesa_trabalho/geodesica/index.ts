@@ -465,13 +465,10 @@ export function setupMesaGeodesica(ctx: MesaTrabalhoContext): void {
     ctx.ferramentaDivisaoLotes.alternar();
   });
 
-  // Ferramenta Offset CAD no Mapa (Forma 2)
+  // Ferramenta Offset CAD no Mapa (padrão kit Elipsoide SIGEF)
   document.getElementById('btn-mapa-offset-flutuante')?.addEventListener('click', async () => {
-    if (!ctx.ferramentaOffsetMapa) {
-      const { FerramentaOffsetMapa } = await import('../ferramenta_offset_mapa');
-      ctx.ferramentaOffsetMapa = new FerramentaOffsetMapa(ctx);
-    }
-    ctx.ferramentaOffsetMapa.alternar();
+    const { alternarOffsetKit } = await import('./offset_kit');
+    alternarOffsetKit(ctx);
   });
 
   // Assistente de Vértice Virtual (Forma 1)
@@ -505,11 +502,8 @@ export function setupMesaGeodesica(ctx: MesaTrabalhoContext): void {
       ctx.ferramentaDivisaoLotes.alternar();
     } else if (tecla === 'o' && ctx.etapaAtiva !== 'documentos') {
       e.preventDefault();
-      if (!ctx.ferramentaOffsetMapa) {
-        const { FerramentaOffsetMapa } = await import('../ferramenta_offset_mapa');
-        ctx.ferramentaOffsetMapa = new FerramentaOffsetMapa(ctx);
-      }
-      ctx.ferramentaOffsetMapa.alternar();
+      const { alternarOffsetKit } = await import('./offset_kit');
+      alternarOffsetKit(ctx);
     }
   };
   window.addEventListener('keydown', (ctx as any)._canetaKeydownListener);
