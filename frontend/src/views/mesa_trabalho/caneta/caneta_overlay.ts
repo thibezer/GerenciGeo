@@ -102,6 +102,8 @@ export function sincronizarBotoesCanetaUI(ativo: boolean): void {
     }
   }
 
+  (document.getElementById('mesa-ribbon') as any)?.atualizarItem?.('btn-ferramenta-caneta', { ativo });
+
   const btnFlutuante = document.getElementById('btn-mapa-caneta-flutuante');
   if (btnFlutuante) {
     btnFlutuante.setAttribute('aria-pressed', String(ativo));

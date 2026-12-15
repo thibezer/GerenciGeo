@@ -228,7 +228,8 @@ export function obterAbasMesaRibbon(ctx: MesaTrabalhoContext): RibbonAba[] {
               rotulo: 'Caneta',
               rotuloAcessivel: 'Caneta de seleção poligonal no mapa',
               tamanho: 'grande',
-              tipo: 'botao',
+              tipo: 'ferramenta',
+              ativo: false,
               atalho: 'P',
               icone: SVGS.penTool
             },
