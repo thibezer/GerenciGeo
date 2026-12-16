@@ -782,7 +782,7 @@ export const renderMesaTrabalho = (): string => {
 
                  <details id="painel-importacao" class="doc-card doc-collapsible" data-persist="cartorio-importacao" open>
                    <summary class="doc-card-title doc-summary"><i data-lucide="shield-check"></i> Homologação INCRA / SIGEF <span id="resumo-importacao" class="doc-summary-count">—</span><i data-lucide="chevron-down" class="doc-chevron"></i></summary>
-                   <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+                   <div class="grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] gap-4 items-start">
                      <div class="space-y-3">
                    <div class="border-2 border-dashed border-white/10 hover:border-mint-vibrant/40 rounded-xl p-4 text-center cursor-pointer transition-colors flex flex-col justify-center items-center group relative overflow-hidden" id="homologacao-dropzone">
                      <input type="file" id="homologacao-file-input" class="hidden" accept=".txt,.csv,.ods" multiple />
@@ -790,7 +790,6 @@ export const renderMesaTrabalho = (): string => {
                        <i data-lucide="file-check" class="w-4 h-4 text-mint-vibrant"></i>
                      </div>
                      <p class="text-xs font-bold text-white">Lançar TXT/CSV/ODS Homologado</p>
-                     <p class="text-[9px] text-white/30 mt-1 uppercase tracking-widest">Relatórios .TXT, .CSV ou planilhas .ODS (múltiplos)</p>
                    </div>
 
                    <!-- Container de Mapeamento de Abas/Arquivos -->
