@@ -506,8 +506,8 @@ export function setupGeradorDocumentos(ctx: MesaTrabalhoContext) {
             <th class="px-2 py-2">Vértice</th>
             <th class="px-2 py-2">Limite</th>
             <th class="px-2 py-2">Método</th>
-            <th class="px-2 py-2">Confrontante da divisa (vértice ➔ próximo)</th>
-            <th class="px-2 py-2">Matrícula conf.</th>
+            <th class="px-2 py-2 whitespace-nowrap" title="Confrontante da divisa (vértice ➔ próximo)">Confrontante</th>
+            <th class="px-2 py-2 whitespace-nowrap" title="Matrícula do confrontante">Matrícula</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-white/5 text-white/60">

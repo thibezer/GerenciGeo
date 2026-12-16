@@ -819,15 +819,15 @@ export const renderMesaTrabalho = (): string => {
                  <div class="bg-forest-deep/20 border border-white/5 rounded-xl p-4 space-y-3 min-w-0">
                    <div class="flex flex-wrap items-center justify-between gap-2">
                      <div class="flex items-center gap-2">
-                       <span class="text-[10px] font-bold text-white/50 uppercase tracking-wider">Vértices e Confrontantes da Matrícula Ativa</span>
+                       <span class="text-[10px] font-bold text-white/50 uppercase tracking-wider">Vértices e Confrontantes</span>
                        <span id="txt-qtd-homologados" class="text-[9px] font-mono bg-white/5 border border-white/10 px-2 py-0.5 rounded text-white/40">0 Pontos</span>
                        <span id="txt-qtd-pendentes-conf" class="hidden text-[9px] font-mono bg-amber-500/10 border border-amber-500/25 px-2 py-0.5 rounded text-amber-300"></span>
                      </div>
                      <div class="flex items-center gap-2">
-                       <label class="flex items-center gap-1.5 text-[10px] text-white/50 cursor-pointer select-none">
-                         <input type="checkbox" id="chk-vertices-so-pendentes" class="accent-emerald-400" /> Só sem confrontante
+                       <label class="flex items-center gap-1.5 text-[10px] text-white/50 cursor-pointer select-none whitespace-nowrap">
+                         <input type="checkbox" id="chk-vertices-so-pendentes" class="accent-emerald-400" /> Sem confrontante
                        </label>
-                       <input type="text" id="input-busca-vertices-cartorio" placeholder="Filtrar vértice / confrontante..." class="w-52 bg-white/5 border border-white/10 hover:border-mint-vibrant/30 focus:border-mint-vibrant rounded px-2 py-1 text-[11px] text-white placeholder-white/30 focus:outline-none transition-all font-mono" />
+                       <input type="text" id="input-busca-vertices-cartorio" placeholder="Filtrar..." class="w-40 bg-white/5 border border-white/10 hover:border-mint-vibrant/30 focus:border-mint-vibrant rounded px-2 py-1 text-[11px] text-white placeholder-white/30 focus:outline-none transition-all font-mono" />
                      </div>
                    </div>
 
