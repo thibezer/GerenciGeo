@@ -838,7 +838,7 @@ export function setupGeradorDocumentos(ctx: MesaTrabalhoContext) {
             <tr class="text-[9px] font-bold uppercase tracking-widest text-white/30 border-b border-white/5">
               <th class="py-1.5 px-2">Arquivo / Planilha</th>
               <th class="py-1.5 px-2 text-center">Vértices</th>
-              <th class="py-1.5 px-2">Matrícula Associada</th>
+              <th class="py-1.5 px-2">Matrícula</th>
               <th class="py-1.5 px-2 text-center">Ações</th>
             </tr>
           </thead>
@@ -855,7 +855,7 @@ export function setupGeradorDocumentos(ctx: MesaTrabalhoContext) {
               <select class="select-assoc-matricula bg-white/5 border border-white/10 hover:border-mint-vibrant/30 rounded px-1.5 py-0.5 text-[11px] text-white focus:outline-none transition-all w-full max-w-[140px]" data-planilha="${p.planilha_origem}" id="${selectId}">
                 <option value="" class="bg-[#0c1510]">Nenhuma (Pendente)</option>
                 ${ctx.matriculasList.map(m => `
-                  <option value="${m.id}" class="bg-[#0c1510]" ${p.matricula_id === m.id ? 'selected' : ''}>Matrícula ${m.numero_matricula}</option>
+                  <option value="${m.id}" class="bg-[#0c1510]" ${p.matricula_id === m.id ? 'selected' : ''}>${m.numero_matricula}</option>
                 `).join('')}
               </select>
             </td>
