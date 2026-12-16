@@ -836,10 +836,10 @@ export function setupGeradorDocumentos(ctx: MesaTrabalhoContext) {
         <table class="w-full text-left border-collapse">
           <thead>
             <tr class="text-[9px] font-bold uppercase tracking-widest text-white/30 border-b border-white/5">
-              <th class="py-1.5 px-2">Arquivo / Planilha</th>
-              <th class="py-1.5 px-2 text-center">Vértices</th>
+              <th class="py-1.5 px-2">Planilha</th>
+              <th class="py-1.5 px-2 text-center">Pontos</th>
               <th class="py-1.5 px-2">Matrícula</th>
-              <th class="py-1.5 px-2 text-center">Ações</th>
+              <th class="py-1.5 px-1 w-7"></th>
             </tr>
           </thead>
           <tbody class="divide-y divide-white/5">
@@ -859,7 +859,7 @@ export function setupGeradorDocumentos(ctx: MesaTrabalhoContext) {
                 `).join('')}
               </select>
             </td>
-            <td class="py-2 px-2 text-center">
+            <td class="py-2 px-1 text-center">
               <button class="btn-deletar-planilha text-red-400 hover:text-red-300 hover:bg-red-500/10 p-1 rounded transition-colors" data-planilha="${p.planilha_origem}" title="Excluir planilha e todos os seus pontos">
                 <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
               </button>
