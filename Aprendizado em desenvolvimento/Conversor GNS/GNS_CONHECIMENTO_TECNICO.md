@@ -41,7 +41,7 @@ Todos os inteiros e pontos flutuantes observados no header são **little-endian 
 | `0x0062..0x0069` | `98..105` | 8 | `float64` (`<d`) | **Longitude inicial aproximada em radianos** (`math.degrees(val)`) |
 | `0x006A..0x006D` | `106..109` | 4 | `float32` (`<f`) | **Altitude aproximada em metros** (ex: `395.016`) |
 | `0x006E..0x006F` | `110..111` | 2 | `uint16` (`<H`) | **Intervalo de gravação nominal em ms** (`5000` = `5s`, `1000` = `1s`) |
-| `0x0082..0x0083` | `130..131` | 2 | `uint16` (`<H`) | Observado `2028` (`0x07EC`) em `1234569.GNS` `[A VALIDAR]` |
+| `0x0082..0x0083` | `130..131` | 2 | `uint16` (`<H`) | **Altura inclinada da antena em mm** (`107` = rover `0 m` haste → `0.0996 m` centro fase L1; `1898..2108` = base tripé). Fórmula V60: `sqrt((h_mm/1000)^2 - 0.0919^2) + 0.044853` (precisão `< 0.06 mm` vs HGO). |
 | `0x008C..0x009F` | `140..159` | 20 | `char[]` null-term | Modelo curto: `HITV60` |
 | `0x00A0..0x00AF` | `160..175` | 16 | `char[]` (`0xFF` pad) | Tag modelo: `[V60]` |
 | `0x00B3..0x00DB` | `179..219` | 41 | `char[]` (`0xFF` pad) | Serial + timestamp: `ID:<serial>- <M>-<D>,<HH>:<MM>\r\n` (ex: `ID:1102125326- 4-10,19:55`) |
@@ -67,6 +67,11 @@ Analisado em `1234569.GNS` (`1.667.254` bytes, corpo = `1.666.582` bytes):
   - Contém cabeçalho iniciando em `64 03 02 20 55 ...` e campos IEEE 754 `float64` **big-endian** (ex: `3F 76 78 85 80 00 00 00`, `40 73 1F 00 00 00 00 00`, `3F D3 F9 BD A3 00 00 00`) além de assinatura `42 44` (`"BD"`).
 - **Relação com arquivos internos de projeto HGO (`.zsd` / `.eph`):**
   - Em `5. Projetos_HGO/Tol kotaka/`, HGO armazena `ObsBinData/*.zsd` (observações descompactadas/convertidas, ~3–5x maiores que o `.GNS` ou maiores que o binário bruto) e `EphBinData/*.eph` (`TotalEph.eph`, `Sp3Eph.eph`, `<nome>.eph`). Comparar `.GNS` ↔ `.zsd`/`.eph` ↔ `.26o`/`.26n`/`.26g` acelera a engenharia reversa.
+- **Convenções Binárias RT17 Confirmadas (`0x57/0x06` e `0x55`):**
+  - **Doppler (`D1`/`D2`):** O inteiro `int24` (`1/256 Hz`) tem sinal invertido em relação à derivada da fase `dL/dt`, exigindo negação (`-_int24_be(...) / 256.0`) igual à fase `L1/L2` (`-_int48_be(...) / 32768.0`).
+  - **GLONASS L2 C/A vs P2:** Quando `(banda=1, codigo=1)` (`P2`) não está presente mas `(banda=1, codigo=0)` (`C2C`) está, o HGO exporta `L2`, `S2` e `D2` deixando `P2` em branco; quando ambos existem, `P2` (`codigo=1`) tem prioridade.
+  - **Galileo (`0x55/0x0B`) e BeiDou (`0x55/0x15`):** `0x0B` traz `sisa = pl[135]` e `sv_health = uint16(>H)@136`. `0x15` armazena `week/toe/toc/tow_tx` em **GPS Time**, devendo subtrair **`14 s`** e **`1356` semanas** para **BDT** ao exportar RINEX 3.04 (`.YYp`).
+  - **Posição aproximada (`APPROX POSITION XYZ`):** `$GNGGA` fornece altitude ortométrica (`MSL`) e separação geoidal (`campo 11`); a altitude elipsoidal exige `alt_msl + geoid_sep`.
 
 ### 2.4 Sentenças NMEA Embutidas (ASCII)
 - Regex robusta usada e validada em 540+ Bases e 887+ Rovers:

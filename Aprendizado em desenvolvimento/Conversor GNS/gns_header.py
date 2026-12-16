@@ -17,6 +17,12 @@ from typing import Any, Optional, Union
 HEADER_SIZE = 672
 HEADER_SIGNATURE = b"ZHD COLLECTED DATA FILE2"
 
+# Geometria do receptor Hi-Target V60 (altura inclinada -> centro de fase L1).
+# Validada contra 11 conjuntos HGO (rovers 0.107 m -> 0.0996 m e bases 1.898..2.108 m)
+# com erro residual maximo de 0.056 mm.
+_V60_RAIO_INCLINADO_M = 0.0919
+_V60_OFFSET_VERT_L1_M = 0.044853
+
 _RE_DATE = re.compile(r"Date:\s*(\d{4})/(\d{1,2})/(\d{1,2})")
 _RE_SERIAL_TS = re.compile(
     r"ID:\s*([^-]+)-\s*(\d{1,2})-\s*(\d{1,2}),\s*(\d{1,2}):\s*(\d{1,2})"
@@ -89,10 +95,29 @@ class GnsHeader:
     submodelo: str
     fabricante: str
     bytes_nao_ff_reservados: int
+    altura_antena_estimada_m: Optional[float] = None
 
     def to_dict(self) -> dict[str, Any]:
         """Retorna representação serializável em JSON."""
         return asdict(self)
+
+
+def estimar_altura_antena_m(
+    campo_0x82: int,
+    modelo_curto: str = "",
+    submodelo: str = "",
+) -> Optional[float]:
+    """Converte a altura inclinada em mm (`campo_0x82`) para altura vertical até o centro de fase L1."""
+    if campo_0x82 <= 0:
+        return None
+    mod = (modelo_curto or "").upper()
+    sub = (submodelo or "").upper()
+    if "V60" not in mod and sub != "V60":
+        return None
+    s_m = campo_0x82 / 1000.0
+    if s_m <= _V60_RAIO_INCLINADO_M:
+        return None
+    return round(math.sqrt(s_m * s_m - _V60_RAIO_INCLINADO_M ** 2) + _V60_OFFSET_VERT_L1_M, 4)
 
 
 def parse_header_gns(
@@ -151,6 +176,7 @@ def parse_header_gns(
 
     reservado = bytes(buf[0x00FC:0x02A0])
     bytes_nao_ff_reservados = len(reservado) - reservado.count(0xFF)
+    altura_antena = estimar_altura_antena_m(campo_0x82, modelo_curto, submodelo)
 
     vazio = tamanho_arquivo == HEADER_SIZE if tamanho_arquivo is not None else False
 
@@ -179,6 +205,7 @@ def parse_header_gns(
         submodelo=submodelo,
         fabricante=fabricante,
         bytes_nao_ff_reservados=bytes_nao_ff_reservados,
+        altura_antena_estimada_m=altura_antena,
     )
 
 

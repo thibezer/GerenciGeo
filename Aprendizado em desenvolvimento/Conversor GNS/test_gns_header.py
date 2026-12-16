@@ -64,6 +64,20 @@ class TestGnsHeader(unittest.TestCase):
         self.assertEqual(h.modelo_curto, "HITV60")
         self.assertEqual(h.fabricante, "HITARGET")
         self.assertEqual(h.bytes_nao_ff_reservados, 0)
+        self.assertAlmostEqual(h.altura_antena_estimada_m or 0.0, 1.9907, places=4)
+
+    def test_altura_antena_estimada_v60(self) -> None:
+        h_rover = parse_header_gns(
+            bytes(_montar_header_sintetico(campo_0x82=107)) if False else bytes(self._header_com_0x82(107))
+        )
+        self.assertAlmostEqual(h_rover.altura_antena_estimada_m or 0.0, 0.0996, delta=0.0002)
+        h_base = parse_header_gns(bytes(self._header_com_0x82(1938)))
+        self.assertAlmostEqual(h_base.altura_antena_estimada_m or 0.0, 1.9807, places=4)
+
+    def _header_com_0x82(self, valor: int) -> bytearray:
+        buf = _montar_header_sintetico()
+        struct.pack_into("<H", buf, 0x0082, valor)
+        return buf
 
     def test_arquivo_vazio_672_bytes(self) -> None:
         buf = _montar_header_sintetico()

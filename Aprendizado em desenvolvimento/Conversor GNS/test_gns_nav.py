@@ -63,6 +63,37 @@ class TestGnsNav(unittest.TestCase):
             self.assertTrue(Path(res.rinex_nav_gps or "").exists())
             self.assertTrue(Path(res.rinex_nav_glo or "").exists())
 
+    def test_codes_l2_rover_normalizado_e_erro_em_truncado(self) -> None:
+        arq = self.raiz_teste / "2. Rover" / "riio1.GNS"
+        if not arq.exists():
+            self.skipTest("Arquivo riio1.GNS não encontrado.")
+        nav = decodificar_navegacao_gns(arq)
+        self.assertTrue(all(e.codes_l2 in (1, 2, 3) for e in nav.gps))
+        with self.assertRaises(ValueError):
+            decodificar_navegacao_gns(b"curto")
+
+    def test_fluxo_rinex_304_gera_26o_e_26p_com_bdt_offset(self) -> None:
+        arq = self.raiz_teste / "1. Base" / "0703.GNS"
+        if not arq.exists():
+            self.skipTest("Arquivo 0703.GNS não encontrado.")
+
+        nav = decodificar_navegacao_gns(arq)
+        if nav.beidou:
+            eb = nav.beidou[0]
+            self.assertEqual(eb.toe_bdt, (eb.toe - 14) % 604800)
+            self.assertEqual(eb.bdt_week, eb.gps_week - 1356)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            res = converter_gns_para_rinex(arq, tmpdir, versao_rinex="3.04")
+            self.assertTrue(res.sucesso)
+            self.assertEqual(res.versao_rinex, "3.04")
+            self.assertAlmostEqual(res.altura_antena_m, 1.9807, places=4)
+            self.assertIsNotNone(res.rinex_nav_mixed)
+            txt_p = Path(res.rinex_nav_mixed or "").read_text(encoding="ascii")
+            self.assertIn("     3.04           N: GNSS NAV DATA    M: Mixed", txt_p)
+            self.assertRegex(txt_p, r"(?m)^E\d{2} ")
+            self.assertRegex(txt_p, r"(?m)^C\d{2} ")
+
 
 if __name__ == "__main__":
     unittest.main()

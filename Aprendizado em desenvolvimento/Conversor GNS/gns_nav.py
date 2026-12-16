@@ -1,11 +1,11 @@
-"""Decodificador nativo de pacotes de navegação (.GNS -> RINEX .YYn / .YYg).
+"""Decodificador nativo de pacotes de navegação (.GNS -> RINEX 2.11 e 3.04).
 
 Decodifica os subtipos do pacote RT17 `0x55` observados no Hi-Target V60:
-- `0x01`: Efemérides GPS (exporta RINEX 2.11 `.YYn`)
+- `0x01`: Efemérides GPS (exporta RINEX 2.11 `.YYn` e RINEX 3.04 `.YYp`)
 - `0x03`: Parâmetros Ionosféricos Klobuchar e UTC / Leap Seconds
-- `0x09`: Efemérides GLONASS (exporta RINEX 2.11 `.YYg`)
-- `0x0B`: Efemérides Galileo (estrutura decodificada para uso / RINEX 3.04)
-- `0x15`: Efemérides BeiDou (estrutura decodificada para uso / RINEX 3.04)
+- `0x09`: Efemérides GLONASS (exporta RINEX 2.11 `.YYg` e RINEX 3.04 `.YYp`)
+- `0x0B`: Efemérides Galileo (exporta RINEX 3.04 `.YYp`)
+- `0x15`: Efemérides BeiDou com conversão GPST -> BDT (-14s / -1356 sem, exporta RINEX 3.04 `.YYp`)
 
 Python puro (apenas biblioteca padrão), pronto para integração no GerenciGeo.
 """
@@ -19,21 +19,38 @@ from pathlib import Path
 import struct
 from typing import Any, Optional, Union
 
-from gns_obs import GPS_EPOCH_ZERO, LEAP_SECONDS_ATUAL, gps_week_tow_para_datetime, iterar_frames_rt17
+try:
+    from .gns_header import HEADER_SIZE, parse_header_gns
+    from .gns_obs import (
+        GPS_EPOCH_ZERO,
+        LEAP_SECONDS_ATUAL,
+        gps_week_tow_para_datetime,
+        iterar_frames_rt17,
+    )
+except ImportError:
+    from gns_header import HEADER_SIZE, parse_header_gns
+    from gns_obs import (
+        GPS_EPOCH_ZERO,
+        LEAP_SECONDS_ATUAL,
+        gps_week_tow_para_datetime,
+        iterar_frames_rt17,
+    )
+
+BDT_OFFSET_GPST_S = 14
+BDT_WEEK_OFFSET = 1356
+BDT_EPOCH_ZERO = GPS_EPOCH_ZERO + timedelta(weeks=BDT_WEEK_OFFSET, seconds=BDT_OFFSET_GPST_S)
 
 
 def _fmt_d19(val: float) -> str:
     """Formata float em notação científica FORTRAN D19.12 padrão RINEX."""
-    if val == 0.0:
+    if not math.isfinite(val) or val == 0.0:
         return " 0.000000000000D+00"
-    s = f"{val: .12E}"
-    # s tem forma ' 1.234567890123E+05' ou '-1.234567890123E-08'
-    return s.replace("E", "D")
+    return f"{val: .12E}".replace("E", "D")
 
 
 def _fmt_d12(val: float) -> str:
-    """Formata float em notação FORTRAN D12.4 (ION ALPHA/BETA)."""
-    if val == 0.0:
+    """Formata float em notação FORTRAN D12.4 (ION ALPHA/BETA / RINEX 3)."""
+    if not math.isfinite(val) or val == 0.0:
         return "  0.0000D+00"
     return f"{val:12.4E}".replace("E", "D")
 
@@ -145,6 +162,10 @@ class EfemerideGalileo:
     af2: float
     bgd_e5a: float
     bgd_e5b: float
+    sisa: float = 0.0
+    sv_health: int = 0
+    data_sources: int = 0
+    timestamp_toc: Optional[datetime] = None
 
 
 @dataclass(frozen=True)
@@ -177,6 +198,14 @@ class EfemerideBeidou:
     omega: float
     omega_dot: float
     idot: float
+    bdt_week: int = 0
+    toe_bdt: int = 0
+    toc_bdt: int = 0
+    tow_tx_bdt: int = 0
+    timestamp_toc_bdt: Optional[datetime] = None
+    ura_m: float = 2.0
+    sv_health: int = 0
+    tgd2: float = 0.0
 
 
 def _parse_0x03_ion_utc(pl: bytes) -> Optional[IonUtcInfo]:
@@ -215,13 +244,25 @@ _GPS_URA_TABELA = (
 )
 
 
+def _gpst_para_bdt_week_sec(gps_week: int, sec_gpst: int) -> tuple[int, int, datetime]:
+    """Converte (GPS Week, segundos GPST) para (BDT Week, segundos BDT, datetime BDT)."""
+    dt_gpst = gps_week_tow_para_datetime(gps_week, sec_gpst * 1000)
+    dt_bdt = dt_gpst - timedelta(seconds=BDT_OFFSET_GPST_S)
+    delta = dt_gpst - BDT_EPOCH_ZERO
+    bdt_week = delta.days // 7
+    sec_bdt = (delta.days % 7) * 86400 + delta.seconds
+    return bdt_week, sec_bdt, dt_bdt
+
+
 def _parse_0x01_gps(pl: bytes) -> Optional[EfemerideGps]:
     if len(pl) != 176 or pl[0] != 0x01:
         return None
     _, prn, week, iodc, iode, tow_tx, toe, toc = struct.unpack_from(">BBHHHIII", pl, 0)
     d = struct.unpack_from(">19d", pl, 20)
     sv_health = pl[172]
-    codes_l2 = pl[173]
+    # No V60, pl[173] pode vir como 0x08 em Rovers para L2C; RINEX codes_l2 aceita 1..3.
+    codes_raw = pl[173]
+    codes_l2 = codes_raw if codes_raw in (1, 2, 3) else 1
     l2p_flag = 0
     ura_idx = (pl[174] >> 3) & 0x0F
     ura_m = _GPS_URA_TABELA[ura_idx]
@@ -307,10 +348,13 @@ def _parse_0x0b_galileo(pl: bytes) -> Optional[EfemerideGalileo]:
     prn = pl[1]
     week, tow_tx, iod_nav, toe = struct.unpack_from(">HIHI", pl, 3)
     d = struct.unpack_from(">15d", pl, 15)
+    sisa = float(pl[135])
+    sv_health = struct.unpack_from(">H", pl, 136)[0]
     toc = struct.unpack_from(">I", pl, 138)[0]
     af0, af1, af2 = struct.unpack_from(">3d", pl, 142)
     bgd_e5a = struct.unpack_from(">d", pl, 166)[0]
     bgd_e5b = struct.unpack_from(">d", pl, 175)[0]
+    ts_toc = gps_week_tow_para_datetime(week, toc * 1000)
     return EfemerideGalileo(
         prn=prn,
         gps_week=week,
@@ -338,6 +382,10 @@ def _parse_0x0b_galileo(pl: bytes) -> Optional[EfemerideGalileo]:
         af2=af2,
         bgd_e5a=bgd_e5a,
         bgd_e5b=bgd_e5b,
+        sisa=sisa,
+        sv_health=sv_health,
+        data_sources=0,
+        timestamp_toc=ts_toc,
     )
 
 
@@ -346,6 +394,12 @@ def _parse_0x15_beidou(pl: bytes) -> Optional[EfemerideBeidou]:
         return None
     _, prn, week, aode, aodc, tow_tx, toe, toc = struct.unpack_from(">BBHHHIII", pl, 0)
     d = struct.unpack_from(">19d", pl, 20)
+    bdt_week, toe_bdt, _ = _gpst_para_bdt_week_sec(week, toe)
+    _, toc_bdt, ts_toc_bdt = _gpst_para_bdt_week_sec(week, toc)
+    _, tow_tx_bdt, _ = _gpst_para_bdt_week_sec(week, tow_tx)
+    ura_idx = (pl[174] >> 3) & 0x0F
+    ura_m = _GPS_URA_TABELA[ura_idx]
+    sv_health = 1 if (pl[172] & 0x80) else 0
     return EfemerideBeidou(
         prn=prn,
         gps_week=week,
@@ -373,6 +427,14 @@ def _parse_0x15_beidou(pl: bytes) -> Optional[EfemerideBeidou]:
         omega=d[16] * math.pi,
         omega_dot=d[17] * math.pi,
         idot=d[18] * math.pi,
+        bdt_week=bdt_week,
+        toe_bdt=toe_bdt,
+        toc_bdt=toc_bdt,
+        tow_tx_bdt=tow_tx_bdt,
+        timestamp_toc_bdt=ts_toc_bdt,
+        ura_m=ura_m,
+        sv_health=sv_health,
+        tgd2=0.0,
     )
 
 
@@ -400,6 +462,9 @@ class GnsNavegacao:
 def decodificar_navegacao_gns(fonte: Union[str, Path, bytes, bytearray]) -> GnsNavegacao:
     """Decodifica todas as efemérides (`0x55`) de um arquivo .GNS deduplicadas por época."""
     raw = bytes(fonte) if isinstance(fonte, (bytes, bytearray)) else Path(fonte).read_bytes()
+    if len(raw) < HEADER_SIZE:
+        raise ValueError(f"Arquivo/buffer menor que {HEADER_SIZE} bytes ({len(raw)} bytes).")
+    parse_header_gns(raw, tamanho_arquivo=len(raw))
 
     ion_utc: Optional[IonUtcInfo] = None
     gps_map: dict[tuple[int, int, int], EfemerideGps] = {}
@@ -448,9 +513,12 @@ def exportar_rinex_nav_211(
     caminho_gns: Union[str, Path],
     destino_nav_gps: Optional[Union[str, Path]] = None,
     destino_nav_glo: Optional[Union[str, Path]] = None,
+    *,
+    nav: Optional[GnsNavegacao] = None,
 ) -> dict[str, Optional[Path]]:
     """Exporta arquivos RINEX 2.11 Navigation GPS (`.YYn`) e GLONASS (`.YYg`)."""
-    nav = decodificar_navegacao_gns(caminho_gns)
+    if nav is None:
+        nav = decodificar_navegacao_gns(caminho_gns)
     agora = datetime.now(timezone.utc).strftime("%Y%m%d %H%M%S UTC")
     leap = nav.ion_utc.leap_seconds if nav.ion_utc else LEAP_SECONDS_ATUAL
     out_gps: Optional[Path] = None
@@ -534,12 +602,102 @@ def exportar_rinex_nav_211(
     return {"gps_nav": out_gps, "glonass_nav": out_glo}
 
 
+def exportar_rinex_nav_304(
+    caminho_gns: Union[str, Path],
+    destino_nav_mixed: Union[str, Path],
+    *,
+    nav: Optional[GnsNavegacao] = None,
+) -> Optional[Path]:
+    """Exporta arquivo RINEX 3.04 Mixed Navigation (`.YYp` / `.rnx`) com G, R, E e C."""
+    if nav is None:
+        nav = decodificar_navegacao_gns(caminho_gns)
+    if not (nav.gps or nav.glonass or nav.galileo or nav.beidou):
+        return None
+
+    agora = datetime.now(timezone.utc).strftime("%Y%m%d %H%M%S UTC")
+    leap = nav.ion_utc.leap_seconds if nav.ion_utc else LEAP_SECONDS_ATUAL
+    linhas: list[str] = [
+        f"{'3.04':>9s}{'':11s}{'N: GNSS NAV DATA':<20s}{'M: Mixed':<20s}RINEX VERSION / TYPE",
+        f"{'GerenciGeo':<20s}{'HITARGET':<20s}{agora:<20s}PGM / RUN BY / DATE ",
+    ]
+    if nav.ion_utc is not None:
+        a = "".join(_fmt_d12(x) for x in nav.ion_utc.alpha)
+        b = "".join(_fmt_d12(x) for x in nav.ion_utc.beta)
+        linhas.append(f"GPSA {a:<55s}IONOSPHERIC CORR    ")
+        linhas.append(f"GPSB {b:<55s}IONOSPHERIC CORR    ")
+    if nav.glonass:
+        tau_c = nav.glonass[0].tau_c
+        glut_body = f"GLUT {tau_c:17.10E}{0.0:16.9E}{0:7d}{0:6d}"
+        linhas.append(f"{glut_body:<60s}TIME SYSTEM CORR    ")
+    linhas.append(f"{leap:6d}{'':54s}LEAP SECONDS        ")
+    linhas.append(f"{'':60s}END OF HEADER       ")
+
+    for e in nav.gps:
+        dt = e.timestamp_toc
+        linhas.append(
+            f"G{e.prn:02d} {dt.year:4d} {dt.month:02d} {dt.day:02d} {dt.hour:02d} {dt.minute:02d} {dt.second:02d}"
+            f"{_fmt_d19(e.af0)}{_fmt_d19(e.af1)}{_fmt_d19(e.af2)}"
+        )
+        linhas.append(f"    {_fmt_d19(float(e.iode))}{_fmt_d19(e.crs)}{_fmt_d19(e.delta_n)}{_fmt_d19(e.m0)}")
+        linhas.append(f"    {_fmt_d19(e.cuc)}{_fmt_d19(e.ecc)}{_fmt_d19(e.cus)}{_fmt_d19(e.sqrt_a)}")
+        linhas.append(f"    {_fmt_d19(float(e.toe))}{_fmt_d19(e.cic)}{_fmt_d19(e.omega0)}{_fmt_d19(e.cis)}")
+        linhas.append(f"    {_fmt_d19(e.i0)}{_fmt_d19(e.crc)}{_fmt_d19(e.omega)}{_fmt_d19(e.omega_dot)}")
+        linhas.append(f"    {_fmt_d19(e.idot)}{_fmt_d19(float(e.codes_l2))}{_fmt_d19(float(e.gps_week))}{_fmt_d19(float(e.l2p_flag))}")
+        linhas.append(f"    {_fmt_d19(e.ura_m)}{_fmt_d19(float(e.sv_health))}{_fmt_d19(e.tgd)}{_fmt_d19(float(e.iodc))}")
+        linhas.append(f"    {_fmt_d19(float(e.tow_tx))}{_fmt_d19(e.fit_interval_h)}{_fmt_d19(0.0)}{_fmt_d19(0.0)}")
+
+    for eg in nav.glonass:
+        dt = eg.timestamp_tb_utc
+        linhas.append(
+            f"R{eg.prn:02d} {dt.year:4d} {dt.month:02d} {dt.day:02d} {dt.hour:02d} {dt.minute:02d} {dt.second:02d}"
+            f"{_fmt_d19(eg.tau_n)}{_fmt_d19(eg.gamma_n)}{_fmt_d19(eg.tk_s)}"
+        )
+        linhas.append(f"    {_fmt_d19(eg.x_km)}{_fmt_d19(eg.vx_kms)}{_fmt_d19(eg.ax_kms2)}{_fmt_d19(float(eg.health))}")
+        linhas.append(f"    {_fmt_d19(eg.y_km)}{_fmt_d19(eg.vy_kms)}{_fmt_d19(eg.ay_kms2)}{_fmt_d19(float(eg.freq_slot))}")
+        linhas.append(f"    {_fmt_d19(eg.z_km)}{_fmt_d19(eg.vz_kms)}{_fmt_d19(eg.az_kms2)}{_fmt_d19(float(eg.age_days))}")
+
+    for egal in nav.galileo:
+        dt = egal.timestamp_toc or gps_week_tow_para_datetime(egal.gps_week, egal.toc * 1000)
+        linhas.append(
+            f"E{egal.prn:02d} {dt.year:4d} {dt.month:02d} {dt.day:02d} {dt.hour:02d} {dt.minute:02d} {dt.second:02d}"
+            f"{_fmt_d19(egal.af0)}{_fmt_d19(egal.af1)}{_fmt_d19(egal.af2)}"
+        )
+        linhas.append(f"    {_fmt_d19(float(egal.iod_nav))}{_fmt_d19(egal.crs)}{_fmt_d19(egal.delta_n)}{_fmt_d19(egal.m0)}")
+        linhas.append(f"    {_fmt_d19(egal.cuc)}{_fmt_d19(egal.ecc)}{_fmt_d19(egal.cus)}{_fmt_d19(egal.sqrt_a)}")
+        linhas.append(f"    {_fmt_d19(float(egal.toe))}{_fmt_d19(egal.cic)}{_fmt_d19(egal.omega0)}{_fmt_d19(egal.cis)}")
+        linhas.append(f"    {_fmt_d19(egal.i0)}{_fmt_d19(egal.crc)}{_fmt_d19(egal.omega)}{_fmt_d19(egal.omega_dot)}")
+        linhas.append(f"    {_fmt_d19(egal.idot)}{_fmt_d19(float(egal.data_sources))}{_fmt_d19(float(egal.gps_week))}{_fmt_d19(0.0)}")
+        linhas.append(f"    {_fmt_d19(egal.sisa)}{_fmt_d19(float(egal.sv_health))}{_fmt_d19(egal.bgd_e5a)}{_fmt_d19(egal.bgd_e5b)}")
+        linhas.append(f"    {_fmt_d19(float(egal.tow_tx))}{_fmt_d19(0.0)}{_fmt_d19(0.0)}{_fmt_d19(0.0)}")
+
+    for eb in nav.beidou:
+        dt = eb.timestamp_toc_bdt or (
+            gps_week_tow_para_datetime(eb.gps_week, eb.toc * 1000) - timedelta(seconds=BDT_OFFSET_GPST_S)
+        )
+        linhas.append(
+            f"C{eb.prn:02d} {dt.year:4d} {dt.month:02d} {dt.day:02d} {dt.hour:02d} {dt.minute:02d} {dt.second:02d}"
+            f"{_fmt_d19(eb.af0)}{_fmt_d19(eb.af1)}{_fmt_d19(eb.af2)}"
+        )
+        linhas.append(f"    {_fmt_d19(float(eb.aode))}{_fmt_d19(eb.crs)}{_fmt_d19(eb.delta_n)}{_fmt_d19(eb.m0)}")
+        linhas.append(f"    {_fmt_d19(eb.cuc)}{_fmt_d19(eb.ecc)}{_fmt_d19(eb.cus)}{_fmt_d19(eb.sqrt_a)}")
+        linhas.append(f"    {_fmt_d19(float(eb.toe_bdt))}{_fmt_d19(eb.cic)}{_fmt_d19(eb.omega0)}{_fmt_d19(eb.cis)}")
+        linhas.append(f"    {_fmt_d19(eb.i0)}{_fmt_d19(eb.crc)}{_fmt_d19(eb.omega)}{_fmt_d19(eb.omega_dot)}")
+        linhas.append(f"    {_fmt_d19(eb.idot)}{_fmt_d19(0.0)}{_fmt_d19(float(eb.bdt_week))}{_fmt_d19(0.0)}")
+        linhas.append(f"    {_fmt_d19(eb.ura_m)}{_fmt_d19(float(eb.sv_health))}{_fmt_d19(eb.tgd1)}{_fmt_d19(eb.tgd2)}")
+        linhas.append(f"    {_fmt_d19(float(eb.tow_tx_bdt))}{_fmt_d19(float(eb.aodc))}{_fmt_d19(0.0)}{_fmt_d19(0.0)}")
+
+    out = Path(destino_nav_mixed)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join(linhas) + "\n", encoding="ascii")
+    return out
+
+
 if __name__ == "__main__":
     import json
     import sys
 
     if len(sys.argv) < 2:
-        print("Uso: python gns_nav.py <arquivo.GNS> [saida.26n] [saida.26g]")
+        print("Uso: python gns_nav.py <arquivo.GNS> [saida.26n] [saida.26g] [saida.26p]")
         sys.exit(1)
 
     arq = Path(sys.argv[1])
@@ -548,5 +706,8 @@ if __name__ == "__main__":
     if len(sys.argv) >= 3:
         gps_out = sys.argv[2]
         glo_out = sys.argv[3] if len(sys.argv) >= 4 else None
-        res = exportar_rinex_nav_211(arq, gps_out, glo_out)
-        print("Exportados:", {k: str(v) if v else None for k, v in res.items()})
+        res = exportar_rinex_nav_211(arq, gps_out, glo_out, nav=nav_info)
+        print("Exportados 2.11:", {k: str(v) if v else None for k, v in res.items()})
+    if len(sys.argv) >= 5:
+        p_out = exportar_rinex_nav_304(arq, sys.argv[4], nav=nav_info)
+        print("Exportado 3.04:", p_out)

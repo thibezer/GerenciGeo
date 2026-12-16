@@ -13,7 +13,10 @@ from pathlib import Path
 import re
 from typing import Any, Iterable, Optional, Union
 
-from gns_header import GnsHeader, HEADER_SIZE, ler_header_gns, parse_header_gns
+try:
+    from .gns_header import GnsHeader, HEADER_SIZE, ler_header_gns, parse_header_gns
+except ImportError:
+    from gns_header import GnsHeader, HEADER_SIZE, ler_header_gns, parse_header_gns
 
 NMEA_PATTERN = re.compile(
     rb"\$(?:GN|GP|GL|GA|GB|BD)[A-Z]{3}[^\r\n\*]{0,120}\*[0-9A-Fa-f]{2}"
@@ -41,6 +44,8 @@ def _dm_para_graus(valor: str, hemisferio: str) -> Optional[float]:
         return None
     try:
         ponto = valor.index(".")
+        if ponto < 2:
+            return None
         graus = int(valor[: ponto - 2])
         minutos = float(valor[ponto - 2 :])
     except ValueError:
@@ -85,6 +90,7 @@ class _GgaAmostra:
     lat_deg: float
     lon_deg: float
     alt_msl: Optional[float]
+    geoid_sep_m: Optional[float]
     fix_qualidade: int
     num_sats: int
     hdop: Optional[float]
@@ -103,12 +109,14 @@ def _parse_gga(campos: list[str]) -> Optional[_GgaAmostra]:
         sats = int(campos[7]) if campos[7] else 0
         hdop = float(campos[8]) if campos[8] else None
         alt = float(campos[9]) if campos[9] else None
+        geoid_sep = float(campos[11]) if len(campos) > 11 and campos[11] else None
     except ValueError:
         return None
     return _GgaAmostra(
         lat_deg=lat,
         lon_deg=lon,
         alt_msl=alt,
+        geoid_sep_m=geoid_sep,
         fix_qualidade=fix,
         num_sats=sats,
         hdop=hdop,
@@ -200,6 +208,8 @@ class GnsNmeaResumo:
     alt_med_m: Optional[float]
     utm_e: Optional[float]
     utm_n: Optional[float]
+    geoid_sep_med_m: Optional[float] = None
+    alt_elipsoidal_med_m: Optional[float] = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -261,8 +271,13 @@ def analisar_nmea_gns(
 
     sats_lista = [a.num_sats for a in amostras_gga if a.num_sats > 0]
     hdops = [a.hdop for a in amostras_gga if a.hdop is not None and a.hdop > 0]
-    alts = [a.alt_msl for a in amostras_gga if a.alt_msl is not None]
     validas_gga = [a for a in amostras_gga if a.fix_qualidade > 0]
+    alts = [a.alt_msl for a in validas_gga if a.alt_msl is not None] or [
+        a.alt_msl for a in amostras_gga if a.alt_msl is not None
+    ]
+    geoids = [a.geoid_sep_m for a in validas_gga if a.geoid_sep_m is not None] or [
+        a.geoid_sep_m for a in amostras_gga if a.geoid_sep_m is not None
+    ]
 
     lat_med = (
         round(sum(a.lat_deg for a in validas_gga) / len(validas_gga), 8)
@@ -275,6 +290,12 @@ def analisar_nmea_gns(
         else None
     )
     alt_med = round(sum(alts) / len(alts), 3) if alts else None
+    geoid_med = round(sum(geoids) / len(geoids), 3) if geoids else None
+    alt_elip = (
+        round(alt_med + geoid_med, 3)
+        if alt_med is not None and geoid_med is not None
+        else alt_med
+    )
 
     utm_e, utm_n = (
         latlon_para_utm22s(lat_med, lon_med)
@@ -302,6 +323,8 @@ def analisar_nmea_gns(
         alt_med_m=alt_med,
         utm_e=utm_e,
         utm_n=utm_n,
+        geoid_sep_med_m=geoid_med,
+        alt_elipsoidal_med_m=alt_elip,
     )
 
 
@@ -357,10 +380,19 @@ def _obter_latlon(item: GnsTriagem) -> Optional[tuple[float, float]]:
     return None
 
 
+def _mesma_sessao_temporal(
+    b_ini: datetime, b_fim: datetime, r_ini: datetime, r_fim: datetime
+) -> bool:
+    """Agrupa Base e Rover por sobreposição temporal real (suporta virada 00:00 UTC) ou mesmo dia UTC."""
+    if b_ini <= r_fim and b_fim >= r_ini:
+        return True
+    return b_ini.date() == r_ini.date() or b_fim.date() == r_ini.date()
+
+
 def cruzar_bases_e_rovers(
     bases: Iterable[GnsTriagem], rovers: Iterable[GnsTriagem]
 ) -> dict[str, Any]:
-    """Cruza Bases x Rovers por data UTC, cobertura temporal, qualidade e distância."""
+    """Cruza Bases x Rovers por janela UTC (com suporte a virada de dia), qualidade e distância."""
     bases_ok = [b for b in bases if b.status == "OK" and b.nmea.inicio_utc and b.nmea.fim_utc]
     rovers_ok = [r for r in rovers if r.status == "OK" and r.nmea.inicio_utc and r.nmea.fim_utc]
 
@@ -368,7 +400,12 @@ def cruzar_bases_e_rovers(
     for base in bases_ok:
         b_ini = datetime.fromisoformat(base.nmea.inicio_utc)  # type: ignore[arg-type]
         b_fim = datetime.fromisoformat(base.nmea.fim_utc)  # type: ignore[arg-type]
-        rovers_dia = [r for r in rovers_ok if r.nmea.data_utc == base.nmea.data_utc]
+        rovers_dia = []
+        for r in rovers_ok:
+            r_ini = datetime.fromisoformat(r.nmea.inicio_utc)  # type: ignore[arg-type]
+            r_fim = datetime.fromisoformat(r.nmea.fim_utc)  # type: ignore[arg-type]
+            if _mesma_sessao_temporal(b_ini, b_fim, r_ini, r_fim):
+                rovers_dia.append(r)
 
         cobertos: list[str] = []
         descobertos: list[str] = []
@@ -430,10 +467,10 @@ def cruzar_bases_e_rovers(
 
         candidatas = []
         for base in bases_ok:
-            if base.nmea.data_utc != rov.nmea.data_utc:
-                continue
             b_ini = datetime.fromisoformat(base.nmea.inicio_utc)  # type: ignore[arg-type]
             b_fim = datetime.fromisoformat(base.nmea.fim_utc)  # type: ignore[arg-type]
+            if not _mesma_sessao_temporal(b_ini, b_fim, r_ini, r_fim):
+                continue
             cobre_100 = b_ini <= r_ini and b_fim >= r_fim
             b_coord = _obter_latlon(base)
             dist_m = (
