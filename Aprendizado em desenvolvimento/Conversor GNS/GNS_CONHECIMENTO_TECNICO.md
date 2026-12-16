@@ -113,9 +113,9 @@ Analisado em `1234569.GNS` (`1.667.254` bytes, corpo = `1.666.582` bytes):
 ## 4. Algoritmo de Triagem, Pareamento e Qualidade (Validado em Campo)
 
 ### 4.1 Conversão Lat/Lon (Header `.GNS`) ↔ UTM 22S (SIRGAS 2000 / WGS84)
-Parâmetros usados para parear `.GNS` (radianos no header) com coordenadas UTM `22S` de projeto/QGIS/RTK:
-- `a = 6378137.0`, `1/f = 298.257223563` (diferença SIRGAS2000 `298.257222101` é submilimétrica para triagem)
-- Zona 22S: `lon0 = -51°`, `k0 = 0.9996`, `FE = 500000.0`, `FN = 10000000.0`.
+Parâmetros validados contra a configuração oficial `SIRGAS_UTM22S` do projeto no HGO:
+- Origem: `WGS 1984` (`a = 6378137.0`, `1/f = 298.2572236`) → Alvo: `GRS 1980` (`a = 6378137.0`, `1/f = 298.2572221`, fórmula `e^2 = 1 - (1 - 1/f)^2`).
+- Projeção `Transversa Mercator` (Zona 22S): `lon0 = -51°`, `lat0 = 0°`, `k0 = 0.9996`, `FE = 500000.0`, `FN = 10000000.0`, `Zona+ = False`, `Helmert = simplificado`, `grelha plana = spline dual`.
 - Validado contra pares reais: `anibal.GNS` (`-24.1639176°, -53.8133672°`) → `E=214136.11, N=7324750.81`, coincidindo com `B021807` do arquivo RTK (`E=214136.46, N=7324751.15`, diferença `< 0.5 m` entre posição autônoma da Base e RTK).
 
 ### 4.2 Critérios de Avaliação de Qualidade de Base & Cobertura Base×Rover
@@ -167,15 +167,14 @@ Local: `C:\Users\Thiago\.gemini\antigravity\scratch\gns-analyzer\`
 
 ---
 
-## 6. Roadmap de Implementação no GerenciGeo
+## 6. Estado Atual e Roadmap de Integração no GerenciGeo
 
-1. **Passo 1 — Incorporar módulo de leitura rápida `services/parsers/gns_parser.py`:**
-   - Parse de header (`672 B`) + varredura NMEA em Python puro (`< 5 ms` por arquivo local).
-   - Usar em `triagem_inteligente.py` e no upload da Mesa de Trabalho para rejeitar `672 B` na hora, exibir coordenadas aproximadas no mapa, detectar automaticamente Base vs. Rover e alertar falta de sobreposição temporal **antes** de chamar qualquer conversor.
-2. **Passo 2 — Engenharia reversa completa dos registros binários (`.GNS` → `OBS/EPH`):**
-   - Escrever script comparador usando `14042026.GNS` vs `14042026.26o/.26n/.26g` (e `04142026.GNS` vs `04142026.26o`).
-   - Mapear: (a) cabeçalho do pacote de época (GPS Week / TOW / nº de satélites / constelação `G/R/C/E`), (b) layout por satélite/frequência (`L1/L2/L5`, código `C1C/C2W`, fase em ciclos, Doppler, SNR, LLI), (c) checksum/CRC do frame, (d) frames de efemérides GPS/GLONASS/BeiDou.
-3. **Passo 3 — Emissor RINEX 2.11 / 3.04 nativo + Fallback:**
-   - Implementar geração de `.YYo`, `.YYn`, `.YYg` em Python puro a partir dos frames decodificados.
-   - Validar gerando soluções no `demo5_b34k` (`rnx2rtkp`) e comparando coordenadas finais (diferença esperada `< 1 mm`) com o RINEX gerado pelo `HGO` legado.
-   - Substituir `rodar_conversao_hgo_subprocess()` em `services/processamento/gnss_worker.py`, mantendo `HGO` apenas como fallback opcional enquanto houver modelos de receptor não testados além do `V60`.
+1. **Passo 1 — Leitura rápida (`gns_header.py` + `gns_nmea.py`) [CONCLUÍDO]:**
+   - Parse do header (`672 B`), extração automática de altura inclinada `V60` (`campo_0x82`), varredura NMEA (`$GNZDA`, `$GNGGA` com `geoid_sep` → altitude elipsoidal) e pareamento Base×Rover com suporte a virada de meia-noite UTC.
+2. **Passo 2 — Engenharia reversa RT17 (`gns_obs.py` + `gns_nav.py`) [CONCLUÍDO]:**
+   - Decodificação binária completa em passe único de `0x57/0x06` (pseudodistância, fase, SNR, Doppler com sinal corrigido, GLONASS `P2` + `L2 C/A`, GPS/GLONASS/Galileo/BeiDou) e `0x55` (`0x01`, `0x03`, `0x09`, `0x0B`, `0x15` com ajuste `-14 s / -1356 sem` BDT).
+3. **Passo 3 — Emissor RINEX 2.11 e 3.04 nativo (`conversor_gns.py`) [CONCLUÍDO E VALIDADO]:**
+   - Validado contra 38 conjuntos locais + 72 pares do Drive (`C1/P1/P2/L1/L2/S1/S2/D1/D2` dentro de `0.001`) + `04142026.26p` (140/140 efemérides G/R/E/C).
+   - Validado no `demo5_b34k\rnx2rtkp.exe`: diferença de **0,000 mm** nas soluções fixas `Q=1` em RINEX 2.11 com altura automática de antena (`27/27` testes unitários passando).
+4. **Passo 4 — Integração em Produção (`services/processamento/gnss_worker.py`) [PRÓXIMO PASSO]:**
+   - Conectar `converter_gns_para_rinex()` em `gnss_worker.py` e ajustar o filtro `< 50 KB` para rejeitar por `vazio_apenas_header` (`672 B`) / `epocas == 0` (permitindo ocupações curtas válidas como `B030710.GNS` de ~24 KB), mantendo `HGO` apenas como fallback para receptores desconhecidos além do `HITV60`.
