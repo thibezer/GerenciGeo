@@ -27,6 +27,7 @@ import {
   type RascunhoFormulario
 } from '@thibezer/ui-components-kit/forms';
 import { confirmarAcao, confirmarDescarteSeSujo, UIToast } from '@thibezer/ui-components-kit/feedback';
+import { perguntarOmissaoCpfConfrontante, type PessoaSemCpf } from './dialogos_cartorio';
 
 /** Aviso curto (cabe na linha do rótulo) de CPF/CNPJ inválido; null se vazio ou válido. */
 const avisoDocCurto = (valor: string | null | undefined, soCpf = false): string | null => {
@@ -283,10 +284,16 @@ export function setupGeradorDocumentos(ctx: MesaTrabalhoContext) {
         abrirNovo: () => document.getElementById('btn-novo-confrontante-cartorio')?.click(),
         preVisualizar: (id) => acionarAnuencia(String(id), 'btn-preview-anuencia'),
         gerarAnuencia: (id) => acionarAnuencia(String(id), 'btn-emitir-anuencia'),
-        gerarLote: (ids) => {
+        gerarLote: async (ids) => {
           if (!ctx.currentLevId || !ctx.currentMatriculaId) return;
+          const omitir = await verificarOmissaoCpf({ confrontantesIds: ids });
+          if (omitir === null) return;
           const qs = ids.length > 0 ? `?confrontantes_ids=${encodeURIComponent(ids.join(','))}` : '';
-          window.open(`${API_BASE}/levantamentos/${ctx.currentLevId}/matriculas/${ctx.currentMatriculaId}/anuencia-lote-html${qs}`, '_blank');
+          const url = anexarQueryOmitirCpf(
+            `${API_BASE}/levantamentos/${ctx.currentLevId}/matriculas/${ctx.currentMatriculaId}/anuencia-lote-html${qs}`,
+            omitir
+          );
+          window.open(url, '_blank');
         },
         filtrarTabelaPorConfrontante: (nome) => {
           const busca = document.getElementById('input-busca-vertices-cartorio') as HTMLInputElement | null;
@@ -353,6 +360,33 @@ export function setupGeradorDocumentos(ctx: MesaTrabalhoContext) {
     if (form) {
       form.classList.remove('hidden');
       ajustarVisibilidadeFormulario(form);
+    }
+  };
+
+  const anexarQueryOmitirCpf = (url: string, omitir: boolean): string =>
+    omitir ? `${url}${url.includes('?') ? '&' : '?'}omitir_cpf_vazio=1` : url;
+
+  const verificarOmissaoCpf = async (
+    opts: { confrontanteId?: string | number; confrontantesIds?: (string | number)[] }
+  ): Promise<boolean | null> => {
+    if (!ctx.currentLevId || !ctx.currentMatriculaId) return false;
+    try {
+      const params = new URLSearchParams();
+      if (opts.confrontanteId !== undefined) {
+        params.set('confrontante_id', String(opts.confrontanteId));
+      } else if (opts.confrontantesIds && opts.confrontantesIds.length > 0) {
+        params.set('confrontantes_ids', opts.confrontantesIds.join(','));
+      }
+      const qs = params.toString() ? `?${params.toString()}` : '';
+      const res = await fetch(
+        `${API_BASE}/levantamentos/${ctx.currentLevId}/matriculas/${ctx.currentMatriculaId}/anuencia-verificar-cpf${qs}`
+      );
+      if (!res.ok) return false;
+      const data = (await res.json()) as { tem_sem_cpf?: boolean; pessoas_sem_cpf?: PessoaSemCpf[] };
+      if (!data?.tem_sem_cpf || !data.pessoas_sem_cpf?.length) return false;
+      return await perguntarOmissaoCpfConfrontante(data.pessoas_sem_cpf);
+    } catch {
+      return false;
     }
   };
 
@@ -1381,12 +1415,17 @@ export function setupGeradorDocumentos(ctx: MesaTrabalhoContext) {
         }
         
         let url = "";
+        let omitir: boolean | null = false;
         if (confId === "lote") {
+          omitir = await verificarOmissaoCpf({});
+          if (omitir === null) return;
           url = `${API_BASE}/levantamentos/${ctx.currentLevId}/matriculas/${ctx.currentMatriculaId}/anuencia-lote-html`;
         } else {
+          omitir = await verificarOmissaoCpf({ confrontanteId: confId });
+          if (omitir === null) return;
           url = `${API_BASE}/levantamentos/${ctx.currentLevId}/matriculas/${ctx.currentMatriculaId}/confrontantes/${confId}/anuencia-html`;
         }
-        window.open(url, '_blank');
+        window.open(anexarQueryOmitirCpf(url, omitir), '_blank');
       };
     }
 
@@ -1417,10 +1456,12 @@ export function setupGeradorDocumentos(ctx: MesaTrabalhoContext) {
 
     const btnGerarOficialPreview = document.getElementById('btn-preview-gerar-anuencia');
     if (btnGerarOficialPreview) {
-      btnGerarOficialPreview.onclick = () => {
+      btnGerarOficialPreview.onclick = async () => {
         if (!currentPreviewConfId || !ctx.currentLevId || !ctx.currentMatriculaId) return;
+        const omitir = await verificarOmissaoCpf({ confrontanteId: currentPreviewConfId });
+        if (omitir === null) return;
         const url = `${API_BASE}/levantamentos/${ctx.currentLevId}/matriculas/${ctx.currentMatriculaId}/confrontantes/${currentPreviewConfId}/anuencia-html`;
-        window.open(url, '_blank');
+        window.open(anexarQueryOmitirCpf(url, omitir), '_blank');
       };
     }
 
@@ -2422,7 +2463,15 @@ export function setupGeradorDocumentos(ctx: MesaTrabalhoContext) {
           janela?.close();
           return;
         }
-        const url = `${API_BASE}/levantamentos/${ctx.currentLevId}/matriculas/${ctx.currentMatriculaId}/confrontantes/${confId}/anuencia-usufruto-html`;
+        const omitir = await verificarOmissaoCpf({ confrontanteId: confId });
+        if (omitir === null) {
+          janela?.close();
+          return;
+        }
+        const url = anexarQueryOmitirCpf(
+          `${API_BASE}/levantamentos/${ctx.currentLevId}/matriculas/${ctx.currentMatriculaId}/confrontantes/${confId}/anuencia-usufruto-html`,
+          omitir
+        );
         if (janela) janela.location.href = url; else window.open(url, '_blank');
       };
     }

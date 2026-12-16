@@ -123,6 +123,65 @@ class TestRGOpcionalDocumentos(unittest.TestCase):
         self.assertNotIn("RG", html_sem)
         self.assertIn("inscrito no CPF nº", html_sem)
 
+    def test_qualificacao_omitir_cpf_vazio_individual(self):
+        pf_com_rg = {
+            "nome": "João da Silva",
+            "cpf_cnpj": "",
+            "rg": "12.345.678-9",
+            "genero": "M",
+            "nacionalidade": "brasileiro",
+            "profissao": "Produtor Rural",
+            "estado_civil": "solteiro",
+            "endereco_completo": "Fazenda Modelo",
+        }
+        html_lacuna, _ = qualificar_pessoa(pf_com_rg, omitir_cpf_vazio=False)
+        self.assertIn("__________________", html_lacuna)
+        self.assertIn("inscrito no CPF/MF sob o nº", html_lacuna)
+
+        html_omitido, _ = qualificar_pessoa(pf_com_rg, omitir_cpf_vazio=True)
+        self.assertNotIn("__________________", html_omitido)
+        self.assertNotIn("CPF", html_omitido)
+        self.assertIn("Fazenda Modelo, portador da cédula de identidade RG nº 12.345.678-9", html_omitido)
+
+        pf_sem_docs = {**pf_com_rg, "rg": ""}
+        html_sem_docs, _ = qualificar_pessoa(pf_sem_docs, omitir_cpf_vazio=True)
+        self.assertNotIn("__________________", html_sem_docs)
+        self.assertNotIn("CPF", html_sem_docs)
+        self.assertTrue(html_sem_docs.endswith("em Fazenda Modelo"))
+
+    def test_qualificacao_omitir_cpf_vazio_casal(self):
+        casal_conj_sem_cpf = {
+            "nome": "Osvaldo Marin",
+            "cpf_cnpj": "047.112.979-87",
+            "rg": "559.138-SSP-PR",
+            "genero": "M",
+            "nacionalidade": "brasileiro",
+            "profissao": "pecuarista",
+            "estado_civil": "casado",
+            "regime_bens": "Comunhão Universal",
+            "endereco_completo": "Francisco Alves-PR",
+            "nome_conjuge": "Palmira Marin",
+            "cpf_conjuge": "",
+            "rg_conjuge": "",
+            "genero_conjuge": "F",
+            "nacionalidade_conjuge": "brasileira",
+            "profissao_conjuge": "do lar",
+        }
+        html_lacuna, _ = qualificar_pessoa(casal_conj_sem_cpf, omitir_cpf_vazio=False)
+        self.assertIn("ela inscrita no CPF sob o nº __________________", html_lacuna)
+
+        html_omitido, _ = qualificar_pessoa(casal_conj_sem_cpf, omitir_cpf_vazio=True)
+        self.assertNotIn("__________________", html_omitido)
+        self.assertIn("ele portador da cédula de identidade RG nº 559.138-SSP-PR e inscrito no CPF sob o nº 047.112.979-87", html_omitido)
+        self.assertNotIn("ela inscrita no CPF", html_omitido)
+        self.assertIn("047.112.979-87, ambos residentes e domiciliados", html_omitido)
+
+        casal_ambos_sem_cpf = {**casal_conj_sem_cpf, "cpf_cnpj": "", "rg": ""}
+        html_ambos, _ = qualificar_pessoa(casal_ambos_sem_cpf, omitir_cpf_vazio=True)
+        self.assertNotIn("__________________", html_ambos)
+        self.assertNotIn("CPF", html_ambos)
+        self.assertIn("Comunhão Universal de Bens, ambos residentes e domiciliados", html_ambos)
+
 
 if __name__ == "__main__":
     unittest.main()

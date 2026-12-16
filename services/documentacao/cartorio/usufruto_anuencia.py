@@ -371,6 +371,7 @@ def montar_qualificacao_e_assinaturas_usufruto(
     owners: list[dict],
     *,
     domicilio_padrao: str | None = None,
+    omitir_cpf_vazio: bool = False,
 ) -> dict:
     """Qualifica usufrutuários e donatários (nu-proprietários) com seus cônjuges e monta o bloco de assinaturas."""
     ativos = [e for e in (envolvidos or []) if e.get("assina") not in (0, False) and valor_preenchido(e.get("nome"))]
@@ -399,6 +400,7 @@ def montar_qualificacao_e_assinaturas_usufruto(
             regime_obrigatorio=True,
             domicilio_padrao=domicilio_padrao,
             sem_conjuge=sem_conjuge,
+            omitir_cpf_vazio=omitir_cpf_vazio,
         )
         info["conjuge_assina"] = conjuge_assina
         if info["casal"] and conjuge_assina:
@@ -479,6 +481,7 @@ def gerar_anexo_usufruto_drl_html(
     *,
     precarregado: dict | None = None,
     contexto_mapa: dict | None = None,
+    omitir_cpf_vazio: bool = False,
 ) -> str | tuple[str, dict]:
     """Gera a DRL completa contemplando usufrutuários e donatários (nu-proprietários).
 
@@ -505,6 +508,7 @@ def gerar_anexo_usufruto_drl_html(
         lista_env,
         dados["owners"],
         domicilio_padrao=conf.get("endereco_completo"),
+        omitir_cpf_vazio=omitir_cpf_vazio,
     )
 
     nome_lote = (

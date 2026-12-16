@@ -35,16 +35,20 @@ class CartorioReportGenerator:
         confrontante_id: int, 
         apenas_corpo: bool = False, 
         dados_comuns: dict = None, 
-        retornar_map_data: bool = False
+        retornar_map_data: bool = False,
+        omitir_cpf_vazio: bool = False,
     ) -> str | tuple[str, dict]:
         from services.documentacao.cartorio.anuencias import gerar_declaracao_anuencia_html
-        return gerar_declaracao_anuencia_html(lev_id, matricula_id, confrontante_id, apenas_corpo, dados_comuns, retornar_map_data)
+        return gerar_declaracao_anuencia_html(
+            lev_id, matricula_id, confrontante_id, apenas_corpo, dados_comuns, retornar_map_data,
+            omitir_cpf_vazio=omitir_cpf_vazio,
+        )
 
 
     @staticmethod
-    def gerar_declaracao_anuencia_lote_html(lev_id: int, matricula_id: int, confrontantes_ids: str = None) -> str:
+    def gerar_declaracao_anuencia_lote_html(lev_id: int, matricula_id: int, confrontantes_ids: str = None, omitir_cpf_vazio: bool = False) -> str:
         from services.documentacao.cartorio.anuencias import gerar_declaracao_anuencia_lote_html
-        return gerar_declaracao_anuencia_lote_html(lev_id, matricula_id, confrontantes_ids)
+        return gerar_declaracao_anuencia_lote_html(lev_id, matricula_id, confrontantes_ids, omitir_cpf_vazio=omitir_cpf_vazio)
 
     @staticmethod
     def gerar_termo_responsabilidade_sigef_html(lev_id: int, matricula_id: int, numero_trt: str = None, data_trt: str = "") -> str:

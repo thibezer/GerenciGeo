@@ -159,9 +159,13 @@ def _rotulo_identidade(eh_cin: bool) -> str:
 def _clausula_docs(ref: str, g: str | None, rg: str, cpf: str, eh_cin: bool = False) -> str:
     portador = flex(g, "portador", "portadora", "portador(a)")
     inscrito = flex(g, "inscrito", "inscrita", "inscrito(a)")
-    if rg:
+    if rg and cpf:
         return f"{ref} {portador} da {_rotulo_identidade(eh_cin)} nº {rg} e {inscrito} no CPF sob o nº {cpf}"
-    return f"{ref} {inscrito} no CPF sob o nº {cpf}"
+    if cpf:
+        return f"{ref} {inscrito} no CPF sob o nº {cpf}"
+    if rg:
+        return f"{ref} {portador} da {_rotulo_identidade(eh_cin)} nº {rg}"
+    return ""
 
 
 def normalizar_representantes(valor) -> list[dict]:
@@ -187,18 +191,21 @@ def qualificar_pessoa(
     domicilio_padrao=None,
     representante: dict | list | None = None,
     sem_conjuge: bool = False,
+    omitir_cpf_vazio: bool = False,
 ) -> tuple[Html, dict]:
     """Qualificação civil completa (pessoa física, casal ou pessoa jurídica).
 
     Devolve (html_seguro, info) com info = {"pj", "casal", "uniao", "genero", "genero_conjuge", "nome_conjuge"}.
     `regime_obrigatorio`: casado/união estável sem regime de bens -> ErroDocumento (422) em vez de lacuna.
+    `omitir_cpf_vazio`: quando True, omite a menção ao CPF (sem gerar linha em branco) se o CPF não estiver preenchido.
     """
     p = normalizar_pessoa(d)
     nome = valor_ou_lacuna(p["nome"], 35)
     nome_s = _strong(nome)
     destaque = (lambda x: _strong(x)) if destaque_docs else (lambda x: x)
 
-    cpf = destaque(valor_ou_lacuna(formatar_cpf(p["cpf_cnpj"]), 18))
+    cpf_fmt = formatar_cpf(p["cpf_cnpj"])
+    cpf = destaque(esc(cpf_fmt)) if cpf_fmt else ("" if omitir_cpf_vazio else destaque(valor_ou_lacuna("", 18)))
     rg_fmt, rg_eh_cin = formatar_documento_identidade(p["rg"], p["cpf_cnpj"], p.get("rg_orgao"), p.get("rg_uf"))
     rg = destaque(esc(rg_fmt)) if rg_fmt else ""
     dom = destaque(valor_ou_lacuna(valor_preenchido(p["endereco_completo"]) or valor_preenchido(domicilio_padrao), 50))
@@ -211,6 +218,7 @@ def qualificar_pessoa(
                 qualificar_pessoa(
                     r, rotulo_erro="O representante legal", destaque_docs=destaque_docs,
                     domicilio_padrao=domicilio_padrao or p["endereco_completo"], sem_conjuge=True,
+                    omitir_cpf_vazio=omitir_cpf_vazio,
                 )[0]
                 for r in reps
             ]
@@ -241,11 +249,14 @@ def qualificar_pessoa(
         residente = flex(g, "residente e domiciliado", "residente e domiciliada", "residente e domiciliado(a)")
         inscrito = flex(g, "inscrito", "inscrita", "inscrito(a)")
         portador = flex(g, "portador", "portadora", "portador(a)")
-        trecho_rg = f" e {portador} da {_rotulo_identidade(rg_eh_cin)} nº {rg}" if rg else ""
-        texto = (
-            f"{nome_s}, {nac}, {prof}, {est}, {residente} em {dom}, "
-            f"{inscrito} no CPF/MF sob o nº {cpf}{trecho_rg}"
-        )
+        if cpf:
+            trecho_rg = f" e {portador} da {_rotulo_identidade(rg_eh_cin)} nº {rg}" if rg else ""
+            trecho_docs = f", {inscrito} no CPF/MF sob o nº {cpf}{trecho_rg}"
+        elif rg:
+            trecho_docs = f", {portador} da {_rotulo_identidade(rg_eh_cin)} nº {rg}"
+        else:
+            trecho_docs = ""
+        texto = f"{nome_s}, {nac}, {prof}, {est}, {residente} em {dom}{trecho_docs}"
         info = {"pj": False, "casal": False, "uniao": False, "genero": g, "genero_conjuge": None, "nome_conjuge": ""}
         return Html(texto), info
 
@@ -272,7 +283,8 @@ def qualificar_pessoa(
         p["rg_conjuge"], p["cpf_conjuge"], p.get("rg_orgao_conjuge"), p.get("rg_uf_conjuge")
     )
     rg_c = destaque(esc(rg_c_fmt)) if rg_c_fmt else ""
-    cpf_c = destaque(valor_ou_lacuna(formatar_cpf(p["cpf_conjuge"]), 18))
+    cpf_c_fmt = formatar_cpf(p["cpf_conjuge"])
+    cpf_c = destaque(esc(cpf_c_fmt)) if cpf_c_fmt else ("" if omitir_cpf_vazio else destaque(valor_ou_lacuna("", 18)))
 
     if uniao:
         rel = flex(gc, "seu companheiro", "sua companheira", "seu(sua) companheiro(a)")
@@ -292,9 +304,16 @@ def qualificar_pessoa(
     gp = genero_plural([g, gc])
     ambos = flex(gp, "ambos residentes e domiciliados", "ambas residentes e domiciliadas", "ambos(as) residentes e domiciliados(as)")
 
+    clausulas_docs = [
+        c for c in (
+            _clausula_docs(ref_t, g, rg, cpf, rg_eh_cin),
+            _clausula_docs(ref_c, gc, rg_c, cpf_c, rg_c_eh_cin),
+        ) if c
+    ]
+    trecho_docs_casal = f"{', '.join(clausulas_docs)}, " if clausulas_docs else ""
     texto = (
         f"{nome_s}, {nac}, {prof}, e {rel}, {nome_c_s}, {nac_c}, {prof_c}, {vinculo}, "
-        f"{_clausula_docs(ref_t, g, rg, cpf, rg_eh_cin)}, {_clausula_docs(ref_c, gc, rg_c, cpf_c, rg_c_eh_cin)}, "
+        f"{trecho_docs_casal}"
         f"{ambos} em {dom}"
     )
     info = {"pj": False, "casal": True, "uniao": uniao, "genero": g, "genero_conjuge": gc, "nome_conjuge": nome_c_raw}

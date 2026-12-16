@@ -7,6 +7,7 @@ from services.documentacao.erros import ErroDocumento, NaoEncontrado
 from services.documentacao.cartorio.utils import (
     Html,
     carregar_template,
+    eh_cnpj,
     esc,
     formatar_cpf,
     formatar_regime_bens_extenso,
@@ -33,6 +34,7 @@ from services.documentacao.cartorio.qualificacao import (
     genero_plural,
     legenda_conjuge_requerente,
     legenda_requerente,
+    normalizar_pessoa,
     normalizar_representantes,
     qualificar_pessoa,
     rotulo_doc,
@@ -508,6 +510,7 @@ def gerar_declaracao_anuencia_html(
     precarregado: dict | None = None,
     contexto_mapa: dict | None = None,
     validar_dispensa: bool = True,
+    omitir_cpf_vazio: bool = False,
 ) -> str | tuple[str, dict]:
     dados = dados_comuns if dados_comuns is not None else obter_dados_comuns(lev_id, matricula_id)
     mat_desenho_id = dados.get("matricula_desenho_id") or matricula_id
@@ -545,6 +548,7 @@ def gerar_declaracao_anuencia_html(
             lev_id, matricula_id, confrontante_id, envolvidos_usufruto,
             apenas_corpo=apenas_corpo, dados_comuns=dados, retornar_map_data=retornar_map_data,
             precarregado=precarregado, contexto_mapa=contexto_mapa,
+            omitir_cpf_vazio=omitir_cpf_vazio,
         )
 
     nome_lote = (dados["prop"].get("nome_propriedade") or dados["mat"].get("denominacao")) if dados.get("is_unificada") else (dados["mat"].get("denominacao") or dados["prop"].get("nome_propriedade"))
@@ -584,6 +588,7 @@ def gerar_declaracao_anuencia_html(
     qualif_conf, info_conf = qualificar_pessoa(
         conf, rotulo_erro="O confrontante", regime_obrigatorio=True,
         representante=representantes, sem_conjuge=_sem_conjuge_qualif(conf),
+        omitir_cpf_vazio=omitir_cpf_vazio,
     )
     info_conf["conjuge_assina"] = not _conjuge_dispensado(conf)
     qualificacoes = [qualif_conf] if titular_assina else []
@@ -592,6 +597,7 @@ def gerar_declaracao_anuencia_html(
         q_cp, info_cp = qualificar_pessoa(
             cp, rotulo_erro="O coproprietário", regime_obrigatorio=True,
             domicilio_padrao=conf.get("endereco_completo"), sem_conjuge=_sem_conjuge_qualif(cp),
+            omitir_cpf_vazio=omitir_cpf_vazio,
         )
         info_cp["conjuge_assina"] = not _conjuge_dispensado(cp)
         qualificacoes.append(q_cp)
@@ -833,7 +839,94 @@ def _banner_omitidos(omitidos: list[tuple], total_pedido: int, gerados: int) -> 
     return "".join(partes)
 
 
-def gerar_declaracao_anuencia_lote_html(lev_id: int, matricula_id: int, confrontantes_ids: str = None) -> str:
+def listar_confrontantes_sem_cpf(
+    lev_id: int,
+    matricula_id: int,
+    confrontante_id: int | None = None,
+    confrontantes_ids: str | None = None,
+) -> list[dict]:
+    """Lista pessoas na qualificação de confrontantes que estão sem CPF preenchido."""
+    mat_desenho_id = resolver_matricula_desenho(lev_id, matricula_id)
+    des_id = resolver_desenho_da_matricula(matricula_id)
+
+    if confrontante_id is not None:
+        ids = [confrontante_id]
+    else:
+        pedidos = _interpretar_ids(confrontantes_ids)
+        no_perimetro = _confrontantes_do_perimetro(lev_id, mat_desenho_id, desenho_id=des_id)
+        ids = list(no_perimetro) if pedidos is None else [c for c in no_perimetro if c in set(pedidos)]
+        if ids:
+            with DatabaseManager() as conn:
+                ids = filtrar_exigem_anuencia(conn.cursor(), lev_id, ids)
+
+    if not ids:
+        return []
+
+    precarregado = _prefetch_confrontantes(lev_id, mat_desenho_id, ids, matricula_id=matricula_id, desenho_id=des_id)
+    from services.documentacao.cartorio.usufruto_anuencia import listar_envolvidos_usufruto
+
+    def _sem_conjuge_qualif(p_dict: dict) -> bool:
+        disp = p_dict.get("conjuge_assina") == 0 and formatar_regime_bens_extenso(p_dict.get("regime_bens")) == "Separação Total de Bens"
+        return disp and not valor_preenchido(p_dict.get("nome_conjuge"))
+
+    pendencias: list[dict] = []
+
+    def _checar_pessoa(c_id: int, conf_nome: str, p_dict: dict, papel_base: str, permitir_rep: bool = False):
+        p = normalizar_pessoa(p_dict)
+        if eh_cnpj(p["cpf_cnpj"]):
+            if permitir_rep:
+                for rep in normalizar_representantes(p_dict.get("representante_json")):
+                    if not formatar_cpf(rep.get("cpf_cnpj") or rep.get("cpf")):
+                        pendencias.append({
+                            "confrontante_id": c_id,
+                            "confrontante_nome": conf_nome,
+                            "pessoa_nome": valor_preenchido(rep.get("nome")) or conf_nome,
+                            "papel": "representante legal",
+                        })
+            return
+        if not formatar_cpf(p["cpf_cnpj"]):
+            pendencias.append({
+                "confrontante_id": c_id,
+                "confrontante_nome": conf_nome,
+                "pessoa_nome": valor_preenchido(p["nome"]) or conf_nome,
+                "papel": papel_base,
+            })
+        if not _sem_conjuge_qualif(p_dict) and tem_conjuge(p) and not formatar_cpf(p["cpf_conjuge"]):
+            pendencias.append({
+                "confrontante_id": c_id,
+                "confrontante_nome": conf_nome,
+                "pessoa_nome": valor_preenchido(p["nome_conjuge"]) or "Cônjuge",
+                "papel": "cônjuge",
+            })
+
+    for c_id in ids:
+        pre = precarregado.get(c_id)
+        if not pre or not pre.get("conf"):
+            continue
+        conf = pre["conf"]
+        conf_nome = valor_preenchido(conf.get("nome")) or f"Confrontante {c_id}"
+
+        envolvidos_usufruto = [e for e in listar_envolvidos_usufruto(c_id) if valor_preenchido(e.get("nome"))]
+        if envolvidos_usufruto:
+            for env in envolvidos_usufruto:
+                if env.get("assina") in (0, False):
+                    continue
+                _checar_pessoa(c_id, conf_nome, env, str(env.get("papel") or "envolvido").lower())
+            continue
+
+        titular_assina = conf.get("titular_assina") != 0
+        coproprietarios = [cp for cp in pre["coprops"] if cp.get("assina") != 0]
+        if not titular_assina and not coproprietarios:
+            titular_assina = True
+        if titular_assina:
+            _checar_pessoa(c_id, conf_nome, conf, "confrontante", permitir_rep=True)
+        for cp in coproprietarios:
+            _checar_pessoa(c_id, conf_nome, cp, "coproprietário")
+
+    return pendencias
+
+
+def gerar_declaracao_anuencia_lote_html(lev_id: int, matricula_id: int, confrontantes_ids: str = None, *, omitir_cpf_vazio: bool = False) -> str:
     dados = obter_dados_comuns(lev_id, matricula_id)
     mat_desenho_id = dados.get("matricula_desenho_id") or matricula_id
     des_id = dados.get("desenho_id")
@@ -886,6 +979,7 @@ def gerar_declaracao_anuencia_lote_html(lev_id: int, matricula_id: int, confront
             corpo, map_data = gerar_declaracao_anuencia_html(
                 lev_id, matricula_id, c_id, apenas_corpo=True, dados_comuns=dados, retornar_map_data=True,
                 precarregado=precarregado, contexto_mapa=contexto_mapa, validar_dispensa=False,
+                omitir_cpf_vazio=omitir_cpf_vazio,
             )
             corpos_paginas.append(
                 f"<!-- CONFRONTANTE_LOTE_INICIO:{c_id} -->\n{corpo}\n<!-- CONFRONTANTE_LOTE_FIM:{c_id} -->"

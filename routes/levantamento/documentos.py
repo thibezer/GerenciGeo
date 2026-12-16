@@ -555,15 +555,38 @@ def get_requerimento_averbacao_casamento_matricula_direta_html(
 
 
 
+@router.get("/levantamentos/{id}/matriculas/{matricula_id}/anuencia-verificar-cpf")
+def get_verificar_cpf_anuencia(
+    id: int,
+    matricula_id: int,
+    confrontante_id: Optional[int] = Query(None),
+    confrontantes_ids: Optional[str] = Query(None),
+):
+    try:
+        from services.documentacao.cartorio.anuencias import listar_confrontantes_sem_cpf
+        pessoas = listar_confrontantes_sem_cpf(
+            lev_id=id,
+            matricula_id=matricula_id,
+            confrontante_id=confrontante_id,
+            confrontantes_ids=confrontantes_ids,
+        )
+        return {"tem_sem_cpf": len(pessoas) > 0, "pessoas_sem_cpf": pessoas}
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=str(ve))
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
 @router.get("/levantamentos/{id}/matriculas/{matricula_id}/confrontantes/{confrontante_id}/anuencia-html", response_class=HTMLResponse)
-def get_declaracao_anuencia_html(id: int, matricula_id: int, confrontante_id: int):
+def get_declaracao_anuencia_html(id: int, matricula_id: int, confrontante_id: int, omitir_cpf_vazio: bool = Query(False)):
     try:
         from services.documentacao.cartorio_generator import CartorioReportGenerator
         from services.documentacao.controle_documentos import aplicar_controle_em_html
         html = CartorioReportGenerator.gerar_declaracao_anuencia_html(
             lev_id=id,
             matricula_id=matricula_id,
-            confrontante_id=confrontante_id
+            confrontante_id=confrontante_id,
+            omitir_cpf_vazio=omitir_cpf_vazio,
         )
         html_ctrl, _ = aplicar_controle_em_html(html, id, matricula_id, "anuencia_ind", confrontante_id=confrontante_id)
         return HTMLResponse(content=html_ctrl)
@@ -574,7 +597,7 @@ def get_declaracao_anuencia_html(id: int, matricula_id: int, confrontante_id: in
 
 
 @router.get("/levantamentos/{id}/matriculas/{matricula_id}/confrontantes/{confrontante_id}/anuencia-usufruto-html", response_class=HTMLResponse)
-def get_declaracao_anuencia_usufruto_html(id: int, matricula_id: int, confrontante_id: int):
+def get_declaracao_anuencia_usufruto_html(id: int, matricula_id: int, confrontante_id: int, omitir_cpf_vazio: bool = Query(False)):
     from services.documentacao.cartorio.usufruto_anuencia import gerar_anexo_usufruto_drl_html
     from services.documentacao.controle_documentos import aplicar_controle_em_html
     from services.documentacao.erros import ErroDocumento, NaoEncontrado
@@ -583,6 +606,7 @@ def get_declaracao_anuencia_usufruto_html(id: int, matricula_id: int, confrontan
             lev_id=id,
             matricula_id=matricula_id,
             confrontante_id=confrontante_id,
+            omitir_cpf_vazio=omitir_cpf_vazio,
         )
         html_ctrl, _ = aplicar_controle_em_html(html, id, matricula_id, "anuencia_usufruto", confrontante_id=confrontante_id)
         return HTMLResponse(content=html_ctrl)
@@ -608,14 +632,15 @@ def get_preview_divisa_confrontante(id: int, matricula_id: int, confrontante_id:
         raise HTTPException(status_code=400, detail=str(e))
 
 @router.get("/levantamentos/{id}/matriculas/{matricula_id}/anuencia-lote-html", response_class=HTMLResponse)
-def get_declaracao_anuencia_lote_html(id: int, matricula_id: int, confrontantes_ids: Optional[str] = Query(None)):
+def get_declaracao_anuencia_lote_html(id: int, matricula_id: int, confrontantes_ids: Optional[str] = Query(None), omitir_cpf_vazio: bool = Query(False)):
     try:
         from services.documentacao.cartorio_generator import CartorioReportGenerator
         from services.documentacao.controle_documentos import aplicar_controle_em_html
         html = CartorioReportGenerator.gerar_declaracao_anuencia_lote_html(
             lev_id=id,
             matricula_id=matricula_id,
-            confrontantes_ids=confrontantes_ids
+            confrontantes_ids=confrontantes_ids,
+            omitir_cpf_vazio=omitir_cpf_vazio,
         )
         html_ctrl, _ = aplicar_controle_em_html(html, id, matricula_id, "anuencia_lote")
         return HTMLResponse(content=html_ctrl)
@@ -638,7 +663,7 @@ def gerar_requerimento(id: int, matricula_id: int):
         raise HTTPException(status_code=400, detail=str(e))
 
 @router.get("/levantamentos/{id}/documentos/anuencias/{confrontante_id}/pdf", response_class=HTMLResponse)
-def gerar_termo_anuencia_na_matricula(id: int, confrontante_id: int):
+def gerar_termo_anuencia_na_matricula(id: int, confrontante_id: int, omitir_cpf_vazio: bool = Query(False)):
     try:
         from services.documentacao.cartorio_generator import CartorioReportGenerator
         from services.documentacao.controle_documentos import aplicar_controle_em_html
@@ -649,7 +674,9 @@ def gerar_termo_anuencia_na_matricula(id: int, confrontante_id: int):
         )
         if not row_mat or not row_mat["matricula_id"]:
             raise HTTPException(status_code=404, detail="Nenhum segmento vinculado a este confrontante para gerar a anuência.")
-        html = CartorioReportGenerator.gerar_declaracao_anuencia_html(id, row_mat["matricula_id"], confrontante_id)
+        html = CartorioReportGenerator.gerar_declaracao_anuencia_html(
+            id, row_mat["matricula_id"], confrontante_id, omitir_cpf_vazio=omitir_cpf_vazio
+        )
         html_ctrl, _ = aplicar_controle_em_html(html, id, row_mat["matricula_id"], "anuencia_ind", confrontante_id=confrontante_id)
         return HTMLResponse(content=html_ctrl)
     except HTTPException:

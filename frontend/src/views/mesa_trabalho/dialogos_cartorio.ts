@@ -211,3 +211,55 @@ export function solicitarDadosAverbacao(requerentes: Requerente[]): Promise<Dado
     },
   });
 }
+
+export interface PessoaSemCpf {
+  confrontante_id: number;
+  confrontante_nome: string;
+  pessoa_nome: string;
+  papel: string;
+}
+
+/**
+ * Pergunta ao usuário se deseja omitir o CPF (sem linha em branco) ou manter a lacuna para preenchimento manual.
+ * Retorna `true` para omitir, `false` para manter a linha em branco, ou `null` se o usuário cancelar.
+ */
+export function perguntarOmissaoCpfConfrontante(pessoas: PessoaSemCpf[]): Promise<boolean | null> {
+  const variosConf = new Set(pessoas.map(p => p.confrontante_id)).size > 1;
+  const itensHtml = pessoas
+    .map((p) => {
+      const prefixo = variosConf ? `<span class="text-white/60">${escapeHtml(p.confrontante_nome)}:</span> ` : '';
+      return `<li>${prefixo}<strong class="text-white">${escapeHtml(p.pessoa_nome)}</strong> <span class="text-white/60">(${escapeHtml(p.papel)})</span></li>`;
+    })
+    .join('');
+
+  return abrirModalFormulario<boolean>({
+    titulo: 'CPF não informado na qualificação',
+    descricao: 'Algumas pessoas deste confrontante estão sem CPF cadastrado. Escolha como deseja imprimir o documento:',
+    larguraClasse: 'max-w-lg',
+    textoConfirmar: 'Gerar documento',
+    corpoHtml: `
+      <ul class="list-disc pl-5 space-y-1 text-xs text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-technical px-4 py-2.5 max-h-40 overflow-y-auto">
+        ${itensHtml}
+      </ul>
+      <div class="flex flex-col gap-2 pt-1">
+        <label class="flex items-start gap-2.5 p-2.5 rounded-technical border border-white/15 bg-white/5 hover:border-mint-vibrant/50 cursor-pointer">
+          <input type="radio" name="modo_cpf" value="omitir" checked data-foco-inicial class="mt-0.5 accent-[#00f5a0]" />
+          <span class="text-xs leading-relaxed">
+            <strong class="block text-white">Omitir CPF (sem linha em branco)</strong>
+            <span class="text-white/60">Imprime a qualificação sem mencionar o CPF de quem não possui cadastro.</span>
+          </span>
+        </label>
+        <label class="flex items-start gap-2.5 p-2.5 rounded-technical border border-white/15 bg-white/5 hover:border-mint-vibrant/50 cursor-pointer">
+          <input type="radio" name="modo_cpf" value="lacuna" class="mt-0.5 accent-[#00f5a0]" />
+          <span class="text-xs leading-relaxed">
+            <strong class="block text-white">Manter linha em branco (______)</strong>
+            <span class="text-white/60">Deixa o espaço em branco para preenchimento manual após a impressão.</span>
+          </span>
+        </label>
+      </div>`,
+    ler: (form) => {
+      const selecionado = (form.elements.namedItem('modo_cpf') as RadioNodeList | null)?.value;
+      return { valor: selecionado !== 'lacuna' };
+    },
+  });
+}
