@@ -491,10 +491,10 @@ export const renderMesaTrabalho = (): string => {
                      </div>
                    </details>
 
-                   <div class="doc-card">
-                     <div class="doc-card-title justify-between">
+                   <div class="doc-card !pt-2.5 !pb-3">
+                     <div class="doc-card-title justify-between !mb-1.5">
                        <span class="flex items-center gap-2"><i data-lucide="users"></i> Confrontantes</span>
-                       <span id="badge-resumo-anuencias" class="font-mono text-[9px] normal-case tracking-normal bg-white/5 border border-white/10 px-2 py-0.5 rounded text-white/50 whitespace-nowrap">—</span>
+                       <span id="badge-resumo-anuencias" class="font-mono text-[10px] normal-case tracking-normal bg-white/5 border border-white/10 px-2 py-0.5 rounded text-white/70 whitespace-nowrap">—</span>
                      </div>
                      <div id="lista-resumo-confrontantes" class="lista-resumo-confrontantes max-h-[360px] overflow-auto pr-1">
                        <div class="text-white/20 italic py-4 text-center text-xs">Nenhum confrontante vinculado às divisas desta matrícula.</div>

@@ -70,35 +70,35 @@ export function criarListaConfrontantes(deps: ListaConfrontantesDeps): ListaConf
   let timerBusca: ReturnType<typeof setTimeout> | null = null;
 
   lista.innerHTML = `
-    <div data-conf-barra class="sticky top-0 z-10 bg-[#0c1510] border-b border-white/5 pb-2 mb-2 space-y-2 hidden">
-      <div class="flex items-center gap-2 flex-wrap">
+    <div data-conf-barra class="relative sticky top-0 z-10 bg-[var(--geo-surface-sticky,#0c1510)] pb-2 mb-2 space-y-1.5 hidden">
+      <div class="flex items-center gap-1.5 flex-wrap">
         <div class="relative flex-1 min-w-[160px]">
           <i data-lucide="search" aria-hidden="true" class="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-white/60 pointer-events-none"></i>
           <input type="search" data-conf-busca autocomplete="off" aria-label="Buscar confrontante por nome, lote ou matrícula"
                  placeholder="Buscar nome, lote ou matrícula"
-                 class="w-full pl-7 pr-2 min-h-[28px] py-1 text-[12px] bg-white/5 border border-white/15 rounded text-white placeholder-white/50 focus:outline-none focus:border-mint-vibrant" />
+                 class="w-full pl-7 pr-2 h-[26px] py-0 text-[12px] bg-white/5 border border-white/15 rounded text-white placeholder-white/50 focus:outline-none focus:border-mint-vibrant" />
         </div>
         <label class="sr-only" for="sel-conf-ordem">Ordem da lista</label>
-        <select id="sel-conf-ordem" data-conf-ordem class="min-h-[28px] py-1 px-2 text-[12px] bg-white/5 border border-white/15 rounded text-white focus:outline-none focus:border-mint-vibrant">
+        <select id="sel-conf-ordem" data-conf-ordem class="h-[26px] py-0 px-2 text-[11.5px] bg-white/5 border border-white/15 rounded text-white focus:outline-none focus:border-mint-vibrant">
           <option value="az" class="bg-[#0c1510]">A–Z</option>
           <option value="perimetro" class="bg-[#0c1510]">Ordem do perímetro</option>
         </select>
-        <button type="button" data-acao="alternar-selecao" aria-pressed="false" title="Escolher quais anuências entram no lote" class="${CLS_BTN_SEC}">Selecionar para lote</button>
+        <button type="button" data-acao="alternar-selecao" aria-pressed="false" title="Escolher quais anuências entram no lote" class="${CLS_BTN_SEC} !min-h-[26px] h-[26px] !py-0">Selecionar para lote</button>
       </div>
       <div class="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Filtrar confrontantes">
-        ${FILTROS.map(f => `<button type="button" data-filtro="${f.id}" aria-pressed="false" class="chip-filtro-conf inline-flex items-center gap-1 px-2.5 min-h-[28px] text-[11px] font-semibold rounded-full border border-white/15 text-white/70 hover:text-white hover:bg-white/10 transition-colors">${f.rotulo} <span data-conf-cont="${f.id}" class="font-mono text-white/60"></span></button>`).join('')}
+        ${FILTROS.map(f => `<button type="button" data-filtro="${f.id}" aria-pressed="false" class="chip-filtro-conf inline-flex items-center gap-1 px-2 h-[22px] text-[11px] font-semibold rounded-full border border-white/15 text-white/70 hover:text-white hover:bg-white/10 transition-colors">${f.rotulo} <span data-conf-cont="${f.id}" class="font-mono text-white/60"></span></button>`).join('')}
       </div>
-      <div data-conf-selecao class="hidden flex items-center gap-1.5 flex-wrap bg-white/[0.03] border border-white/10 rounded px-2 py-1.5">
+      <div data-conf-selecao class="hidden flex items-center gap-1.5 flex-wrap bg-white/[0.03] border border-white/10 rounded px-2 py-1">
         <span data-conf-sel-texto class="text-[11px] text-white/70 mr-1"></span>
-        <button type="button" data-acao="sel-todos" class="${CLS_LINK}">Todos</button>
-        <button type="button" data-acao="sel-pendentes" class="${CLS_LINK}">Só pendentes</button>
-        <button type="button" data-acao="sel-sem-dispensadas" class="${CLS_LINK}">Excluir dispensadas</button>
-        <button type="button" data-acao="sel-limpar" class="${CLS_LINK}">Limpar</button>
+        <button type="button" data-acao="sel-todos" class="${CLS_LINK} !min-h-[22px]">Todos</button>
+        <button type="button" data-acao="sel-pendentes" class="${CLS_LINK} !min-h-[22px]">Só pendentes</button>
+        <button type="button" data-acao="sel-sem-dispensadas" class="${CLS_LINK} !min-h-[22px]">Excluir dispensadas</button>
+        <button type="button" data-acao="sel-limpar" class="${CLS_LINK} !min-h-[22px]">Limpar</button>
       </div>
-      <div class="flex items-center gap-2" data-conf-progresso-caixa>
-        <div class="flex-1 h-1.5 rounded bg-white/10 overflow-hidden" aria-hidden="true"><div data-conf-progresso-barra class="h-full w-0 bg-amber-400 transition-all duration-300"></div></div>
-        <span data-conf-progresso-texto class="text-[11px] text-white/70 whitespace-nowrap"></span>
+      <div class="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-white/10 overflow-hidden" data-conf-progresso-caixa aria-hidden="true">
+        <div data-conf-progresso-barra class="h-full w-0 bg-amber-400 transition-all duration-300"></div>
       </div>
+      <span data-conf-progresso-texto class="sr-only"></span>
     </div>
     <div data-conf-corpo role="list" aria-label="Confrontantes da matrícula" aria-busy="false"
          style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:8px;align-items:start"></div>`;
