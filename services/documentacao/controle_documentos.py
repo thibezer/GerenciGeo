@@ -1134,6 +1134,7 @@ def gerar_dossie_lote_html(
     incluir_anuencias: bool = True,
     numero_trt: str | None = None,
     data_trt: str = "",
+    omitir_cpf_vazio: bool = False,
 ) -> str:
     """
     Gera um caderno único de impressão com:
@@ -1241,6 +1242,7 @@ def gerar_dossie_lote_html(
                             lev_id, matricula_id, cid,
                             apenas_corpo=True, dados_comuns=dados, retornar_map_data=True,
                             precarregado=pre, contexto_mapa=ctx_mapa, validar_dispensa=False,
+                            omitir_cpf_vazio=omitir_cpf_vazio,
                         )
                         if map_data:
                             mapas_data.append(map_data)

@@ -1038,6 +1038,7 @@ def get_dossie_lote_html(
     incluir_anuencias: bool = Query(True),
     numero_trt: Optional[str] = Query(None),
     data_trt: Optional[str] = Query(""),
+    omitir_cpf_vazio: bool = Query(False),
 ):
     """Gera o Dossiê Completo / Seletivo (Folha de Conferência + peças em sequência) pronto para impressão."""
     from services.documentacao.erros import ErroDocumento, NaoEncontrado
@@ -1051,6 +1052,7 @@ def get_dossie_lote_html(
             incluir_anuencias=incluir_anuencias,
             numero_trt=numero_trt,
             data_trt=data_trt or "",
+            omitir_cpf_vazio=omitir_cpf_vazio,
         )
         return HTMLResponse(content=html)
     except NaoEncontrado as ne:

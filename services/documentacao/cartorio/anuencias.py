@@ -846,7 +846,7 @@ def listar_confrontantes_sem_cpf(
     confrontantes_ids: str | None = None,
 ) -> list[dict]:
     """Lista pessoas na qualificação de confrontantes que estão sem CPF preenchido."""
-    mat_desenho_id = resolver_matricula_desenho(lev_id, matricula_id)
+    mat_desenho_id = resolver_matricula_desenho(matricula_id)
     des_id = resolver_desenho_da_matricula(matricula_id)
 
     if confrontante_id is not None:

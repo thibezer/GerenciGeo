@@ -1,6 +1,7 @@
 import { API_BASE } from '../../config';
 import { escapeHtml, initIcons, showToast } from '../../utils';
 import type { MesaTrabalhoContext } from './mesa_trabalho_context';
+import { perguntarOmissaoCpfConfrontante, type PessoaSemCpf } from './dialogos_cartorio';
 
 export interface RegistroImpressaoDoc {
   id: number;
@@ -203,7 +204,7 @@ export function criarControleDocumentosUI(ctx: MesaTrabalhoContext) {
     }
   };
 
-  const abrirDossie = (apenasPendentes: boolean) => {
+  const abrirDossie = async (apenasPendentes: boolean) => {
     if (!ctx.currentLevId || !ctx.currentMatriculaId) {
       showToast('Selecione uma matrícula para emitir o dossiê.', 'info');
       return;
@@ -228,6 +229,22 @@ export function criarControleDocumentosUI(ctx: MesaTrabalhoContext) {
     } else {
       params.set('pecas', PECAS_DOSSIE_PADRAO.join(','));
       params.set('incluir_anuencias', 'true');
+    }
+
+    try {
+      const resCpf = await fetch(
+        `${API_BASE}/levantamentos/${ctx.currentLevId}/matriculas/${ctx.currentMatriculaId}/anuencia-verificar-cpf`
+      );
+      if (resCpf.ok) {
+        const dataCpf = (await resCpf.json()) as { tem_sem_cpf?: boolean; pessoas_sem_cpf?: PessoaSemCpf[] };
+        if (dataCpf?.tem_sem_cpf && dataCpf.pessoas_sem_cpf?.length) {
+          const omitir = await perguntarOmissaoCpfConfrontante(dataCpf.pessoas_sem_cpf);
+          if (omitir === null) return;
+          if (omitir) params.set('omitir_cpf_vazio', '1');
+        }
+      }
+    } catch {
+      // Se a checagem falhar, segue com o comportamento padrão (lacuna).
     }
 
     const url = `${API_BASE}/levantamentos/${ctx.currentLevId}/matriculas/${ctx.currentMatriculaId}/dossie-lote-html?${params.toString()}`;
