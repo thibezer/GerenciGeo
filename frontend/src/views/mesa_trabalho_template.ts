@@ -782,9 +782,9 @@ export const renderMesaTrabalho = (): string => {
 
                  <details id="painel-importacao" class="doc-card doc-collapsible" data-persist="cartorio-importacao" open>
                    <summary class="doc-card-title doc-summary"><i data-lucide="shield-check"></i> Homologação INCRA / SIGEF <span id="resumo-importacao" class="doc-summary-count">—</span><i data-lucide="chevron-down" class="doc-chevron"></i></summary>
-                   <div class="grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] gap-4 items-start">
-                     <div class="space-y-3">
-                   <div class="border-2 border-dashed border-white/10 hover:border-mint-vibrant/40 rounded-xl p-4 text-center cursor-pointer transition-colors flex flex-col justify-center items-center group relative overflow-hidden" id="homologacao-dropzone">
+                   <div class="grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] gap-4 items-stretch">
+                     <div class="flex flex-col gap-3 h-full">
+                   <div class="flex-1 border-2 border-dashed border-white/10 hover:border-mint-vibrant/40 rounded-xl p-4 text-center cursor-pointer transition-colors flex flex-col justify-center items-center group relative overflow-hidden" id="homologacao-dropzone">
                      <input type="file" id="homologacao-file-input" class="hidden" accept=".txt,.csv,.ods" multiple />
                      <div class="w-9 h-9 bg-mint-vibrant/10 rounded-full flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
                        <i data-lucide="file-check" class="w-4 h-4 text-mint-vibrant"></i>

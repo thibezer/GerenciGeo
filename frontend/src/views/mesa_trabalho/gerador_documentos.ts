@@ -833,13 +833,13 @@ export function setupGeradorDocumentos(ctx: MesaTrabalhoContext) {
       }
 
       let html = `
-        <table class="w-full text-left border-collapse">
+        <table class="w-full table-fixed text-left border-collapse">
           <thead>
             <tr class="text-[9px] font-bold uppercase tracking-widest text-white/30 border-b border-white/5">
               <th class="py-1.5 px-2">Planilha</th>
-              <th class="py-1.5 px-2 text-center">Pontos</th>
-              <th class="py-1.5 px-2">Matrícula</th>
-              <th class="py-1.5 px-1 w-7"></th>
+              <th class="py-1.5 px-2 text-center w-14">Pontos</th>
+              <th class="py-1.5 px-2 w-24">Matrícula</th>
+              <th class="py-1.5 px-1 w-8"></th>
             </tr>
           </thead>
           <tbody class="divide-y divide-white/5">
@@ -849,10 +849,10 @@ export function setupGeradorDocumentos(ctx: MesaTrabalhoContext) {
         const selectId = `select-assoc-mat-${btoa(p.planilha_origem).replace(/=/g, '')}`;
         html += `
           <tr class="hover:bg-white/[0.02] transition-colors">
-            <td class="py-2 px-2 font-mono text-white/80 max-w-[150px] truncate" title="${p.planilha_origem}">${p.planilha_origem}</td>
+            <td class="py-2 px-2 font-mono text-white/80 truncate" title="${p.planilha_origem}">${p.planilha_origem}</td>
             <td class="py-2 px-2 text-center font-mono text-mint-vibrant font-bold">${p.qtd_pontos}</td>
             <td class="py-2 px-2">
-              <select class="select-assoc-matricula bg-white/5 border border-white/10 hover:border-mint-vibrant/30 rounded px-1.5 py-0.5 text-[11px] text-white focus:outline-none transition-all w-full max-w-[140px]" data-planilha="${p.planilha_origem}" id="${selectId}">
+              <select class="select-assoc-matricula bg-white/5 border border-white/10 hover:border-mint-vibrant/30 rounded px-1.5 py-0.5 text-[11px] text-white focus:outline-none transition-all w-full" data-planilha="${p.planilha_origem}" id="${selectId}">
                 <option value="" class="bg-[#0c1510]">Nenhuma (Pendente)</option>
                 ${ctx.matriculasList.map(m => `
                   <option value="${m.id}" class="bg-[#0c1510]" ${p.matricula_id === m.id ? 'selected' : ''}>${m.numero_matricula}</option>
