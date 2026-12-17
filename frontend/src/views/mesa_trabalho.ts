@@ -20,6 +20,7 @@ import { setupAuditoriaHistorico, renderHistoricoCampo } from './mesa_trabalho/a
 import { setupMesaTrabalhoHistorico } from './mesa_trabalho/mesa_trabalho_historico';
 import { mostrarPopupSigef } from '../utils/sigef_popup';
 import { setNuvemSyncContext } from './mesa_trabalho/nuvem_sync_modal';
+import { inicializarPainelCamadasMesa, type PainelCamadasMesaHandle } from './mesa_trabalho/painel_camadas_mesa';
 import {
   aplicarLargurasSalvas,
   inicializarSplitters,
@@ -144,6 +145,7 @@ let activeSplittersCleanup: (() => void) | null = null;
 let activeBatchActionsCleanup: (() => void) | null = null;
 let activeRibbonCleanup: (() => void) | null = null;
 let activeShortcutsCleanup: (() => void) | null = null;
+let activePainelCamadasHandle: PainelCamadasMesaHandle | null = null;
 let routeCleanup: (() => void) | null = null;
 
 /**
@@ -504,6 +506,9 @@ export const mesaTrabalhoRoute: RouteDef = {
         canvasEl.levantamentoId = ctx.currentLevId;
         ctx.triagemMap = typeof canvasEl.getMap === 'function' ? canvasEl.getMap() : (canvasEl.controller?.getMap() || null);
         ctx.canvasInteracao = canvasEl.controller?.canvasInteracao;
+
+        activePainelCamadasHandle?.destruir();
+        activePainelCamadasHandle = inicializarPainelCamadasMesa(ctx);
 
         // Clique repetido sobre vértices empilhados alterna entre eles (antes da seleção por caixa do canvas)
         instalarAlternanciaPilha(ctx, canvasEl);
@@ -914,6 +919,7 @@ export const mesaTrabalhoRoute: RouteDef = {
         }
         ctx.atualizarDestaqueLinhasTabela();
       }
+      activePainelCamadasHandle?.sincronizar();
     };
 
     let _previousSelectedIds = new Set<number>();
@@ -1057,6 +1063,7 @@ export const mesaTrabalhoRoute: RouteDef = {
       _previousSelectedIds = currentSelectedIds;
       _previousSelectedVizinhoIds = currentSelectedVizinhoIds;
 
+      activePainelCamadasHandle?.sincronizarSelecao();
       atualizarPainelPropriedades(ctx);
     };
 
@@ -1079,6 +1086,7 @@ export const mesaTrabalhoRoute: RouteDef = {
       }
 
       ctx.atualizarDestaqueLinhasTabela();
+      activePainelCamadasHandle?.sincronizarSelecao();
       atualizarPainelPropriedades(ctx);
     };
 
@@ -1088,6 +1096,7 @@ export const mesaTrabalhoRoute: RouteDef = {
       if (ctx.mapaController && typeof ctx.mapaController.selectSegmento === 'function') {
         ctx.mapaController.selectSegmento(null);
       }
+      activePainelCamadasHandle?.sincronizarSelecao();
       atualizarPainelPropriedades(ctx);
     };
 
@@ -1481,6 +1490,11 @@ export const mesaTrabalhoRoute: RouteDef = {
       if (activeShortcutsCleanup) {
         activeShortcutsCleanup();
         activeShortcutsCleanup = null;
+      }
+
+      if (activePainelCamadasHandle) {
+        activePainelCamadasHandle.destruir();
+        activePainelCamadasHandle = null;
       }
 
       // Limpa eventos globais de seleção e recentralização do mapa

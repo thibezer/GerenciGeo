@@ -3074,5 +3074,50 @@ button,
   border-top-color: #00f5a0 !important;
 }
 
+/* ====================================================
+   Painel de Camadas Avançado (<ui-camadas>) na Mesa Geodésica
+   Posicionado ao lado esquerdo da barra rápida do mapa (.cad-quick-toolbar)
+   ==================================================== */
+#painel-camadas-mesa.hidden {
+  display: none !important;
+}
+#painel-camadas-mesa[flutuante] {
+  top: 0;
+  right: 46px;
+  bottom: 46px;
+  z-index: var(--geo-z-workspace-hud, 500);
+  pointer-events: none;
+}
+#painel-camadas-mesa[flutuante]:not([colapsado])::part(base),
+#painel-camadas-mesa[flutuante][colapsado]::part(botao-expandir) {
+  pointer-events: auto;
+}
+#painel-camadas-mesa[flutuante]::part(base) {
+  margin-top: 12px;
+  margin-right: 12px;
+  height: calc(100% - 12px);
+  max-width: min(340px, calc(100% - 24px));
+}
+#painel-camadas-mesa[flutuante]::part(botao-expandir) {
+  top: 12px;
+  right: 12px;
+  background: rgba(12, 21, 16, 0.92);
+  border-color: rgba(255, 255, 255, 0.15);
+}
+@media (max-width: 768px) {
+  #painel-camadas-mesa[flutuante] {
+    right: 44px;
+  }
+  #painel-camadas-mesa[flutuante]::part(base) {
+    margin-top: 8px;
+    margin-right: 8px;
+    height: calc(100% - 8px);
+  }
+  #painel-camadas-mesa[flutuante]::part(botao-expandir) {
+    top: 8px;
+    right: 8px;
+  }
+}
+
 
 

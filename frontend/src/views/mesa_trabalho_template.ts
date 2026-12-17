@@ -269,7 +269,9 @@ export const renderMesaTrabalho = (): string => {
                </button>
              </div>
              <!-- Mesa CAD via Web Component nativo do UI-Kit -->
-             <ui-canvas-cad id="mapa-triagem" class="mapa-leaflet-canvas w-full h-full" sem-popup-sigef chave-grupo="matricula_id" canal-configuracao="gerencigeo_map_config"></ui-canvas-cad>
+             <ui-canvas-cad id="mapa-triagem" class="mapa-leaflet-canvas w-full h-full" sem-popup-sigef sem-painel-camadas renderizador="canvas" chave-grupo="matricula_id" canal-configuracao="gerencigeo_map_config"></ui-canvas-cad>
+             <!-- Painel hierárquico de camadas e mapas base do UI-Kit -->
+             <ui-camadas id="painel-camadas-mesa" flutuante colapsado densidade="compacto" titulo="Camadas" mostrar-rodape="false" mapas-base-recolhido mapa-base-ativo="google_satelite" storage-key="gerencigeo_mesa_camadas_v1"></ui-camadas>
           </div>
 
           <!-- Splitter de redimensionamento -->

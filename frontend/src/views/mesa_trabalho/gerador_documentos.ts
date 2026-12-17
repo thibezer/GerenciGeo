@@ -164,7 +164,8 @@ export function setupGeradorDocumentos(ctx: MesaTrabalhoContext) {
     document.getElementById('map-cad-floating-toolbar')?.setAttribute('data-etapa', etapa);
     const canvasMapa = document.getElementById('mapa-triagem');
     canvasMapa?.toggleAttribute('sem-barra-rapida', noCartorio);
-    canvasMapa?.toggleAttribute('sem-painel-camadas', noCartorio);
+    canvasMapa?.setAttribute('sem-painel-camadas', '');
+    document.getElementById('painel-camadas-mesa')?.classList.toggle('hidden', noCartorio);
     if (!noCartorio) {
       camadaConf.remover();
       ctx.mapaController?.setLayerVisibility?.('perimetro', true);

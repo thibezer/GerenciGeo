@@ -58,7 +58,10 @@ const classesKit: Array<[string, any]> = [
   ['ui-alerta', (uiKit as any).UIAlerta],
   ['ui-tooltip', (uiKit as any).UITooltip],
   ['ui-stat', (uiKit as any).UIStat],
-  ['ui-skeleton', (uiKit as any).UISkeleton]
+  ['ui-skeleton', (uiKit as any).UISkeleton],
+  ['ui-camadas', (uiKit as any).UICamadas],
+  ['ui-painel-camadas', (uiKit as any).UIPainelCamadas],
+  ['ui-layer-panel', (uiKit as any).UILayerPanel]
 ];
 if (typeof customElements !== 'undefined') {
   for (const [tag, Cls] of classesKit) {
