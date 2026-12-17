@@ -369,18 +369,18 @@ export const renderMesaTrabalho = (): string => {
                      <summary class="doc-card-title doc-summary"><i data-lucide="files"></i> Peças técnicas <span class="doc-summary-count">8 documentos</span><i data-lucide="chevron-down" class="doc-chevron"></i></summary>
                      <div id="barra-controle-dossie" class="doc-card-toolbar">
                        <div class="flex items-center gap-2">
-                         <span id="resumo-controle-dossie" class="geo-badge whitespace-nowrap">Verificando…</span>
+                         <span id="resumo-controle-dossie" class="geo-badge min-h-[26px] whitespace-nowrap">Verificando…</span>
                        </div>
                        <div class="flex flex-wrap items-center gap-1.5">
-                         <button type="button" id="btn-imprimir-dossie-pendentes" class="btn-secondary py-1.5 px-2.5 text-[11px] font-bold flex items-center gap-1.5 border-amber-400/35 bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 rounded-lg whitespace-nowrap hidden" title="Imprimir apenas as peças pendentes ou desatualizadas">
+                         <button type="button" id="btn-imprimir-dossie-pendentes" class="btn-acao-card btn-acao-card--sm !min-h-[26px] !py-1 !px-2.5 !text-[11px] border-amber-400/35 bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 whitespace-nowrap hidden" title="Imprimir apenas as peças pendentes ou desatualizadas">
                            <i data-lucide="refresh-cw" class="w-3.5 h-3.5 shrink-0"></i>
                            <span data-qtd-pendentes>Só pendentes</span>
                          </button>
-                         <button type="button" id="btn-imprimir-dossie-completo" class="btn-primary py-1.5 px-3 text-[11px] font-bold flex items-center gap-1.5 whitespace-nowrap" title="Abrir Dossiê Completo (Folha de Conferência + peças + anuências) para impressão em lote">
+                         <button type="button" id="btn-imprimir-dossie-completo" class="btn-acao-card btn-acao-card--sm btn-acao-card--primario !min-h-[26px] !py-1 !px-3 !text-[11px] whitespace-nowrap" title="Abrir Dossiê Completo (Folha de Conferência + peças + anuências) para impressão em lote">
                            <i data-lucide="printer" class="w-3.5 h-3.5 shrink-0"></i>
                            <span>Imprimir Dossiê</span>
                          </button>
-                         <button type="button" id="btn-toggle-historico-docs" aria-expanded="false" class="btn-secondary py-1.5 px-2.5 text-[11px] font-semibold flex items-center gap-1 border-white/10 hover:border-white/25 text-white/75 rounded-lg whitespace-nowrap" title="Ver últimas impressões e códigos gerados">
+                         <button type="button" id="btn-toggle-historico-docs" aria-expanded="false" class="btn-acao-card btn-acao-card--sm !min-h-[26px] !py-1 !px-2.5 !text-[11px] !font-semibold text-white/75 whitespace-nowrap" title="Ver últimas impressões e códigos gerados">
                            <i data-lucide="history" class="w-3.5 h-3.5 shrink-0"></i>
                            <span>Histórico</span>
                          </button>

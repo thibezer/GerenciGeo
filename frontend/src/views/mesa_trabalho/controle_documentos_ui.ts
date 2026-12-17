@@ -118,7 +118,7 @@ export function criarControleDocumentosUI(ctx: MesaTrabalhoContext) {
       if (desatualizadas > 0) partes.push(`${desatualizadas} desatualizada${desatualizadas > 1 ? 's' : ''}`);
       if (pendentesPrincipais > 0) partes.push(`${pendentesPrincipais} não impressa${pendentesPrincipais > 1 ? 's' : ''}`);
       resumoEl.textContent = partes.length ? partes.join(' · ') : 'Sem pendências';
-      resumoEl.className = `geo-badge whitespace-nowrap ${
+      resumoEl.className = `geo-badge min-h-[26px] whitespace-nowrap ${
         desatualizadas > 0 ? 'geo-badge--erro' : pendentesPrincipais === 0 && atualizadas > 0 ? 'geo-badge--ok' : ''
       }`;
     }
