@@ -501,23 +501,23 @@ export function setupGeradorDocumentos(ctx: MesaTrabalhoContext) {
       <table class="w-full text-left border-collapse">
         <thead>
           <tr class="bg-[#0c1510] text-[9px] font-bold uppercase tracking-widest text-white/30 border-b border-white/5 sticky top-0 z-10">
-            <th class="px-2 py-2 w-6"><input type="checkbox" id="chk-vertices-todos" class="accent-emerald-400" title="Marcar todos os visíveis" /></th>
+            <th class="pl-4 pr-2 py-2 w-6"><input type="checkbox" id="chk-vertices-todos" class="accent-emerald-400" title="Marcar todos os visíveis" /></th>
             <th class="px-2 py-2 w-8 text-right">#</th>
-            <th class="px-2 py-2">Vértice</th>
-            <th class="px-2 py-2">Limite</th>
-            <th class="px-2 py-2">Método</th>
-            <th class="px-2 py-2 whitespace-nowrap" title="Confrontante da divisa (vértice ➔ próximo)">Confrontante</th>
-            <th class="px-2 py-2 whitespace-nowrap" title="Matrícula do confrontante">Matrícula</th>
+            <th class="px-2 py-2 whitespace-nowrap">Vértice</th>
+            <th class="px-2 py-2 whitespace-nowrap">Limite</th>
+            <th class="px-2 py-2 whitespace-nowrap">Método</th>
+            <th class="px-2 py-2 w-full whitespace-nowrap" title="Confrontante da divisa (vértice ➔ próximo)">Confrontante</th>
+            <th class="pl-2 pr-4 py-2 whitespace-nowrap" title="Matrícula do confrontante">Matrícula</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-white/5 text-white/60">
           ${linhas.length === 0 ? `<tr><td colspan="7" class="px-4 py-6 text-center text-white/30 italic">Nenhum vértice corresponde ao filtro.</td></tr>` : linhas.map(({ v, ordem }) => `
             <tr class="${semConfrontante(v) ? 'bg-amber-500/[0.04]' : ''} hover:bg-white/[0.03] transition-colors" data-vertice-id="${v.id}">
-              <td class="px-2 py-1"><input type="checkbox" class="chk-vertice accent-emerald-400" data-id="${v.id}" ${marcados.has(v.id) ? 'checked' : ''} /></td>
+              <td class="pl-4 pr-2 py-1"><input type="checkbox" class="chk-vertice accent-emerald-400" data-id="${v.id}" ${marcados.has(v.id) ? 'checked' : ''} /></td>
               <td class="px-2 py-1 text-right text-white/30 font-mono">${ordem}</td>
               <td class="px-2 py-1 font-mono font-bold text-mint-vibrant whitespace-nowrap">${escapeHtml(v.codigo_completo)}</td>
               ${camposEditaveis.map(c => `
-                <td class="px-1 py-1">
+                <td class="${c.campo === 'matricula_confrontante' ? 'pl-1 pr-4' : 'px-1'} py-1 ${c.campo === 'confrontante_descritivo' ? 'w-full' : ''}">
                   <input type="text" class="input-vertice-campo ${inputCls} ${c.classe} ${v.pendentes && c.campo in v.pendentes ? PEND_CLS : ''}" data-id="${v.id}" data-campo="${c.campo}"
                          ${v.pendentes && c.campo in v.pendentes ? `title="No SIGEF hoje: ${escapeHtml(aspas(v.pendentes[c.campo]))}"` : ''}
                          ${c.lista ? `list="${c.lista}"` : ''} placeholder="${c.placeholder}" value="${escapeHtml((v as any)[c.campo] || '')}" />

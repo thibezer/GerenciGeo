@@ -865,7 +865,7 @@ export const renderMesaTrabalho = (): string => {
                    <datalist id="datalist-tipo-limite-planilha"></datalist>
                    <datalist id="datalist-metodo-planilha"></datalist>
 
-                   <div id="container-vertices-homologados" class="overflow-auto text-xs" style="max-height: calc(100vh - 360px); min-height: 260px;">
+                   <div id="container-vertices-homologados" class="-mx-4 overflow-auto text-xs" style="max-height: calc(100vh - 360px); min-height: 260px;">
                      <div class="text-white/20 italic py-4 text-center">Selecione uma matrícula com pontos homologados para listar seus vértices.</div>
                    </div>
                    <p class="text-[10px] text-white/30">Os campos são editáveis: a alteração é salva ao sair da célula e atualiza a divisa correspondente. Cada confrontante vale para a divisa que parte do vértice.</p>
