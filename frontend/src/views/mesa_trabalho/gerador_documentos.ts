@@ -190,10 +190,10 @@ export function setupGeradorDocumentos(ctx: MesaTrabalhoContext) {
   const marcadasAlt = new Set<number>();
 
   const camposEditaveis: { campo: CampoEditavel; classe: string; lista?: string; placeholder: string }[] = [
-    { campo: 'tipo_limite', classe: 'w-20', lista: 'datalist-tipo-limite-planilha', placeholder: '—' },
-    { campo: 'metodo_posicionamento', classe: 'w-20', lista: 'datalist-metodo-planilha', placeholder: '—' },
+    { campo: 'tipo_limite', classe: 'w-16', lista: 'datalist-tipo-limite-planilha', placeholder: '—' },
+    { campo: 'metodo_posicionamento', classe: 'w-14', lista: 'datalist-metodo-planilha', placeholder: '—' },
     { campo: 'confrontante_descritivo', classe: 'w-full min-w-[220px]', lista: 'datalist-confrontantes-planilha', placeholder: 'Sem confrontante — preencha' },
-    { campo: 'matricula_confrontante', classe: 'w-28', placeholder: '—' },
+    { campo: 'matricula_confrontante', classe: 'w-20', placeholder: '—' },
   ];
 
   const aspas = (v: string | null) => (v ? `«${v}»` : '(vazio)');
