@@ -344,10 +344,12 @@ export const renderMesaTrabalho = (): string => {
 
           <!-- ABA 3: Peças de Cartório (Gerador de Peças + Homologação INCRA / SIGEF) -->
           <div class="view-panel hidden" id="view-cartorio">
-             <div class="p-4 overflow-y-auto h-full space-y-4" id="panel-homologacao-incra">
+             <div class="px-4 pb-4 pt-0 overflow-y-auto h-full space-y-4" id="panel-homologacao-incra">
 
-               <!-- Emissão de documentos (sempre no topo, quebra em linhas conforme a largura) -->
-               <div class="space-y-3" id="container-pecas-cartorio">
+               <!-- Emissão de documentos (sempre no topo, quebra em linhas conforme a largura).
+                    mt-4 no lugar do padding-top do painel: com padding, a barra sticky da lista de
+                    confrontantes para abaixo dele e o conteúdo rolado aparece na faixa acima. -->
+               <div class="space-y-3 mt-4" id="container-pecas-cartorio">
                  <div class="doc-card !py-[5px] !px-[14px] flex flex-wrap items-center justify-between gap-2">
                    <div class="flex items-center gap-2 text-xs text-white/75">
                      <i data-lucide="folder-plus" class="w-4 h-4 text-mint-vibrant shrink-0"></i>
