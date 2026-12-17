@@ -70,7 +70,7 @@ export function criarListaConfrontantes(deps: ListaConfrontantesDeps): ListaConf
   let timerBusca: ReturnType<typeof setTimeout> | null = null;
 
   lista.innerHTML = `
-    <div data-conf-barra class="relative sticky top-0 z-10 bg-[var(--geo-surface-sticky,#0c1510)] pb-2 mb-2 space-y-1.5 hidden">
+    <div data-conf-barra class="relative sticky top-0 z-10 bg-[#16171b] pb-2 mb-2 space-y-1.5 hidden">
       <div class="flex items-center gap-1.5 flex-wrap">
         <div class="relative flex-1 min-w-[160px]">
           <i data-lucide="search" aria-hidden="true" class="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-white/60 pointer-events-none"></i>
