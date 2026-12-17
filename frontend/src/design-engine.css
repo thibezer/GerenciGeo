@@ -2249,9 +2249,10 @@ fluent-dropdown.rl1-select {
 .mapa-legenda-cartorio__amostra--sigef { background: transparent; border-top: 2px dashed var(--geo-data-highlight); height: 0; }
 
 /* Cartões recolhíveis (Peças de Cartório) */
-details.doc-collapsible > summary { list-style: none; cursor: pointer; user-select: none; min-height: 24px; }
+details.doc-collapsible > summary { list-style: none; cursor: pointer; user-select: none; min-height: 22px; }
 details.doc-collapsible > summary::-webkit-details-marker { display: none; }
-details.doc-collapsible:not([open]) > summary { margin-bottom: 0; }
+details.doc-collapsible:not([open]) { padding-top: 6px; padding-bottom: 6px; }
+details.doc-collapsible:not([open]) > summary { margin-bottom: 0; min-height: 20px; line-height: 1.2; }
 .doc-summary { gap: 8px; }
 .doc-summary-count {
   font-family: var(--geo-font-mono); font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none;
