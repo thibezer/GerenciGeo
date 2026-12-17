@@ -367,7 +367,7 @@ export const renderMesaTrabalho = (): string => {
                  <div class="grade-docs-conf grid grid-cols-1 gap-4">
                    <details class="doc-card doc-collapsible" data-persist="cartorio-docs" open>
                      <summary class="doc-card-title doc-summary"><i data-lucide="files"></i> Peças técnicas <span class="doc-summary-count">8 documentos</span><i data-lucide="chevron-down" class="doc-chevron"></i></summary>
-                     <div id="barra-controle-dossie" class="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2.5 border-b border-white/10">
+                     <div id="barra-controle-dossie" class="doc-card-toolbar">
                        <div class="flex items-center gap-2">
                          <span id="resumo-controle-dossie" class="geo-badge whitespace-nowrap">Verificando…</span>
                        </div>
@@ -491,11 +491,13 @@ export const renderMesaTrabalho = (): string => {
                      </div>
                    </details>
 
-                   <div class="doc-card !pt-2.5 !pb-3">
-                     <div class="doc-card-title justify-between !mb-1.5">
-                       <span class="flex items-center gap-2"><i data-lucide="users"></i> Confrontantes</span>
-                       <span id="badge-resumo-anuencias" class="font-mono text-[10px] normal-case tracking-normal bg-white/5 border border-white/10 px-2 py-0.5 rounded text-white/70 whitespace-nowrap">—</span>
-                     </div>
+                   <details class="doc-card doc-collapsible" data-persist="cartorio-confrontantes" open>
+                     <summary class="doc-card-title doc-summary">
+                       <i data-lucide="users"></i>
+                       Confrontantes
+                       <span id="badge-resumo-anuencias" class="doc-summary-count">—</span>
+                       <i data-lucide="chevron-down" class="doc-chevron"></i>
+                     </summary>
                      <div id="lista-resumo-confrontantes" class="lista-resumo-confrontantes max-h-[360px] overflow-auto pr-1">
                        <div class="text-white/20 italic py-4 text-center text-xs">Nenhum confrontante vinculado às divisas desta matrícula.</div>
                      </div>
@@ -515,32 +517,23 @@ export const renderMesaTrabalho = (): string => {
                        <button id="btn-emitir-anuencia" type="button"></button>
                        <button id="btn-preview-anuencia" type="button"></button>
                      </div>
-                   </div>
+                   </details>
                  </div>
 
                   <!-- Formulário de Qualificação do Confrontante -->
-                   <div id="container-form-confrontante" class="bg-forest-deep/20 border border-white/10 rounded-xl p-5 space-y-4 hidden animate-in fade-in slide-in-from-top-4 duration-300 shadow-xl" data-confrontante-id="">
+                   <div id="container-form-confrontante" class="doc-card space-y-4 hidden animate-in fade-in slide-in-from-top-4 duration-300 shadow-xl" data-confrontante-id="">
                       <input type="hidden" id="input-conf-id" value="" />
-                      <div class="flex justify-between items-center border-b border-white/10 pb-3">
-                         <div class="flex items-center gap-2.5">
-                            <div class="w-8 h-8 rounded-technical bg-mint-vibrant/10 border border-mint-vibrant/25 flex items-center justify-center shrink-0">
-                               <i data-lucide="user-check" class="w-4 h-4 text-mint-vibrant"></i>
-                            </div>
-                            <div>
-                               <h6 class="font-bold text-xs text-white uppercase tracking-wider flex items-center gap-2">
-                                  Qualificação Completa do Confrontante
-                                  <span id="badge-conf-status" class="text-[9px] font-mono font-bold px-2 py-0.5 rounded bg-mint-vibrant/10 text-mint-vibrant border border-mint-vibrant/20">EDIÇÃO</span>
-                                  <span id="badge-conf-nao-salvo" role="status" aria-live="polite" class="hidden text-[9px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/30">● Alterações não salvas</span>
-                               </h6>
-                               <span class="text-[10px] text-white/40 block">Vínculo com matrícula, certidões e cartas de anuência expressa</span>
-                            </div>
-                         </div>
-                         <div class="flex items-center gap-2">
-                            <button type="button" id="btn-preview-divisa-form" class="btn-secondary py-1 px-2.5 text-[11px] font-bold flex items-center gap-1.5 border-blue-500/30 bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 rounded transition-all active:scale-95" title="Pré-visualizar Pedaço da Propriedade no Mapa">
+                      <div class="doc-card-title doc-card-header-bar flex-wrap">
+                         <i data-lucide="user-check"></i>
+                         <span>Qualificação do confrontante</span>
+                         <span id="badge-conf-status" class="doc-summary-count doc-summary-count--accent">EDIÇÃO</span>
+                         <span id="txt-conf-id-edicao" class="doc-summary-count">ID: -</span>
+                         <span id="badge-conf-nao-salvo" role="status" aria-live="polite" class="hidden doc-summary-count doc-summary-count--amber">● Alterações não salvas</span>
+                         <div class="ml-auto flex items-center gap-2 normal-case tracking-normal">
+                            <button type="button" id="btn-preview-divisa-form" class="btn-secondary py-1 px-2.5 text-[11px] font-bold flex items-center gap-1.5 border-blue-500/30 bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 rounded-lg transition-all active:scale-95 whitespace-nowrap" title="Pré-visualizar Pedaço da Propriedade no Mapa">
                                <i data-lucide="map" class="w-3.5 h-3.5"></i>
                                <span class="hidden sm:inline">Ver no Mapa</span>
                             </button>
-                            <span class="text-[10px] font-mono font-semibold px-2.5 py-1 rounded bg-white/5 border border-white/10 text-white/60" id="txt-conf-id-edicao">ID: -</span>
                             <button type="button" id="btn-fechar-card-confrontante" class="text-white/40 hover:text-white p-1 hover:bg-white/10 rounded transition-all" title="Fechar formulário">
                                <i data-lucide="x" class="w-4 h-4"></i>
                             </button>
@@ -816,18 +809,20 @@ export const renderMesaTrabalho = (): string => {
                  </details>
 
                  <!-- Direita: Planilha de vértices com confrontantes (editável) -->
-                 <div class="bg-forest-deep/20 border border-white/5 rounded-xl p-4 space-y-3 min-w-0">
-                   <div class="flex flex-wrap items-center justify-between gap-2">
-                     <div class="flex items-center gap-2">
-                       <span class="text-[10px] font-bold text-white/50 uppercase tracking-wider">Vértices e Confrontantes</span>
-                       <span id="txt-qtd-homologados" class="text-[9px] font-mono bg-white/5 border border-white/10 px-2 py-0.5 rounded text-white/40">0 Pontos</span>
-                       <span id="txt-qtd-pendentes-conf" class="hidden text-[9px] font-mono bg-amber-500/10 border border-amber-500/25 px-2 py-0.5 rounded text-amber-300"></span>
-                     </div>
-                     <div class="flex items-center gap-2">
-                       <label class="flex items-center gap-1.5 text-[10px] text-white/50 cursor-pointer select-none whitespace-nowrap">
+                 <details class="doc-card doc-collapsible min-w-0" data-persist="cartorio-vertices" open>
+                   <summary class="doc-card-title doc-summary">
+                     <i data-lucide="waypoints"></i>
+                     Vértices e confrontantes
+                     <span id="txt-qtd-homologados" class="doc-summary-count">0 Pontos</span>
+                     <span id="txt-qtd-pendentes-conf" class="hidden doc-summary-count doc-summary-count--amber"></span>
+                     <i data-lucide="chevron-down" class="doc-chevron"></i>
+                   </summary>
+                   <div class="doc-card-toolbar">
+                     <div class="flex items-center gap-3 ml-auto">
+                       <label class="flex items-center gap-1.5 text-[11px] text-white/60 cursor-pointer select-none whitespace-nowrap">
                          <input type="checkbox" id="chk-vertices-so-pendentes" class="accent-emerald-400" /> Sem confrontante
                        </label>
-                       <input type="text" id="input-busca-vertices-cartorio" placeholder="Filtrar..." class="w-40 bg-white/5 border border-white/10 hover:border-mint-vibrant/30 focus:border-mint-vibrant rounded px-2 py-1 text-[11px] text-white placeholder-white/30 focus:outline-none transition-all font-mono" />
+                       <input type="text" id="input-busca-vertices-cartorio" placeholder="Filtrar..." class="w-44 bg-white/5 border border-white/10 hover:border-mint-vibrant/30 focus:border-mint-vibrant rounded-lg px-2.5 py-1 text-[11px] text-white placeholder-white/30 focus:outline-none transition-all font-mono" />
                      </div>
                    </div>
 
@@ -865,11 +860,11 @@ export const renderMesaTrabalho = (): string => {
                    <datalist id="datalist-tipo-limite-planilha"></datalist>
                    <datalist id="datalist-metodo-planilha"></datalist>
 
-                   <div id="container-vertices-homologados" class="-mx-4 overflow-auto text-xs" style="max-height: calc(100vh - 360px); min-height: 260px;">
+                   <div id="container-vertices-homologados" class="overflow-auto text-xs" style="max-height: calc(100vh - 360px); min-height: 260px;">
                      <div class="text-white/20 italic py-4 text-center">Selecione uma matrícula com pontos homologados para listar seus vértices.</div>
                    </div>
-                   <p class="text-[10px] text-white/30">Os campos são editáveis: a alteração é salva ao sair da célula e atualiza a divisa correspondente. Cada confrontante vale para a divisa que parte do vértice.</p>
-                 </div>
+                   <p class="text-[10px] text-white/30 mt-2">Os campos são editáveis: a alteração é salva ao sair da célula e atualiza a divisa correspondente. Cada confrontante vale para a divisa que parte do vértice.</p>
+                 </details>
                </div>
 
              </div>
