@@ -220,13 +220,14 @@ def persistir_pontos_homologados(cursor, id_levantamento: int, matricula_id: Opt
                     """
                     UPDATE pontos SET
                         desenho_id = ?,
+                        matricula_id = ?,
                         lat = ?, lon = ?, alt = ?,
                         sigma_e = ?, sigma_n = ?, sigma_z = ?,
                         ordem_caminhamento = ?, status_ponto = ?,
                         metodo_posicionamento = ?, arquivo_origem = ?, origem_homologada = ?
                     WHERE id = ?
                     """,
-                    (desenho_id, row_pt[5], row_pt[6], row_pt[7], row_pt[8], row_pt[9], row_pt[10],
+                    (desenho_id, matricula_id, row_pt[5], row_pt[6], row_pt[7], row_pt[8], row_pt[9], row_pt[10],
                      row_pt[11], row_pt[12], row_pt[13], row_pt[14], row_pt[15], pid_existente),
                 )
             else:
@@ -707,6 +708,26 @@ def associar_planilha_matricula(id: int, payload: AssociarPlanilhaPayload):
                 from services.gestores.desenho_manager import garantir_desenho_da_matricula
                 des_assoc = garantir_desenho_da_matricula(int(payload.matricula_id), conn=conn)
             cursor.execute("UPDATE banco_pontos SET matricula_id = ?, desenho_id = ? WHERE levantamento_id = ? AND planilha_origem = ?", (payload.matricula_id, des_assoc, id, payload.planilha_origem))
+
+            # Restos de importações antigas (planilha renomeada/reimportada): pontos homologados do desenho cujo
+            # arquivo não existe mais no banco, e segmentos sem ponto. Sem isso o mapa desenha polígonos extras.
+            if des_assoc is not None:
+                cursor.execute(
+                    """SELECT id FROM pontos WHERE levantamento_id = ? AND desenho_id = ? AND origem_homologada = 1
+                       AND arquivo_origem NOT IN (SELECT DISTINCT planilha_origem FROM banco_pontos
+                                                  WHERE levantamento_id = ? AND planilha_origem IS NOT NULL)""",
+                    (id, des_assoc, id),
+                )
+                velhos = [r["id"] for r in cursor.fetchall()]
+                if velhos:
+                    ph = ",".join("?" for _ in velhos)
+                    cursor.execute(f"DELETE FROM segmentos WHERE ponto_inicio_id IN ({ph}) OR ponto_fim_id IN ({ph})", velhos + velhos)
+                    cursor.execute(f"DELETE FROM pontos WHERE id IN ({ph})", velhos)
+                cursor.execute(
+                    """DELETE FROM segmentos WHERE levantamento_id = ? AND desenho_id = ?
+                       AND (ponto_inicio_id NOT IN (SELECT id FROM pontos) OR ponto_fim_id NOT IN (SELECT id FROM pontos))""",
+                    (id, des_assoc),
+                )
 
             if payload.matricula_id:
                 cursor.execute(
