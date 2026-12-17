@@ -771,7 +771,7 @@ export const renderMesaTrabalho = (): string => {
                </div>
 
                <!-- Homologação (recolhível) + Planilha de Vértices e Confrontantes -->
-               <div class="space-y-4 border-t border-white/5 pt-4">
+               <div class="space-y-4">
 
                  <details id="painel-importacao" class="doc-card doc-collapsible" data-persist="cartorio-importacao" open>
                    <summary class="doc-card-title doc-summary"><i data-lucide="shield-check"></i> Homologação INCRA / SIGEF <span id="resumo-importacao" class="doc-summary-count">—</span><i data-lucide="chevron-down" class="doc-chevron"></i></summary>
