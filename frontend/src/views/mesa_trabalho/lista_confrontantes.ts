@@ -95,9 +95,6 @@ export function criarListaConfrontantes(deps: ListaConfrontantesDeps): ListaConf
         <button type="button" data-acao="sel-sem-dispensadas" class="${CLS_LINK} !min-h-[22px]">Excluir dispensadas</button>
         <button type="button" data-acao="sel-limpar" class="${CLS_LINK} !min-h-[22px]">Limpar</button>
       </div>
-      <div class="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-white/10 overflow-hidden" data-conf-progresso-caixa aria-hidden="true">
-        <div data-conf-progresso-barra class="h-full w-0 bg-amber-400 transition-all duration-300"></div>
-      </div>
       <span data-conf-progresso-texto class="sr-only"></span>
     </div>
     <div data-conf-corpo role="list" aria-label="Confrontantes da matrícula" aria-busy="false"
