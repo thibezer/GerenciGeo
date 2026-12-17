@@ -22,7 +22,35 @@ def ordenar_sem_intercalar(rows) -> list:
     """
     rows = list(rows)
     return [pid for camada in (0, 1)
-            for pid in _ordenar_camada([r for r in rows if _camada_homologada(r) == camada])]
+            for pid in _ordenar_por_camada(camada, [r for r in rows if _camada_homologada(r) == camada])]
+
+
+def _arquivo_origem(r):
+    try:
+        return r["arquivo_origem"]
+    except (KeyError, IndexError):
+        return None
+
+
+def _ordenar_por_camada(camada: int, rows) -> list:
+    """Homologados: cada planilha mantém a própria ordem (a da planilha), sem depender do id.
+
+    Pontos de campo reaproveitados pela importação têm id menor que os demais; ordenar por id
+    jogava esses vértices para o começo do anel e fechava o polígono com linhas cruzadas.
+    """
+    if camada != 1 or not any(_arquivo_origem(r) for r in rows):
+        return _ordenar_camada(rows)
+    grupos = {}
+    for r in rows:
+        grupos.setdefault(_arquivo_origem(r), []).append(r)
+    ids = []
+    for _, grupo in sorted(grupos.items(), key=lambda kv: min(r["id"] for r in kv[1])):
+        validos = [r for r in grupo if r["ordem_caminhamento"] is not None and r["ordem_caminhamento"] > 0]
+        if len(validos) == len(grupo):
+            ids += [r["id"] for r in sorted(grupo, key=lambda r: (r["ordem_caminhamento"], r["id"]))]
+        else:
+            ids += _ordenar_camada(grupo)
+    return ids
 
 
 def _ordenar_camada(rows) -> list:
@@ -75,7 +103,7 @@ def sanitizar_ordens_duplicadas(levantamento_id: int):
                 # Seleciona todos os pontos desse desenho, ignorando o tipo 'B'
                 cursor.execute(
                     """
-                    SELECT id, ordem_caminhamento, tipo_ponto, origem_homologada
+                    SELECT id, ordem_caminhamento, tipo_ponto, origem_homologada, arquivo_origem
                     FROM pontos
                     WHERE levantamento_id = ? AND desenho_id = ? AND tipo_ponto != 'B'
                     ORDER BY CASE WHEN ordem_caminhamento IS NULL OR ordem_caminhamento = 0 THEN 999999 ELSE ordem_caminhamento END ASC, id ASC
