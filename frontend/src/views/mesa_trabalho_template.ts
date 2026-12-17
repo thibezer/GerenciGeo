@@ -348,7 +348,7 @@ export const renderMesaTrabalho = (): string => {
 
                <!-- Emissão de documentos (sempre no topo, quebra em linhas conforme a largura) -->
                <div class="space-y-3" id="container-pecas-cartorio">
-                 <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.03] border border-white/10">
+                 <div class="doc-card !py-2 !px-3.5 flex flex-wrap items-center justify-between gap-2">
                    <div class="flex items-center gap-2 text-xs text-white/75">
                      <i data-lucide="folder-input" class="w-4 h-4 text-mint-vibrant shrink-0"></i>
                      <span>Precisa cadastrar uma matrícula do proprietário ou de um confrontante?</span>
@@ -811,7 +811,7 @@ export const renderMesaTrabalho = (): string => {
                  <!-- Direita: Planilha de vértices com confrontantes (editável) -->
                  <details class="doc-card doc-collapsible min-w-0" data-persist="cartorio-vertices" open>
                    <summary class="doc-card-title doc-summary">
-                     <i data-lucide="waypoints"></i>
+                     <i data-lucide="map-pin"></i>
                      Vértices e confrontantes
                      <span id="txt-qtd-homologados" class="doc-summary-count">0 Pontos</span>
                      <span id="txt-qtd-pendentes-conf" class="hidden doc-summary-count doc-summary-count--amber"></span>

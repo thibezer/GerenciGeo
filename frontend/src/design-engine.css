@@ -63,7 +63,7 @@
   --geo-surface-forest:       #111113;
   --geo-surface-forest-glass: rgba(17, 17, 19, 0.88);
   --geo-surface-sticky:       #111113;
-  --geo-surface-card:         rgba(17, 17, 19, 0.55);
+  --geo-surface-card:         rgba(24, 25, 29, 0.85);
 
   /* --- Mapa da etapa Peças de Cartório ---
      "sem confrontante": laranja #FF8A3D (8,2:1 no fundo), distinto do vermelho do WMS INCRA
@@ -2043,7 +2043,7 @@ fluent-dropdown.rl1-select {
 
 .doc-card {
   background: var(--geo-surface-card);
-  border: 1px solid var(--geo-border-subtle);
+  border: 1px solid var(--geo-border-default);
   border-radius: var(--geo-radius-panel);
   padding: 10px 14px 14px;
 }
