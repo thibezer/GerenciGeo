@@ -817,13 +817,11 @@ export const renderMesaTrabalho = (): string => {
                      <span id="txt-qtd-pendentes-conf" class="hidden doc-summary-count doc-summary-count--amber"></span>
                      <i data-lucide="chevron-down" class="doc-chevron"></i>
                    </summary>
-                   <div class="doc-card-toolbar">
-                     <div class="flex items-center gap-3 ml-auto">
-                       <label class="flex items-center gap-1.5 text-[11px] text-white/60 cursor-pointer select-none whitespace-nowrap">
-                         <input type="checkbox" id="chk-vertices-so-pendentes" class="accent-emerald-400" /> Sem confrontante
-                       </label>
-                       <input type="text" id="input-busca-vertices-cartorio" placeholder="Filtrar..." class="w-44 bg-white/5 border border-white/10 hover:border-mint-vibrant/30 focus:border-mint-vibrant rounded-lg px-2.5 py-1 text-[11px] text-white placeholder-white/30 focus:outline-none transition-all font-mono" />
-                     </div>
+                   <div class="flex items-center gap-3 min-h-[22px] mb-2.5">
+                     <input type="text" id="input-busca-vertices-cartorio" placeholder="Filtrar vértice ou confrontante..." class="flex-1 min-w-0 h-[22px] bg-white/5 border border-white/10 hover:border-mint-vibrant/30 focus:border-mint-vibrant rounded-lg px-2.5 py-0 text-[11px] leading-none text-white placeholder-white/30 focus:outline-none transition-all font-mono" />
+                     <label class="flex items-center gap-1.5 text-[11px] text-white/60 cursor-pointer select-none whitespace-nowrap shrink-0 h-[22px]">
+                       <input type="checkbox" id="chk-vertices-so-pendentes" class="accent-emerald-400" /> Sem confrontante
+                     </label>
                    </div>
 
                    <!-- Alterações em relação ao que já está registrado no SIGEF (a replicar manualmente, ponto a ponto) -->
