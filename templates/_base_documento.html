@@ -192,7 +192,7 @@
                 </svg>
                 Imprimir
             </button>
-            <button onclick="window.print()" data-acao-salvar-pdf title="Registra a emissão e abre a janela do navegador: escolha &quot;Salvar como PDF&quot; como destino"
+            <button type="button" onclick="window.__gerencigeoSalvarPdf ? window.__gerencigeoSalvarPdf(this) : window.__baixarPdfSimples(this)" data-acao-salvar-pdf title="Gera o arquivo PDF e baixa direto, sem abrir a janela de impressão"
                 class="no-print print:hidden px-5 py-2.5 bg-transparent hover:bg-[#00f5a0]/10 text-[#00f5a0] border border-[#00f5a0]/50 font-bold rounded-lg transition-all flex items-center gap-2 text-xs uppercase tracking-wider cursor-pointer">
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none"
                     stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -206,6 +206,36 @@
     </div>
     <!-- BARRA_ACOES_FIM -->
 
+<script>
+    // Salvar PDF: manda o HTML atual ao servidor, que gera o PDF (Edge headless) e baixa direto.
+    window.__baixarPdfSimples = async function (btn) {
+        var rotulo = btn ? btn.innerHTML : '';
+        try {
+            if (btn) { btn.disabled = true; btn.style.opacity = '0.6'; btn.lastChild.textContent = ' Gerando...'; }
+            var clone = document.documentElement.cloneNode(true);
+            clone.querySelectorAll('script').forEach(function (el) { el.remove(); });
+            var nome = (document.title || 'documento').replace(/[\\/:*?"<>|]+/g, '_').trim();
+            var res = await fetch('/documentos/gerar-pdf', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ html: '<!DOCTYPE html>' + clone.outerHTML, nome: nome })
+            });
+            if (!res.ok) {
+                var det = ''; try { det = (await res.json()).detail || ''; } catch (e) {}
+                throw new Error(det || ('HTTP ' + res.status));
+            }
+            var url = URL.createObjectURL(await res.blob());
+            var a = document.createElement('a');
+            a.href = url; a.download = nome + '.pdf';
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+        } catch (err) {
+            alert('Não foi possível gerar o PDF.\n' + err.message);
+        } finally {
+            if (btn) { btn.disabled = false; btn.style.opacity = ''; btn.innerHTML = rotulo; }
+        }
+    };
+</script>
 <!--slot:corpo-->
 <!--slot:scripts-->
 </body>

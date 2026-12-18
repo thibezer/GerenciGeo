@@ -982,6 +982,25 @@ class PayloadRegistrarImpressao(BaseModel):
     emitido_por: Optional[str] = "Operador"
 
 
+class PayloadGerarPdf(BaseModel):
+    html: str
+    nome: Optional[str] = "documento"
+
+
+@router.post("/documentos/gerar-pdf")
+def post_gerar_pdf(payload: PayloadGerarPdf):
+    """Converte o HTML do documento aberto em PDF (Edge/Chrome headless) e devolve o arquivo."""
+    try:
+        from services.documentacao.pdf_service import html_para_pdf
+        pdf = html_para_pdf(payload.html)
+    except Exception as e:
+        logging.getLogger(__name__).error(f"Erro ao gerar PDF: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Não foi possível gerar o PDF: {e}")
+    nome = re.sub(r"[^\w.\- ]+", "_", payload.nome or "documento").strip() or "documento"
+    return Response(content=pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{nome}.pdf"'})
+
+
 @router.get("/levantamentos/{id}/matriculas/{matricula_id}/documentos/status-controle")
 def get_status_controle_documentos(id: int, matricula_id: int):
     """Retorna o status de impressão e integridade (atualizado vs. desatualizado vs. nunca impresso) por matrícula."""

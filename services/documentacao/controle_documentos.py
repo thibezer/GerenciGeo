@@ -615,9 +615,7 @@ def _construir_script_controle(
     }}
   }}
 
-  window.__gerencigeoImprimir = async function () {{
-    if (imprimindo) return;
-    imprimindo = true;
+  async function registrarEmissao() {{
     try {{
       if (!registradoNestaAba && META.levId && META.matriculaId) {{
         var url = '/levantamentos/' + META.levId + '/matriculas/' + META.matriculaId + '/documentos/registrar-impressao';
@@ -644,9 +642,26 @@ def _construir_script_controle(
       }}
     }} catch (err) {{
       console.warn('Falha ao registrar impressão:', err);
-    }} finally {{
+    }}
+  }}
+
+  window.__gerencigeoImprimir = async function () {{
+    if (imprimindo) return;
+    imprimindo = true;
+    try {{ await registrarEmissao(); }} finally {{
       imprimindo = false;
       window.print();
+    }}
+  }};
+
+  window.__gerencigeoSalvarPdf = async function (btn) {{
+    if (imprimindo) return;
+    imprimindo = true;
+    try {{
+      await registrarEmissao();
+      await window.__baixarPdfSimples(btn);
+    }} finally {{
+      imprimindo = false;
     }}
   }};
 
@@ -656,7 +671,7 @@ def _construir_script_controle(
 
   document.addEventListener('DOMContentLoaded', function () {{
     montarBadgeInicial();
-    document.querySelectorAll('button[onclick*="window.print"]').forEach(function (btn) {{
+    document.querySelectorAll('button[onclick*="window.print"]:not([data-acao-salvar-pdf])').forEach(function (btn) {{
       btn.removeAttribute('onclick');
       btn.addEventListener('click', function (e) {{
         e.preventDefault();
@@ -666,7 +681,7 @@ def _construir_script_controle(
   }});
   if (document.readyState !== 'loading') {{
     montarBadgeInicial();
-    document.querySelectorAll('button[onclick*="window.print"]').forEach(function (btn) {{
+    document.querySelectorAll('button[onclick*="window.print"]:not([data-acao-salvar-pdf])').forEach(function (btn) {{
       btn.removeAttribute('onclick');
       btn.addEventListener('click', function (e) {{
         e.preventDefault();
