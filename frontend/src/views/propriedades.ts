@@ -446,7 +446,7 @@ export const propriedadesRoute: RouteDef = {
                    </div>
 
                    <!-- Tabela de Matrículas (com agrupamento por Gleba Unificada) -->
-                   <div class="rounded border border-white/5 overflow-hidden">
+                   <div class="rounded border border-white/5 overflow-x-auto">
                       <table class="w-full text-left text-xs border-collapse">
                          <thead>
                             <tr class="bg-white/[0.02] border-b border-white/5 text-[9px] uppercase tracking-wider font-bold text-white/40">
