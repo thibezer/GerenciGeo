@@ -211,17 +211,17 @@ export const propriedadesRoute: RouteDef = {
                       </div>
                       <div class="col-span-2 sm:col-span-2">
                          <label class="block text-[9px] text-white/50 uppercase font-bold mb-1">CNS do RI (XX.XXX-X)</label>
-                         <input type="text" name="cns_ri" list="lista-cns-ri" inputmode="numeric" maxlength="8" autocomplete="off" class="glass-input w-full text-xs h-[26px] font-mono text-amber-300" placeholder="00.000-0">
+                         <input type="text" name="cns_ri" list="lista-cns-ri" inputmode="numeric" maxlength="8" autocomplete="off" class="glass-input w-full text-xs h-[26px] font-mono" placeholder="00.000-0">
                          <datalist id="lista-cns-ri"></datalist>
                       </div>
                       <div id="ri-municipio-sugestoes" class="col-span-2 sm:col-span-4 hidden text-[10px] space-y-1.5"></div>
                       <div class="col-span-2">
                          <label class="block text-[9px] text-white/50 uppercase font-bold mb-1">Código do CAR</label>
-                         <input type="text" name="codigo_car" class="glass-input w-full text-xs h-[26px] font-mono text-mint-vibrant" placeholder="PR-4128104-58A2...">
+                         <input type="text" name="codigo_car" class="glass-input w-full text-xs h-[26px] font-mono" placeholder="PR-4128104-58A2...">
                       </div>
                       <div class="col-span-2">
                          <label class="block text-[9px] text-white/50 uppercase font-bold mb-1">Código do CCIR</label>
-                         <input type="text" name="codigo_ccir" class="glass-input w-full text-xs h-[26px] font-mono text-blue-400" placeholder="000.000.000.000-0">
+                         <input type="text" name="codigo_ccir" class="glass-input w-full text-xs h-[26px] font-mono" placeholder="000.000.000.000-0">
                       </div>
                    </div>
 
@@ -282,13 +282,13 @@ export const propriedadesRoute: RouteDef = {
                       <!-- Bloco CCIR -->
                       <div class="flex flex-col space-y-1.5">
                          <div class="flex items-center justify-between">
-                            <span class="text-[8.5px] font-mono font-bold text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded border border-blue-500/20 w-max">DOCUMENTO DO CCIR</span>
+                            <span class="text-[8.5px] font-mono font-bold text-mint-vibrant bg-mint-vibrant/10 px-2 py-0.5 rounded border border-mint-vibrant/20 w-max">DOCUMENTO DO CCIR</span>
                          </div>
                          
                          <!-- Área de Upload do CCIR -->
-                         <div class="border border-dashed border-white/10 hover:border-blue-500/40 rounded px-3 py-2 cursor-pointer transition-colors flex flex-row justify-center items-center gap-2.5 group relative" id="dropzone-ccir">
+                         <div class="border border-dashed border-white/10 hover:border-mint-vibrant/40 rounded px-3 py-2 cursor-pointer transition-colors flex flex-row justify-center items-center gap-2.5 group relative" id="dropzone-ccir">
                             <input type="file" id="input-file-ccir" class="hidden" accept=".pdf,.png,.jpg,.jpeg" />
-                            <i data-lucide="upload" class="w-5 h-5 text-white/40 group-hover:text-blue-400 group-hover:scale-110 transition-all shrink-0"></i>
+                            <i data-lucide="upload" class="w-5 h-5 text-white/40 group-hover:text-mint-vibrant group-hover:scale-110 transition-all shrink-0"></i>
                             <div class="text-left">
                               <p class="text-[10px] font-bold text-white/80">Anexar arquivo do CCIR</p>
                             <p class="text-[8px] text-white/30 uppercase mt-0.5">Arraste ou clique para selecionar</p>
@@ -297,11 +297,11 @@ export const propriedadesRoute: RouteDef = {
 
                          <div class="hidden flex items-center justify-between p-2 bg-white/[0.02] border border-white/5 rounded text-xs" id="container-anexo-ccir">
                             <div class="min-w-0 flex-1 flex items-center gap-1.5 pr-2 select-none">
-                               <i data-lucide="file-text" class="w-3.5 h-3.5 text-blue-400 shrink-0"></i>
-                               <span class="truncate font-mono text-[10px] cursor-pointer hover:underline hover:text-blue-400 font-bold" id="txt-anexo-ccir-nome" title="Clique para abrir o documento">Arquivo</span>
+                               <i data-lucide="file-text" class="w-3.5 h-3.5 text-mint-vibrant shrink-0"></i>
+                               <span class="truncate font-mono text-[10px] cursor-pointer hover:underline hover:text-mint-vibrant font-bold" id="txt-anexo-ccir-nome" title="Clique para abrir o documento">Arquivo</span>
                             </div>
                             <div class="flex gap-1 shrink-0">
-                               <button class="text-blue-400 hover:text-white p-1 hover:bg-blue-500/20 rounded transition-all cursor-pointer" id="btn-download-ccir" title="Baixar arquivo">
+                               <button class="text-mint-vibrant hover:text-white p-1 hover:bg-mint-vibrant/20 rounded transition-all cursor-pointer" id="btn-download-ccir" title="Baixar arquivo">
                                   <i data-lucide="download" class="w-3.5 h-3.5"></i>
                                </button>
                                <button class="text-white/40 hover:text-red-400 p-1 hover:bg-red-500/10 rounded transition-all cursor-pointer" id="btn-delete-ccir" title="Excluir CCIR">
@@ -332,7 +332,7 @@ export const propriedadesRoute: RouteDef = {
                       </div>
                       <form id="form-vincular-proprietario" class="grid grid-cols-1 md:grid-cols-[1fr_140px_auto] gap-x-[10px] gap-y-2 items-end">
                          <div class="relative">
-                            <label class="block text-[9px] text-white/40 uppercase font-bold mb-1">Buscar Cliente</label>
+                            <label class="block text-[9px] text-white/50 uppercase font-bold mb-1">Buscar Cliente</label>
                             <input type="text" id="busca-proprietario-cliente" placeholder="Digite nome ou CPF..." class="glass-input w-full text-xs h-[26px] pr-7" autocomplete="off" required>
                             <input type="hidden" id="vinc-cliente-id" required>
                             <div id="lista-vinc-clientes" class="absolute left-0 right-0 mt-1 max-h-36 overflow-y-auto bg-[#0a100d] border border-white/10 rounded shadow-2xl z-50 hidden divide-y divide-white/5">
@@ -340,7 +340,7 @@ export const propriedadesRoute: RouteDef = {
                             </div>
                          </div>
                          <div>
-                            <label class="block text-[9px] text-white/40 uppercase font-bold mb-1">Participação (%)</label>
+                            <label class="block text-[9px] text-white/50 uppercase font-bold mb-1">Participação (%)</label>
                             <input type="number" id="vinc-participacao" min="0.01" max="100" step="0.01" placeholder="Ex: 50.00" required class="glass-input w-full text-xs h-[26px] font-mono">
                          </div>
                          <button type="submit" class="btn-primary h-[26px] text-xs font-bold px-5 cursor-pointer whitespace-nowrap" id="btn-submit-vinc-prop">Vincular</button>
@@ -394,46 +394,46 @@ export const propriedadesRoute: RouteDef = {
                    <div id="wrapper-form-matricula" class="hidden rounded-lg border border-white/10 bg-white/[0.02] p-3 space-y-2">
                       <div class="flex items-center justify-between gap-2">
                          <h5 class="text-[10px] font-bold text-mint-vibrant uppercase tracking-wider leading-none" id="form-matricula-titulo">Cadastrar Gleba / Matrícula</h5>
-                         <button type="button" id="btn-fechar-form-matricula" class="text-[10px] text-white/45 hover:text-white cursor-pointer whitespace-nowrap shrink-0">Recolher</button>
+                         <button type="button" id="btn-fechar-form-matricula" class="text-[10px] text-white/40 hover:text-white cursor-pointer whitespace-nowrap shrink-0">Recolher</button>
                       </div>
                       <form id="form-cadastrar-matricula-prop" class="grid grid-cols-2 md:grid-cols-4 gap-x-[10px] gap-y-2 items-end">
                          <div>
-                            <label class="block text-[9px] text-white/40 uppercase font-bold mb-1">Nº Matrícula *</label>
+                            <label class="block text-[9px] text-white/50 uppercase font-bold mb-1">Nº Matrícula *</label>
                             <input type="text" id="input-new-mat-numero" required placeholder="Ex: 12.345" class="glass-input w-full text-xs h-[26px] font-mono">
                          </div>
                          <div class="col-span-1">
-                            <label class="block text-[9px] text-white/40 uppercase font-bold mb-1">Denominação *</label>
+                            <label class="block text-[9px] text-white/50 uppercase font-bold mb-1">Denominação *</label>
                             <input type="text" id="input-new-mat-denominacao" required placeholder="Ex: Lote 12-A" class="glass-input w-full text-xs h-[26px]">
                          </div>
                          <div>
-                            <label class="block text-[9px] text-white/40 uppercase font-bold mb-1">Área (Ha) *</label>
+                            <label class="block text-[9px] text-white/50 uppercase font-bold mb-1">Área (Ha) *</label>
                             <input type="text" id="input-new-mat-area" required placeholder="Ex: 45,1234" class="glass-input w-full text-xs h-[26px] font-mono">
                          </div>
                          <div>
-                            <label class="block text-[9px] text-white/40 uppercase font-bold mb-1" title="Área exata certificada/calculada no SIGEF (opcional)">Área SIGEF (Ha)</label>
+                            <label class="block text-[9px] text-white/50 uppercase font-bold mb-1" title="Área exata certificada/calculada no SIGEF (opcional)">Área SIGEF (Ha)</label>
                             <input type="text" id="input-new-mat-area-sigef" placeholder="Ex: 45,1289" class="glass-input w-full text-xs h-[26px] font-mono">
                          </div>
                          <div>
-                            <label class="block text-[9px] text-white/40 uppercase font-bold mb-1">Código CCIR</label>
+                            <label class="block text-[9px] text-white/50 uppercase font-bold mb-1">Código CCIR</label>
                             <input type="text" id="input-new-mat-ccir" placeholder="950.082..." class="glass-input w-full text-xs h-[26px] font-mono">
                          </div>
                          <div>
-                            <label class="block text-[9px] text-white/40 uppercase font-bold mb-1">Código ITR / NIRF</label>
+                            <label class="block text-[9px] text-white/50 uppercase font-bold mb-1">Código ITR / NIRF</label>
                             <input type="text" id="input-new-mat-itr" placeholder="1.234.567-8" class="glass-input w-full text-xs h-[26px] font-mono">
                          </div>
                          <div>
-                            <label class="block text-[9px] text-white/40 uppercase font-bold mb-1">Valor ITR (R$)</label>
+                            <label class="block text-[9px] text-white/50 uppercase font-bold mb-1">Valor ITR (R$)</label>
                             <input type="number" step="0.01" id="input-new-mat-valor-itr" placeholder="Ex: 1500.00" class="glass-input w-full text-xs h-[26px] font-mono">
                          </div>
                          <div class="col-span-2">
-                            <label class="block text-[9px] text-white/40 uppercase font-bold mb-1">
+                            <label class="block text-[9px] text-white/50 uppercase font-bold mb-1">
                                SIGEF (UUID do Georreferenciamento)
                                <span id="badge-sigef-compartilhado" class="hidden text-blue-400 normal-case font-semibold ml-1">· Compartilhado no desenho</span>
                             </label>
                             <input type="text" id="input-new-mat-georreferenciamento" placeholder="a5b4c3d2-..." class="glass-input w-full text-xs h-[26px] font-mono">
                          </div>
                          <div class="col-span-2">
-                            <label class="block text-[9px] text-white/40 uppercase font-bold mb-1">Desenho Territorial / Gleba Unificada</label>
+                            <label class="block text-[9px] text-white/50 uppercase font-bold mb-1">Desenho Territorial / Gleba Unificada</label>
                             <select id="select-new-mat-origem-desenho" class="glass-input w-full text-xs h-[26px] bg-[#0c1510] text-white/90">
                                <option value="">Desenho próprio independente (Não unificada)</option>
                             </select>
@@ -588,9 +588,9 @@ export const propriedadesRoute: RouteDef = {
                 data-cns="${escapeHtml(ri.cns)}" data-oficio="${escapeHtml(ri.oficio || '')}"
                 title="Selecionar este RI para a propriedade">
                 <span class="font-semibold">${escapeHtml(ri.oficio || 'RI')}</span>
-                <span class="font-mono text-amber-300/90">${escapeHtml(ri.cns)}</span>
+                <span class="font-mono text-amber-400">${escapeHtml(ri.cns)}</span>
               </button>
-              <button type="button" class="pr-1.5 pl-0.5 py-0.5 text-white/35 hover:text-red-400 cursor-pointer btn-desvincular-ri-chip"
+              <button type="button" class="pr-1.5 pl-0.5 py-0.5 text-white/40 hover:text-red-400 cursor-pointer btn-desvincular-ri-chip"
                 data-cns="${escapeHtml(ri.cns)}" data-mun="${escapeHtml(munItem.municipio)}" data-uf="${escapeHtml(munItem.uf)}"
                 title="Remover vínculo deste CNS com ${escapeHtml(munItem.municipio)}">×</button>
             </span>`;
@@ -618,7 +618,7 @@ export const propriedadesRoute: RouteDef = {
           if (outras.length > 0) {
             const aindaNaoVinculado = !munItem?.ris.some(r => r.cns === cnsDigitado);
             partes.push(`
-              <div class="px-2 py-1 rounded bg-amber-500/10 border border-amber-500/25 text-amber-200/90 flex items-center gap-1.5">
+              <div class="px-2 py-1 rounded bg-amber-500/10 border border-amber-500/25 text-amber-400 flex items-center gap-1.5">
                 <span class="font-mono font-bold">${escapeHtml(cnsDigitado)}</span>
                 <span>(${escapeHtml(cob.oficio || 'RI')}) atende também: <strong>${escapeHtml(outras.join(', '))}</strong>${aindaNaoVinculado && munVal ? ' · será vinculado a este município ao salvar' : ''}</span>
               </div>
@@ -1724,7 +1724,7 @@ export const propriedadesRoute: RouteDef = {
           const btnSemMarca = temLimpo
             ? `<a href="${API_BASE}/matriculas/${m.id}/download-pdf?versao=limpo" target="_blank" class="text-[11px] font-semibold text-mint-vibrant hover:underline transition-colors whitespace-nowrap shrink-0" title="Abrir PDF sem marca d'água">Sem marca</a>`
             : (local
-                ? `<button type="button" onclick="window.limparPdfMatricula(${m.id})" class="text-[11px] font-semibold text-amber-300 hover:text-amber-200 hover:underline transition-colors cursor-pointer whitespace-nowrap shrink-0" title="Remover marca d'água deste PDF">Tirar marca</button>`
+                ? `<button type="button" onclick="window.limparPdfMatricula(${m.id})" class="text-[11px] font-semibold text-amber-400 hover:text-amber-300 hover:underline transition-colors cursor-pointer whitespace-nowrap shrink-0" title="Remover marca d'água deste PDF">Tirar marca</button>`
                 : '');
 
           const btnOriginal = `<a href="${API_BASE}/matriculas/${m.id}/download-pdf?versao=original" target="_blank" class="text-[11px] font-semibold text-white/75 hover:text-white hover:underline transition-colors whitespace-nowrap shrink-0" title="Ver PDF original (${escapeHtml(pdfName)})">Original</a>`;
@@ -1741,7 +1741,7 @@ export const propriedadesRoute: RouteDef = {
        } else {
           pdfHtml = `
              <div class="flex items-center justify-center">
-                <button type="button" onclick="document.getElementById('input-pdf-mat-${m.id}').click()" class="text-[11px] font-semibold text-white/45 hover:text-mint-vibrant hover:underline transition-colors cursor-pointer whitespace-nowrap shrink-0" title="Enviar Certidão PDF (gera automaticamente versão sem marca d'água)">
+                <button type="button" onclick="document.getElementById('input-pdf-mat-${m.id}').click()" class="text-[11px] font-semibold text-white/40 hover:text-mint-vibrant hover:underline transition-colors cursor-pointer whitespace-nowrap shrink-0" title="Enviar Certidão PDF (gera automaticamente versão sem marca d'água)">
                    Certidão
                 </button>
                 <input type="file" id="input-pdf-mat-${m.id}" class="hidden" accept=".pdf" onchange="window.uploadPdfMatricula(event, ${m.id})" />
@@ -1757,15 +1757,15 @@ export const propriedadesRoute: RouteDef = {
 
        const btnMemorialSigef = temMemorialSigef
          ? `<div class="inline-flex items-center gap-0.5 whitespace-nowrap shrink-0">
-              <a href="${API_BASE}/matriculas/${m.id}/sigef/memorial" target="_blank" class="text-[11px] font-semibold text-sky-300 hover:text-sky-200 hover:underline transition-colors whitespace-nowrap shrink-0" title="Abrir Memorial Descritivo Oficial (SIGEF)">
+              <a href="${API_BASE}/matriculas/${m.id}/sigef/memorial" target="_blank" class="text-[11px] font-semibold text-mint-vibrant hover:text-mint-vibrant/80 hover:underline transition-colors whitespace-nowrap shrink-0" title="Abrir Memorial Descritivo Oficial (SIGEF)">
                  Memorial
               </a>
-              <button type="button" onclick="window.excluirDocSigefMatricula(${m.id}, 'memorial')" class="text-white/35 hover:text-red-400 p-0.5 cursor-pointer shrink-0" title="Remover Memorial SIGEF">
+              <button type="button" onclick="window.excluirDocSigefMatricula(${m.id}, 'memorial')" class="text-white/40 hover:text-red-400 p-0.5 cursor-pointer shrink-0" title="Remover Memorial SIGEF">
                  <i data-lucide="trash-2" class="w-3 h-3"></i>
               </button>
             </div>`
          : (!emGlebaUnificada ? `<div class="inline-flex items-center shrink-0">
-              <button type="button" onclick="document.getElementById('input-memorial-sigef-${m.id}').click()" class="text-[11px] font-semibold text-white/40 hover:text-sky-300 hover:underline transition-colors cursor-pointer whitespace-nowrap shrink-0" title="Anexar Memorial Descritivo Oficial (SIGEF)">
+              <button type="button" onclick="document.getElementById('input-memorial-sigef-${m.id}').click()" class="text-[11px] font-semibold text-white/40 hover:text-mint-vibrant hover:underline transition-colors cursor-pointer whitespace-nowrap shrink-0" title="Anexar Memorial Descritivo Oficial (SIGEF)">
                  Memorial
               </button>
               <input type="file" id="input-memorial-sigef-${m.id}" class="hidden" accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff" onchange="window.uploadDocSigefMatricula(event, ${m.id}, 'memorial')" />
@@ -1773,15 +1773,15 @@ export const propriedadesRoute: RouteDef = {
 
        const btnMapaSigef = temMapaSigef
          ? `<div class="inline-flex items-center gap-0.5 whitespace-nowrap shrink-0">
-              <a href="${API_BASE}/matriculas/${m.id}/sigef/mapa" target="_blank" class="text-[11px] font-semibold text-purple-300 hover:text-purple-200 hover:underline transition-colors whitespace-nowrap shrink-0" title="Abrir Mapa / Planta Oficial (SIGEF)">
+              <a href="${API_BASE}/matriculas/${m.id}/sigef/mapa" target="_blank" class="text-[11px] font-semibold text-mint-vibrant hover:text-mint-vibrant/80 hover:underline transition-colors whitespace-nowrap shrink-0" title="Abrir Mapa / Planta Oficial (SIGEF)">
                  Mapa
               </a>
-              <button type="button" onclick="window.excluirDocSigefMatricula(${m.id}, 'mapa')" class="text-white/35 hover:text-red-400 p-0.5 cursor-pointer shrink-0" title="Remover Mapa SIGEF">
+              <button type="button" onclick="window.excluirDocSigefMatricula(${m.id}, 'mapa')" class="text-white/40 hover:text-red-400 p-0.5 cursor-pointer shrink-0" title="Remover Mapa SIGEF">
                  <i data-lucide="trash-2" class="w-3 h-3"></i>
               </button>
             </div>`
          : (!emGlebaUnificada ? `<div class="inline-flex items-center shrink-0">
-              <button type="button" onclick="document.getElementById('input-mapa-sigef-${m.id}').click()" class="text-[11px] font-semibold text-white/40 hover:text-purple-300 hover:underline transition-colors cursor-pointer whitespace-nowrap shrink-0" title="Anexar Mapa / Planta Oficial (SIGEF)">
+              <button type="button" onclick="document.getElementById('input-mapa-sigef-${m.id}').click()" class="text-[11px] font-semibold text-white/40 hover:text-mint-vibrant hover:underline transition-colors cursor-pointer whitespace-nowrap shrink-0" title="Anexar Mapa / Planta Oficial (SIGEF)">
                  Mapa
               </button>
               <input type="file" id="input-mapa-sigef-${m.id}" class="hidden" accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff" onchange="window.uploadDocSigefMatricula(event, ${m.id}, 'mapa')" />
@@ -1810,7 +1810,7 @@ export const propriedadesRoute: RouteDef = {
           : (!emGlebaUnificada && m.area_sigef_ha != null && m.area_sigef_ha !== '' && Number(m.area_sigef_ha) > 0 ? Number(m.area_sigef_ha) : null);
        const codSigefExib = m.georreferenciamento || m.desenho_codigo_sigef || '';
 
-       const classeIndent = emGlebaUnificada ? 'border-l-2 border-l-blue-400/40 bg-blue-500/[0.015]' : '';
+       const classeIndent = emGlebaUnificada ? 'border-l-2 border-l-blue-500/40 bg-blue-500/[0.015]' : '';
 
        return `
           <tr class="hover:bg-white/[0.02] border-b border-white/5 text-xs text-white/80 ${classeIndent}">
@@ -1823,8 +1823,8 @@ export const propriedadesRoute: RouteDef = {
                 ${areaSigefExib != null ? `<span class="block text-[9px] font-normal text-mint-vibrant" title="Área exata vinda do SIGEF">SIGEF: ${areaSigefExib.toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })} ha</span>` : ''}
              </td>
              <td class="px-3 py-1.5 text-[10px] leading-snug text-white/60 whitespace-nowrap">
-                <span class="block"><span class="text-white/35">CCIR</span> <span class="text-white/75 tabular-nums">${displayCcir}</span></span>
-                <span class="block"><span class="text-white/35">ITR</span> <span class="text-white/75 tabular-nums">${escapeHtml(m.itr) || 'N/A'}</span>${m.valor_itr ? ` <span class="text-white/40">(R$ ${m.valor_itr.toLocaleString('pt-BR', {minimumFractionDigits: 2})})</span>` : ''}${!emGlebaUnificada ? ` <span class="mx-1 text-white/20">•</span> <span class="${codSigefExib ? 'text-mint-vibrant' : 'text-white/35'}" title="${escapeHtml(codSigefExib)}">SIGEF: ${codSigefExib ? 'Sim' : 'Não'}</span>` : ''}</span>
+                <span class="block"><span class="text-white/40">CCIR</span> <span class="text-white/75 tabular-nums">${displayCcir}</span></span>
+                <span class="block"><span class="text-white/40">ITR</span> <span class="text-white/75 tabular-nums">${escapeHtml(m.itr) || 'N/A'}</span>${m.valor_itr ? ` <span class="text-white/40">(R$ ${m.valor_itr.toLocaleString('pt-BR', {minimumFractionDigits: 2})})</span>` : ''}${!emGlebaUnificada ? ` <span class="mx-1 text-white/20">•</span> <span class="${codSigefExib ? 'text-mint-vibrant' : 'text-white/40'}" title="${escapeHtml(codSigefExib)}">SIGEF: ${codSigefExib ? 'Sim' : 'Não'}</span>` : ''}</span>
              </td>
              <td class="px-3 py-1.5 text-center">${docsHtml}</td>
              <td class="px-3 py-1.5 text-right">
@@ -2036,50 +2036,50 @@ export const propriedadesRoute: RouteDef = {
 
              const uuidResumo = codSigef
                 ? `<button type="button" class="btn-copiar-uuid-gleba inline-flex items-center gap-1 text-[10px] font-mono text-white/60 hover:text-mint-vibrant cursor-pointer whitespace-nowrap" data-uuid="${escapeHtml(codSigef)}" title="Copiar Código SIGEF: ${escapeHtml(codSigef)}"><i data-lucide="copy" class="w-2.5 h-2.5"></i> ${escapeHtml(codSigef.slice(0, 8))}…</button>`
-                : `<span class="text-[10px] text-white/35 italic">Sem UUID SIGEF</span>`;
+                : `<span class="text-[10px] text-white/40 italic">Sem UUID SIGEF</span>`;
 
              const docsDesenhoHtml = local ? `
                 <div class="flex items-center gap-2.5 text-[10px] whitespace-nowrap shrink-0">
                    ${temMem
-                      ? `<span class="inline-flex items-center gap-1"><a href="${API_BASE}/desenhos/${did}/sigef/memorial" target="_blank" class="text-sky-300 hover:underline font-semibold">Memorial</a><button type="button" class="btn-del-doc-desenho text-white/40 hover:text-red-400 cursor-pointer" data-did="${did}" data-tipo="memorial" title="Remover Memorial"><i data-lucide="trash-2" class="w-3 h-3"></i></button></span>`
-                      : `<label class="text-white/45 hover:text-sky-300 cursor-pointer font-semibold whitespace-nowrap">+ Memorial<input type="file" class="hidden inp-doc-desenho" data-did="${did}" data-tipo="memorial" accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff" /></label>`
+                      ? `<span class="inline-flex items-center gap-1"><a href="${API_BASE}/desenhos/${did}/sigef/memorial" target="_blank" class="text-mint-vibrant hover:underline font-semibold">Memorial</a><button type="button" class="btn-del-doc-desenho text-white/40 hover:text-red-400 cursor-pointer" data-did="${did}" data-tipo="memorial" title="Remover Memorial"><i data-lucide="trash-2" class="w-3 h-3"></i></button></span>`
+                      : `<label class="text-white/40 hover:text-mint-vibrant cursor-pointer font-semibold whitespace-nowrap">+ Memorial<input type="file" class="hidden inp-doc-desenho" data-did="${did}" data-tipo="memorial" accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff" /></label>`
                    }
                    ${temMap
-                      ? `<span class="inline-flex items-center gap-1"><a href="${API_BASE}/desenhos/${did}/sigef/mapa" target="_blank" class="text-purple-300 hover:underline font-semibold">Mapa</a><button type="button" class="btn-del-doc-desenho text-white/40 hover:text-red-400 cursor-pointer" data-did="${did}" data-tipo="mapa" title="Remover Mapa"><i data-lucide="trash-2" class="w-3 h-3"></i></button></span>`
-                      : `<label class="text-white/45 hover:text-purple-300 cursor-pointer font-semibold whitespace-nowrap">+ Mapa<input type="file" class="hidden inp-doc-desenho" data-did="${did}" data-tipo="mapa" accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff" /></label>`
+                      ? `<span class="inline-flex items-center gap-1"><a href="${API_BASE}/desenhos/${did}/sigef/mapa" target="_blank" class="text-mint-vibrant hover:underline font-semibold">Mapa</a><button type="button" class="btn-del-doc-desenho text-white/40 hover:text-red-400 cursor-pointer" data-did="${did}" data-tipo="mapa" title="Remover Mapa"><i data-lucide="trash-2" class="w-3 h-3"></i></button></span>`
+                      : `<label class="text-white/40 hover:text-mint-vibrant cursor-pointer font-semibold whitespace-nowrap">+ Mapa<input type="file" class="hidden inp-doc-desenho" data-did="${did}" data-tipo="mapa" accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff" /></label>`
                    }
                 </div>
              ` : '';
 
              htmlFinal += `
-                <tr class="bg-blue-500/[0.08] border-b border-blue-400/20">
+                <tr class="bg-blue-500/[0.08] border-b border-blue-500/20">
                    <td colspan="5" class="px-3 py-2">
                       <div class="flex items-center justify-between gap-3">
                          <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
-                            <span class="text-[11px] font-bold text-blue-300 whitespace-nowrap">🔗 ${nomeDes}</span>
-                            <span class="px-1.5 py-0.5 rounded bg-blue-400/15 text-blue-200 text-[9px] font-bold whitespace-nowrap">${grupo.length} matrículas</span>
+                            <span class="text-[11px] font-bold text-blue-400 whitespace-nowrap">🔗 ${nomeDes}</span>
+                            <span class="px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-400 text-[9px] font-bold whitespace-nowrap">${grupo.length} matrículas</span>
                             ${areaSigefDisplay ? `<span class="text-[10px] text-mint-vibrant font-semibold tabular-nums whitespace-nowrap">SIGEF: ${areaSigefDisplay}</span>` : ''}
                             <span class="text-white/20">•</span>
                             ${uuidResumo}
                          </div>
                          <div class="flex items-center gap-3 shrink-0">
                             ${docsDesenhoHtml}
-                            <button type="button" class="btn-toggle-editar-gleba px-2 py-0.5 rounded border border-blue-400/30 bg-blue-500/15 hover:bg-blue-500/25 text-[10px] font-bold text-blue-200 cursor-pointer whitespace-nowrap shrink-0" data-did="${did}">
+                            <button type="button" class="btn-toggle-editar-gleba px-2 py-0.5 rounded border border-blue-500/30 bg-blue-500/15 hover:bg-blue-500/25 text-[10px] font-bold text-blue-400 cursor-pointer whitespace-nowrap shrink-0" data-did="${did}">
                                Editar Gleba
                             </button>
                          </div>
                       </div>
                    </td>
                 </tr>
-                <tr class="row-edit-gleba hidden bg-blue-500/[0.04] border-b border-blue-400/20" data-did="${did}">
+                <tr class="row-edit-gleba hidden bg-blue-500/[0.04] border-b border-blue-500/20" data-did="${did}">
                    <td colspan="5" class="px-3 py-2.5">
                       <div class="grid grid-cols-1 md:grid-cols-6 gap-2 items-end">
                          <div class="md:col-span-3">
-                            <label class="block text-[9px] text-white/45 uppercase font-bold mb-1">Código SIGEF (UUID da Gleba)</label>
+                            <label class="block text-[9px] text-white/50 uppercase font-bold mb-1">Código SIGEF (UUID da Gleba)</label>
                             <input type="text" class="inp-des-codigo-sigef glass-input w-full text-xs h-[26px] font-mono" data-did="${did}" value="${escapeHtml(codSigef)}" placeholder="a5b4c3d2-...">
                          </div>
                          <div class="md:col-span-1">
-                            <label class="block text-[9px] text-white/45 uppercase font-bold mb-1">Área SIGEF (Ha)</label>
+                            <label class="block text-[9px] text-white/50 uppercase font-bold mb-1">Área SIGEF (Ha)</label>
                             <input type="text" class="inp-des-area-sigef glass-input w-full text-xs h-[26px] font-mono" data-did="${did}" value="${escapeHtml(areaSigefStr)}" placeholder="Ex: 278,3000">
                          </div>
                          <div class="md:col-span-2 flex items-center justify-end gap-1.5">
@@ -2098,7 +2098,7 @@ export const propriedadesRoute: RouteDef = {
              if (gruposUnificados.length > 0) {
                 htmlFinal += `
                    <tr class="bg-white/[0.03] border-b border-white/10">
-                      <td colspan="5" class="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white/45">
+                      <td colspan="5" class="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white/40">
                          Matrículas Individuais (${individuais.length})
                       </td>
                    </tr>
@@ -2710,19 +2710,19 @@ export const propriedadesRoute: RouteDef = {
 
        dropzone.addEventListener('dragover', (e) => {
           e.preventDefault();
-          const hoverClass = tipo === 'car' ? 'border-mint-vibrant' : 'border-blue-500';
+          const hoverClass = 'border-mint-vibrant';
           dropzone.classList.add(hoverClass);
        });
 
        dropzone.addEventListener('dragleave', (e) => {
           e.preventDefault();
-          const hoverClass = tipo === 'car' ? 'border-mint-vibrant' : 'border-blue-500';
+          const hoverClass = 'border-mint-vibrant';
           dropzone.classList.remove(hoverClass);
        });
 
        dropzone.addEventListener('drop', (e) => {
           e.preventDefault();
-          const hoverClass = tipo === 'car' ? 'border-mint-vibrant' : 'border-blue-500';
+          const hoverClass = 'border-mint-vibrant';
           dropzone.classList.remove(hoverClass);
           if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
              processarUpload(e.dataTransfer.files[0]);
