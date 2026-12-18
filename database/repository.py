@@ -65,12 +65,6 @@ class PendenciaRepo(GenericRepo):
         query = "UPDATE pendencias SET status = ? WHERE id = ?"
         return execute_query(query, params=(status, item_id), fetch_all=False, commit=True)
 
-    def get_pendentes(self, limit=10):
-        query = """SELECT * FROM pendencias WHERE status = 'PENDENTE' 
-                   ORDER BY CASE prioridade WHEN 'ALTA' THEN 1 WHEN 'MEDIA' THEN 2 ELSE 3 END ASC, 
-                            data_criacao DESC LIMIT ?"""
-        return [dict(r) for r in execute_query(query, params=(limit,), fetch_all=True)]
-
 
 class CcirCadastroRepo(GenericRepo):
     def __init__(self):

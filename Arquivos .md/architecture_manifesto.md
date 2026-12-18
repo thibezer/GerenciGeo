@@ -303,7 +303,7 @@ CREATE TABLE IF NOT EXISTS segmentos (
     FOREIGN KEY (confrontante_id) REFERENCES confrontantes(id) ON DELETE SET NULL
 );
 
--- 14. pendencias (Action Center de Auditoria e Qualidade)
+-- 14. pendencias (Agenda de tarefas)
 CREATE TABLE IF NOT EXISTS pendencias (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     levantamento_id INTEGER NOT NULL,
@@ -341,7 +341,7 @@ A esteira digital converte os dados brutos recebidos em campo de forma determin�
 ### 3.1 RPA de Conversão GNSS Hi-Target (`ConvertRinex.exe`)
 Orquestrado por `converterrinex.py` no ambiente local do Windows, realiza a conversão automática de binários `.GNS` de receptores de campo para o padrão textual internacional RINEX [44, 46].
 
-1.  **Filtro Filesize QC:** Arquivos de tamanho inferior a **50KB** (51.200 bytes) são classificados imediatamente como falhos ou insuficientes (tempo de rastreio nulo), abortando o RPA, gravando o log com status `sucesso = 0` na tabela `historico_rinex` e enviando um alerta crítico ao Action Center [45, 46].
+1.  **Filtro Filesize QC:** Arquivos de tamanho inferior a **50KB** (51.200 bytes) são classificados imediatamente como falhos ou insuficientes (tempo de rastreio nulo), abortando o RPA, gravando o log com status `sucesso = 0` na tabela `historico_rinex` [45, 46].
 2.  **Fila com Debounce em Lote (`DebouncedHGOConverter`):** Arquivos enviados simultaneamente são acumulados por **4.0 segundos** antes do disparo do robô [46, 82]. Isso previne a abertura de múltiplas janelas concorrentes do HGO e conflitos de foco no Windows OS [46].
 3.  **Trava Thread-Safe (`hgo_global_execution_lock`):** Uma trava mútua baseada em `threading.Lock()` blinda o pywinauto contra colisões de execução [46].
 4.  **Clipboard de Baixo Nível (`set_clipboard_text`):** Caminhos longos de rede são inseridos na área de transferência usando a WinAPI nativa (`user32.dll` e `kernel32.dll` via `ctypes`) em formato Unicode, evitando quebras de aspas ou limites de tamanho de comandos de console [46].

@@ -1,10 +1,9 @@
 """
-routes/dashboard.py — Status, logs, alertas e estatísticas gerais do sistema
+routes/dashboard.py — Status, logs e estatísticas gerais do sistema
 """
 import logging
 from fastapi import APIRouter, HTTPException
-from database.repository import HistoricoRinexRepo, PendenciaRepo
-from services.processamento.triagem_inteligente import gerar_alertas_integridade
+from database.repository import HistoricoRinexRepo
 from database.connection import execute_query
 
 router = APIRouter(tags=["Dashboard & Status"])
@@ -57,36 +56,6 @@ def delete_history_item(item_id: int):
     except Exception as e:
         logging.getLogger(__name__).error(f"Erro ao deletar item do histórico id={item_id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail="Erro ao remover registro do histórico.")
-
-@router.get("/dashboard/alerts")
-def get_alerts():
-    try:
-        repo = PendenciaRepo()
-        pendencias = repo.get_pendentes(limit=10)
-
-        manuais = []
-        for p in pendencias:
-            prioridade = p.get('prioridade', 'MEDIA') or 'MEDIA'
-            manuais.append({
-                "id": p['id'],
-                "tipo": "MANUAL",
-                "prioridade": prioridade,
-                "icone": "check-square",
-                "titulo": p['titulo'],
-                "mensagem": p.get('descricao') or f"Tarefa ({prioridade})",
-                "acao": {
-                    "tipo": "concluir",
-                    "id": p['id'],
-                    "rotulo": "Concluir"
-                },
-                "original": p
-            })
-
-        automaticos = gerar_alertas_integridade()
-        return {"alerts": manuais + automaticos}
-    except Exception as e:
-        logging.getLogger(__name__).error(f"Erro ao buscar alertas do dashboard: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Erro ao gerar alertas do dashboard.")
 
 @router.get("/dashboard/matriculas-geometrias")
 def get_dashboard_matriculas_geometrias():

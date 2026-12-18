@@ -16,7 +16,6 @@ RewriteRule ^auth/register$ api.php?__route=/auth/register [QSA,L]
 RewriteRule ^auth/logout$ api.php?__route=/auth/logout [QSA,L]
 RewriteRule ^nuvem/login$ api.php?__route=/nuvem/login [QSA,L]
 RewriteRule ^nuvem/realtime/status$ api.php?__route=/nuvem/realtime/status [QSA,L]
-RewriteRule ^dashboard/alerts$ api.php?action=alerts [QSA,L]
 RewriteRule ^dashboard/matriculas-geometrias$ api.php?action=matriculas-geometrias [QSA,L]
 
 # Roteamento das chamadas REST da API para o api.php

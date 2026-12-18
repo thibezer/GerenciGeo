@@ -181,19 +181,6 @@ class TestSeparacaoMarcoBase(unittest.TestCase):
         sug = client.get(f"/levantamentos/{self.lev_id}/pontos-sugeridos").json()["sugestoes"]
         self.assertEqual(sug["P"]["codigo_sugerido"], "MBT-P-0009", "Código dado pelo painel tem de contar como usado")
 
-    def test_triagem_sinaliza_marco_usado_como_base(self):
-        from services.processamento.triagem_inteligente import gerar_alertas_integridade
-
-        base_legada = self._inserir_ponto("mcbase", "M", 247810.762, 7389903.616, status="CORRIGIDO")
-        self._inserir_ponto("XYZ-P-0003", "P", 247800.0, 7389900.0, ponto_base_id=base_legada)
-        self._inserir_ponto("XYZ-M-0009", "M", 247700.0, 7389800.0)
-
-        alertas = [
-            a for a in gerar_alertas_integridade()
-            if "Gravada(s) como Marco" in a["titulo"] and a["acao"]["levantamento_id"] == self.lev_id
-        ]
-        self.assertEqual(len(alertas), 1)
-        self.assertTrue(alertas[0]["titulo"].startswith("1 "), "Só o marco usado como base deve ser sinalizado")
 
 
 if __name__ == "__main__":

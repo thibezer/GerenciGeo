@@ -75,12 +75,10 @@
       "texto": "📊 Dashboard (#dashboard)",
       "filhos": [
         "n10",
-        "n13",
-        "n16",
         "n19"
       ],
       "cor": "#3b82f6",
-      "nota": "Panorama Operacional. Rota padrão. Exibe status da API (#api-status), mapa Leaflet e Action Center.",
+      "nota": "Panorama Operacional. Rota padrão. Exibe status da API (#api-status), e mapa Leaflet.",
       "tags": [
         "online",
         "local"
@@ -104,44 +102,6 @@
       "texto": "Popups do Mapa",
       "cor": "#3b82f6",
       "nota": "Popup Imóvel Local (Nome, Matrícula, Área CCIR, Local, Baixar Shapefile .ZIP) | Popup SIGEF (Código, Área, Matrícula, ART, Baixar Shapefile .ZIP, Ver no SIGEF Oficial)"
-    },
-    "n13": {
-      "texto": "Action Center Híbrido",
-      "filhos": [
-        "n14",
-        "n15"
-      ],
-      "cor": "#3b82f6",
-      "icone": "⚡"
-    },
-    "n14": {
-      "texto": "Aba Auditoria (#painel-alertas)",
-      "cor": "#3b82f6",
-      "nota": "Filtros: TODOS, CRITICO, ALERTA, MANUAL | Recarregar alertas | Cards com Concluir/Excluir tarefa manual ou Ir para Levantamento (grava gerencigeo_focus_levantamento) | Link Ver Agenda (#pendencias)"
-    },
-    "n15": {
-      "texto": "Aba Ações Rápidas",
-      "cor": "#3b82f6",
-      "nota": "Atalhos: Levantamentos, Clientes, Propriedades, Nuvem Hub (#modal-nuvem-sync), Organizador HGO, Banco CCIR"
-    },
-    "n16": {
-      "texto": "Modal Nova Tarefa (#modal-nova-tarefa-rapida)",
-      "filhos": [
-        "n17",
-        "n18"
-      ],
-      "cor": "#3b82f6",
-      "icone": "📌"
-    },
-    "n17": {
-      "texto": "Campos",
-      "cor": "#3b82f6",
-      "nota": "Título da Tarefa * (#input-nova-tarefa-titulo, text) | Prioridade (#select-nova-tarefa-prioridade: ALTA/MEDIA/BAIXA) | Prazo (#input-nova-tarefa-prazo, date) | Descrição (#textarea-nova-tarefa-descricao, textarea)"
-    },
-    "n18": {
-      "texto": "Funções",
-      "cor": "#3b82f6",
-      "nota": "Salvar Tarefa (#btn-salvar-nova-tarefa -> criarPendenciaRapida + recarrega alertas) | Cancelar (#btn-cancelar-nova-tarefa)"
     },
     "n19": {
       "texto": "Modal Parcela SIGEF (#parcel-modal)",
@@ -599,7 +559,7 @@
         "n83"
       ],
       "cor": "#ef4444",
-      "nota": "Agenda de tarefas operacionais. Acessível via #pendencias e Action Center do Dashboard.",
+      "nota": "Agenda de tarefas operacionais. Acessível via #pendencias.",
       "tags": [
         "online",
         "local"
