@@ -174,7 +174,7 @@
     "n8": {
       "texto": "Dashboard & Operação",
       "cor": "#a855f7",
-      "nota": "Views: dashboard.ts, pendencias.ts, configuracoes.ts, login.ts e compartilhado.ts (espelhadas no Hub Web).",
+      "nota": "Views: dashboard.ts, configuracoes.ts, login.ts e compartilhado.ts (espelhadas no Hub Web).",
       "icone": "📊",
       "tags": [
         "web",

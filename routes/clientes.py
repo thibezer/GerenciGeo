@@ -18,7 +18,6 @@ from services.gestores.cliente_manager import (
     excluir_documento_cliente,
     importar_identidade_pdf
 )
-from database.repository import PendenciaRepo
 from routes.deps import usuario_da_requisicao
 
 router = APIRouter(tags=["Clientes & Profissionais"])
@@ -26,14 +25,6 @@ router = APIRouter(tags=["Clientes & Profissionais"])
 TAMANHO_MAXIMO_PDF_IDENTIDADE = 20 * 1024 * 1024
 
 # ── Modelos ────────────────────────────────────────────────────────────────────
-
-class PendenciaCreate(BaseModel):
-    titulo: str
-    descricao: str = ""
-    prioridade: str = "MEDIA"
-
-class PendenciaUpdate(BaseModel):
-    status: str
 
 class ClientesLoteDelete(BaseModel):
     cliente_ids: List[int] = Field(default_factory=list)
@@ -114,39 +105,6 @@ class ProfissionalCreate(BaseModel):
     endereco_residencial: Optional[str] = ""
     telefone: Optional[str] = ""
     email: Optional[str] = ""
-
-# ── Pendências ─────────────────────────────────────────────────────────────────
-
-@router.get("/pendencias")
-def get_pendencias():
-    repo = PendenciaRepo()
-    pendencias = repo.get_all()
-    pendencias.sort(key=lambda x: x['data_criacao'], reverse=True)
-    return pendencias
-
-@router.post("/pendencias")
-def create_pendencia(p: PendenciaCreate):
-    repo = PendenciaRepo()
-    repo.insert(p.titulo, p.descricao, "PENDENTE", p.prioridade)
-    return {"message": "Pendência criada com sucesso"}
-
-@router.put("/pendencias/{item_id}")
-def update_pendencia(item_id: int, payload: PendenciaUpdate):
-    repo = PendenciaRepo()
-    repo.update_status(item_id, payload.status)
-    return {"message": "Status atualizado"}
-
-@router.delete("/pendencias/{item_id}")
-def delete_pendencia(item_id: int):
-    repo = PendenciaRepo()
-    repo.delete(item_id)
-    return {"message": "Pendência excluída com sucesso"}
-
-@router.post("/pendencias/{item_id}/concluir")
-def concluir_pendencia(item_id: int):
-    repo = PendenciaRepo()
-    repo.update_status(item_id, "CONCLUIDO")
-    return {"message": "Pendência concluída com sucesso"}
 
 # ── Clientes ──────────────────────────────────────────────────────────────────
 

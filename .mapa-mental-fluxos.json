@@ -15,7 +15,6 @@
         "n64",
         "n71",
         "n79",
-        "n82",
         "n84",
         "n93"
       ]
@@ -552,24 +551,6 @@
       "cor": "#eab308",
       "nota": "Aba Projetos: toggles Só meus pontos / Mostrar terceiros, busca (/), tabela ordenável (Projeto, P, V, M, Pontos, Fora do padrão) | Aba Terceiros: Código, Tipo, Faixas usadas, Pontos | Botão Atualizar | Sem modais.",
       "icone": "📊"
-    },
-    "n82": {
-      "texto": "✅ Pendências (#pendencias)",
-      "filhos": [
-        "n83"
-      ],
-      "cor": "#ef4444",
-      "nota": "Agenda de tarefas operacionais. Acessível via #pendencias.",
-      "tags": [
-        "online",
-        "local"
-      ]
-    },
-    "n83": {
-      "texto": "Filtros, Form Inline & Tabela",
-      "cor": "#ef4444",
-      "nota": "Segmentos: Abertas, Alta prioridade, Concluídas, Todas | Busca (/) | Form inline #form-pendencia: Nova tarefa *, Descrição, Prioridade (BAIXA/MEDIA/ALTA) + Adicionar | Tabela ordenável com Concluir e Excluir | Sem modais.",
-      "icone": "📝"
     },
     "n84": {
       "texto": "⚙️ Configurações (#configuracoes)",

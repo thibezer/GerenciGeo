@@ -4,7 +4,6 @@ import logging
 from datetime import datetime
 from database.connection import DatabaseManager, execute_query
 from services.documentacao.exportacao_service import ExportacaoService
-from database.repository import PendenciaRepo
 
 logger = logging.getLogger(__name__)
 
@@ -54,33 +53,6 @@ from services.seguranca.crypto_service import encrypt_sensitive_data, decrypt_se
 
 class ClienteManager:
     """Gestor de ciclo de vida e operações de domínio sobre Clientes."""
-
-    def verificar_dados_conjuge(self, cliente_id: int):
-        """Verifica se cliente casado possui dados do cônjuge; se não, cria pendência automática."""
-        query = """
-            SELECT p.nome as nome_completo, p.estado_civil, p.nome_conjuge, p.cpf_conjuge 
-            FROM clientes c
-            JOIN pessoas p ON c.pessoa_id = p.id
-            WHERE c.id = ?
-        """
-        cliente = execute_query(query, params=(cliente_id,), fetch_one=True)
-        if not cliente:
-            return
-            
-        cliente = dict(cliente)
-        estado_civil = str(cliente.get('estado_civil', '')).lower()
-        if any(x in estado_civil for x in ['casado', 'uniao estavel', 'união estável']):
-            if not cliente.get('nome_conjuge') or not cliente.get('cpf_conjuge'):
-                titulo = f"Dados Faltantes - Cônjuge: {cliente.get('nome_completo')}"
-                # Verifica se já existe pendência aberta com esse título
-                check_query = "SELECT id FROM pendencias WHERE titulo = ? AND status != 'CONCLUIDO'"
-                if not execute_query(check_query, params=(titulo,), fetch_one=True):
-                    repo = PendenciaRepo()
-                    repo.insert(
-                        titulo=titulo,
-                        descricao=f"O cliente {cliente.get('nome_completo')} está marcado como casado ou em união estável, mas faltam dados do cônjuge para georreferenciamento.",
-                        prioridade="ALTA"
-                    )
 
     def gerar_documento_cliente_workspace(self, cliente_id: int, levantamento_id: int):
         """Redireciona para o WorkspaceManager que gera o DADOS_GERAIS.json unificado."""
@@ -412,14 +384,6 @@ def importar_identidade_pdf(cliente_id: int, file_bytes: bytes, filename: str, u
         return {"error": f"Falha no processamento do PDF: {str(e)}"}
 
 
-def _verificar_conjuge_sem_falhar(cliente_id: int):
-    """A pendência automática é acessória: se falhar, o cadastro já gravado não vira erro para o usuário."""
-    try:
-        ClienteManager().verificar_dados_conjuge(cliente_id)
-    except Exception as e:
-        logger.warning(f"Aviso ao verificar dados do cônjuge do cliente {cliente_id}: {e}")
-
-
 def _vazio_para_none(valor):
     if isinstance(valor, str) and not valor.strip():
         return None
@@ -685,8 +649,6 @@ def cadastrar_cliente(cli_data: dict) -> dict:
 
             conn.commit()
             
-        _verificar_conjuge_sem_falhar(cliente_id)
-
         return {"id": cliente_id, "message": "Cliente cadastrado com sucesso"}
     except Exception as e:
         logger.error(f"Erro no cadastro de cliente: {e}", exc_info=True)
@@ -976,8 +938,6 @@ def atualizar_cliente(cliente_id: int, cli_data: dict) -> dict:
             except Exception as e_ws:
                 logger.warning(f"Aviso ao sincronizar workspace do levantamento {lev['id']}: {e_ws}")
         
-        _verificar_conjuge_sem_falhar(cliente_id)
-
         return {"message": "Cliente atualizado e sincronizado com sucesso"}
     except Exception as e:
         logger.error(f"Erro na atualização do cliente {cliente_id}: {e}", exc_info=True)

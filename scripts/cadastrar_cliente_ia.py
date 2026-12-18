@@ -30,7 +30,6 @@ from services.gestores.cliente_manager import (
     cadastrar_cliente,
     atualizar_cliente,
     salvar_documento_cliente,
-    ClienteManager,
     limpar_documento,
     validar_cpf_cnpj
 )
@@ -850,12 +849,9 @@ def processar_cadastro_ia(
                 })
     doc_info = docs_anexos[0] if docs_anexos else None
 
-    # 4. Verificação de Pendência de Cônjuge para Georreferenciamento
+    # 4. Alerta de dados do cônjuge incompletos (georreferenciamento)
     alerta_conjuge = None
     try:
-        manager = ClienteManager()
-        manager.verificar_dados_conjuge(cliente_id)
-
         row_conj = execute_query(
             "SELECT p.estado_civil, p.nome_conjuge, p.cpf_conjuge FROM clientes c JOIN pessoas p ON c.pessoa_id = p.id WHERE c.id = ?",
             params=(cliente_id,),
@@ -868,7 +864,7 @@ def processar_cadastro_ia(
             if not cpf_conj or not nome_conj:
                 alerta_conjuge = (
                     "⚠️ Cliente qualificado como casado(a) / união estável, mas dados do cônjuge "
-                    "(Nome e CPF) estão incompletos. Uma pendência técnica de georreferenciamento foi aberta."
+                    "(Nome e CPF) estão incompletos."
                 )
     except Exception as ex_conj:
         logger.warning(f"Aviso ao verificar dados de cônjuge: {ex_conj}")

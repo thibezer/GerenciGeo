@@ -21,7 +21,7 @@ RewriteRule ^dashboard/matriculas-geometrias$ api.php?action=matriculas-geometri
 # Roteamento das chamadas REST da API para o api.php
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
-RewriteRule ^(auth|clientes|propriedades|levantamentos|matriculas|pendencias|profissionais|configuracoes|sync|nuvem|proxy|dashboard)(/.*)?$ api.php?__route=/$1$2 [QSA,L]
+RewriteRule ^(auth|clientes|propriedades|levantamentos|matriculas|profissionais|configuracoes|sync|nuvem|proxy|dashboard)(/.*)?$ api.php?__route=/$1$2 [QSA,L]
 
 # Cache Control
 <IfModule mod_headers.c>

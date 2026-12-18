@@ -52,20 +52,6 @@ class HistoricoRinexRepo(GenericRepo):
 
 # Levantar, as classes para MatriculaRepo, LevantamentoRepo e PontoRepo seguem lógica análoga e bulk insert via loop ou execute_many
 
-class PendenciaRepo(GenericRepo):
-    def __init__(self):
-        super().__init__("pendencias")
-
-    def insert(self, titulo, descricao, status="PENDENTE", prioridade="MEDIA"):
-        query = """INSERT INTO pendencias (titulo, descricao, status, prioridade) 
-                   VALUES (?, ?, ?, ?)"""
-        return execute_query(query, params=(titulo, descricao, status, prioridade), fetch_all=False, commit=True)
-
-    def update_status(self, item_id, status):
-        query = "UPDATE pendencias SET status = ? WHERE id = ?"
-        return execute_query(query, params=(status, item_id), fetch_all=False, commit=True)
-
-
 class CcirCadastroRepo(GenericRepo):
     def __init__(self):
         super().__init__("ccir_cadastros")

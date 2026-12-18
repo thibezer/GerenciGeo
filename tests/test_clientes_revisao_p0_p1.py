@@ -6,7 +6,6 @@ Cobre: proteção da API local (CORS/Origin/Host), CNPJ alfanumérico, ausência
 representante legal e usuário real na trilha de acessos.
 """
 import unittest
-from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -15,7 +14,6 @@ from database.connection import DatabaseManager, execute_query
 from database.models import create_tables
 from routes.auth import active_sessions
 from services.gestores.cliente_manager import (
-    ClienteManager,
     atualizar_cliente,
     cadastrar_cliente,
     excluir_cliente,
@@ -246,11 +244,6 @@ class TestAuditoriaDeAlteracoes(RevisaoClientesBase):
         self.assertEqual([(lg["valor_antigo"], lg["valor_novo"]) for lg in logs], [("[CONFIDENCIAL]", "[REMOVIDA]")])
         self.assertNotIn("SenhaAntiga", str(logs))
 
-    def test_falha_na_pendencia_de_conjuge_nao_derruba_cadastro_ja_gravado(self):
-        with patch.object(ClienteManager, "verificar_dados_conjuge", side_effect=RuntimeError("falha na pendência")):
-            res = cadastrar_cliente({"nome_completo": "Casado", "cpf_cnpj": CPF_B, "estado_civil": "Casado(a)"})
-        self.assertNotIn("error", res, res)
-        self.assertTrue(res["id"])
 
 
 class TestExclusaoEUsuario(RevisaoClientesBase):

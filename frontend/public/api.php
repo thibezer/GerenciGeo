@@ -3935,44 +3935,6 @@ if (preg_match('#^/levantamentos(?:/([0-9]+))?(?:/([a-zA-Z0-9_-]+))?$#', $route,
     }
 }
 
-// 5. ROTAS DE PENDÊNCIAS
-if (preg_match('#^/pendencias(?:/([0-9]+))?(?:/([a-zA-Z0-9_-]+))?$#', $route, $matches)) {
-    $penId = isset($matches[1]) && $matches[1] !== '' ? (int)$matches[1] : null;
-    $action = isset($matches[2]) ? $matches[2] : null;
-
-    if ($method === 'GET') {
-        $stmt = $pdo->query("SELECT * FROM pendencias ORDER BY status ASC, prazo ASC, id DESC");
-        jsonResponse($stmt->fetchAll());
-    }
-
-    if ($method === 'POST' && !$penId) {
-        $input = getJsonInput();
-        $stmt = $pdo->prepare("INSERT INTO pendencias (titulo, descricao, prioridade, status, prazo, cliente_id, propriedade_id, levantamento_id) VALUES (?, ?, ?, 'PENDENTE', ?, ?, ?, ?)");
-        $stmt->execute([
-            $input['titulo'] ?? 'Nova Pendência',
-            $input['descricao'] ?? null,
-            $input['prioridade'] ?? 'MEDIA',
-            $input['prazo'] ?? null,
-            $input['cliente_id'] ?? null,
-            $input['propriedade_id'] ?? null,
-            $input['levantamento_id'] ?? null
-        ]);
-        jsonResponse(['id' => (int)$pdo->lastInsertId(), 'message' => 'Pendência criada!'], 201);
-    }
-
-    if ($method === 'POST' && $penId && $action === 'concluir') {
-        $stmt = $pdo->prepare("UPDATE pendencias SET status = 'CONCLUIDO', data_conclusao = CURRENT_TIMESTAMP WHERE id = ?");
-        $stmt->execute([$penId]);
-        jsonResponse(['message' => 'Pendência concluída!']);
-    }
-
-    if ($method === 'DELETE' && $penId) {
-        excluirComLapide($pdo, 'pendencias', (int)$penId);
-        touchCloudSyncTimestamp($pdo);
-        jsonResponse(['message' => 'Pendência excluída!']);
-    }
-}
-
 // 6. ROTAS DE PROFISSIONAIS
 if (preg_match('#^/profissionais(?:/([0-9]+))?$#', $route, $matches)) {
     $profId = isset($matches[1]) && $matches[1] !== '' ? (int)$matches[1] : null;
