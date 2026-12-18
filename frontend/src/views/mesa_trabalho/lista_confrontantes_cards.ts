@@ -49,8 +49,12 @@ export function htmlCard(
        </label>`
     : '';
 
+  const rotuloDispensa = c.mesmo_proprietario ? 'Mesmo proprietário' : (c.dispensa_inferida ? 'Ente público (pelo nome)' : 'Ente público');
+  const dicaDispensa = c.mesmo_proprietario
+    ? 'Dispensada: o confrontante é o próprio proprietário do levantamento. Clique em Exigir se for outra pessoa.'
+    : (c.dispensa_inferida ? 'Dispensada automaticamente pelo nome (via ou curso de água público). Clique em Exigir se este confrontante for particular.' : 'Anuência dispensada (ente público).');
   const blocoStatus = c.dispensada
-    ? `<span class="text-[11px] text-slate-300" title="${c.dispensa_inferida ? 'Dispensada automaticamente pelo nome (via ou curso de água público). Clique em Exigir se este confrontante for particular.' : 'Anuência dispensada (ente público).'}">${c.dispensa_inferida ? 'Ente público (pelo nome)' : 'Ente público'}</span>`
+    ? `<span class="text-[11px] text-slate-300" title="${dicaDispensa}">${rotuloDispensa}</span>`
     : `<label class="inline-flex items-center gap-1.5 min-h-[24px] text-[11px] ${completo ? 'text-emerald-300' : 'text-white/70'} cursor-pointer select-none" title="Anuência assinada (todas as divisas deste confrontante)">
          <input type="checkbox" class="chk-conf-assinada accent-emerald-400 w-4 h-4" data-id="${c.id}" ${parcial ? 'data-parcial="1"' : ''} ${completo ? 'checked' : ''} ${ocupado ? 'disabled' : ''}
                 aria-label="Anuência assinada de ${nome}${parcial ? ` (${c.assinadas} de ${c.qtd_divisas} divisas)` : ''}" />

@@ -11,6 +11,9 @@ e usado para decidir quem entra no lote de anuências.
 Dispensa: vias e cursos d'água públicos (estrada, rodovia, rio...) não têm proprietário particular a
 assinar. Enquanto ninguém decidir o contrário, o nome é usado para inferir `DISPENSADO`; uma linha
 explícita em `anuencias_confrontantes` (inclusive `PENDENTE`, para "exigir anuência") sempre prevalece.
+
+Mesmo proprietário: lote do próprio cliente do levantamento (ex.: as matrículas vizinhas do mesmo dono) não tem
+terceiro a assinar. Vale a mesma regra: dispensa inferida, e a linha explícita (`Exigir`) prevalece.
 """
 
 import re
@@ -62,14 +65,21 @@ def parece_via_publica(nome: Optional[str]) -> bool:
     return bool(m) and m.group(1) in _PREFIXOS_VIA
 
 
-def status_efetivo(status_registrado: Optional[str], nome: Optional[str], qtd_divisas: int, qtd_assinadas: int) -> str:
-    """Status que vale para o confrontante, combinando registro, divisas marcadas e inferência por nome."""
+def status_efetivo(
+    status_registrado: Optional[str],
+    nome: Optional[str],
+    qtd_divisas: int,
+    qtd_assinadas: int,
+    mesmo_proprietario: bool = False,
+) -> str:
+    """Status que vale para o confrontante, combinando registro, divisas marcadas e inferência
+    (nome de via/curso d'água público ou confrontante que é o próprio proprietário do levantamento)."""
     if status_registrado == STATUS_DISPENSADO:
         return STATUS_DISPENSADO
     if qtd_divisas > 0 and qtd_assinadas >= qtd_divisas:
         return STATUS_ASSINADO
     if status_registrado is None:
-        return STATUS_DISPENSADO if parece_ente_publico(nome) else STATUS_PENDENTE
+        return STATUS_DISPENSADO if (mesmo_proprietario or parece_ente_publico(nome)) else STATUS_PENDENTE
     if status_registrado == STATUS_ASSINADO and qtd_divisas > 0:
         # divisas desmarcadas depois do upload: não vale mais como "tudo assinado"
         return STATUS_PENDENTE
@@ -160,11 +170,46 @@ def mapa_status_registrado(cursor, levantamento_id: int) -> dict:
     return {row[0]: row[1] for row in cursor.fetchall()}
 
 
+def _so_digitos(valor: Optional[str]) -> str:
+    return re.sub(r"\D", "", valor or "")
+
+
+def ids_confrontantes_do_proprietario(cursor, levantamento_id: int) -> set:
+    """IDs dos confrontantes do levantamento que são o próprio proprietário (cliente) da propriedade.
+
+    Casa pela pessoa cadastrada ou, se o cadastro foi duplicado, pelo mesmo CPF/CNPJ.
+    """
+    cursor.execute(
+        "SELECT cl.pessoa_id, pe.cpf_cnpj FROM levantamentos l "
+        "JOIN propriedade_clientes pc ON pc.propriedade_id = l.propriedade_id "
+        "JOIN clientes cl ON cl.id = pc.cliente_id "
+        "LEFT JOIN pessoas pe ON pe.id = cl.pessoa_id WHERE l.id = ?",
+        (levantamento_id,),
+    )
+    donos = cursor.fetchall()
+    pessoas_dono = {r[0] for r in donos if r[0] is not None}
+    docs_dono = {_so_digitos(r[1]) for r in donos if len(_so_digitos(r[1])) >= 11}
+    if not pessoas_dono and not docs_dono:
+        return set()
+    cursor.execute(
+        "SELECT c.id, c.pessoa_id, COALESCE(NULLIF(TRIM(c.cpf_cnpj), ''), pe.cpf_cnpj) "
+        "FROM confrontantes c LEFT JOIN pessoas pe ON pe.id = c.pessoa_id WHERE c.levantamento_id = ?",
+        (levantamento_id,),
+    )
+    ids = set()
+    for cid, pessoa_id, doc in cursor.fetchall():
+        doc_limpo = _so_digitos(doc)
+        if (pessoa_id is not None and pessoa_id in pessoas_dono) or (len(doc_limpo) >= 11 and doc_limpo in docs_dono):
+            ids.add(cid)
+    return ids
+
+
 def filtrar_exigem_anuencia(cursor, levantamento_id: int, confrontantes_ids: list) -> list:
-    """Remove da lista os confrontantes com anuência dispensada (vias/cursos d'água públicos), mantendo a ordem."""
+    """Remove da lista os confrontantes com anuência dispensada (vias/cursos d'água públicos ou o próprio proprietário), mantendo a ordem."""
     if not confrontantes_ids:
         return []
     registrados = mapa_status_registrado(cursor, levantamento_id)
+    do_proprietario = ids_confrontantes_do_proprietario(cursor, levantamento_id)
     mantidos = []
     for cid in confrontantes_ids:
         cursor.execute(
@@ -178,6 +223,6 @@ def filtrar_exigem_anuencia(cursor, levantamento_id: int, confrontantes_ids: lis
         if row is None:
             mantidos.append(cid)  # id desconhecido: deixa o gerador individual reportar o erro
             continue
-        if status_efetivo(registrados.get(cid), row[0], row[1], row[2]) != STATUS_DISPENSADO:
+        if status_efetivo(registrados.get(cid), row[0], row[1], row[2], cid in do_proprietario) != STATUS_DISPENSADO:
             mantidos.append(cid)
     return mantidos

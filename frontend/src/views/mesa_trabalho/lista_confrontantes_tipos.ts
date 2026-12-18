@@ -25,6 +25,8 @@ export interface ConfrontanteResumo extends ResumoConfrontante {
   /** Anuência dispensada (via/curso d'água público); `dispensa_inferida` = veio do nome, sem decisão explícita. */
   dispensada?: boolean;
   dispensa_inferida?: boolean;
+  /** Confrontante é o próprio proprietário (cliente) do levantamento: não há terceiro para assinar. */
+  mesmo_proprietario?: boolean;
   status_anuencia?: string;
   /** Posição do confrontante no perímetro (quando o backend informa). */
   ordem_perimetro?: number | null;

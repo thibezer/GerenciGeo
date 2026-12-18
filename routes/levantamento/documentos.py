@@ -16,6 +16,7 @@ from services.documentacao.exportacao_service import ExportacaoService
 from services.gestores.anuencia_status import (
     STATUS_ASSINADO,
     STATUS_DISPENSADO,
+    ids_confrontantes_do_proprietario,
     mapa_status_registrado,
     registrar_termo_assinado,
     status_efetivo,
@@ -818,6 +819,7 @@ def status_cartorio(id: int):
         )
         with DatabaseManager() as conn:
             registrados = mapa_status_registrado(conn.cursor(), id)
+            do_proprietario = ids_confrontantes_do_proprietario(conn.cursor(), id)
 
         conf_total = 0
         conf_assinados = 0
@@ -825,7 +827,7 @@ def status_cartorio(id: int):
         conf_pendentes_nomes = []
 
         for c in confrontantes:
-            status_anu = status_efetivo(registrados.get(c["id"]), c["nome"], c["qtd_divisas"], c["assinadas"])
+            status_anu = status_efetivo(registrados.get(c["id"]), c["nome"], c["qtd_divisas"], c["assinadas"], c["id"] in do_proprietario)
             if status_anu == STATUS_DISPENSADO:
                 conf_dispensados += 1
                 continue

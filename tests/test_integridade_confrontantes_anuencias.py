@@ -65,6 +65,12 @@ class TestStatusEfetivo(unittest.TestCase):
         self.assertEqual(status_efetivo("PENDENTE", "Estrada Municipal", 3, 0), "PENDENTE")
         self.assertEqual(status_efetivo("DISPENSADO", "João", 3, 0), "DISPENSADO")
 
+    def test_mesmo_proprietario_dispensa_mas_registro_explicito_prevalece(self):
+        self.assertEqual(status_efetivo(None, "Lote 223", 2, 0, True), "DISPENSADO")
+        self.assertEqual(status_efetivo(None, "Lote 223", 2, 0, False), "PENDENTE")
+        self.assertEqual(status_efetivo("PENDENTE", "Lote 223", 2, 0, True), "PENDENTE")  # "Exigir"
+        self.assertEqual(status_efetivo("ASSINADO", "Lote 223", 2, 2, True), "ASSINADO")
+
     def test_assinado_exige_todas_as_divisas(self):
         self.assertEqual(status_efetivo(None, "João", 3, 3), "ASSINADO")
         self.assertEqual(status_efetivo(None, "João", 3, 2), "PENDENTE")
@@ -199,6 +205,40 @@ class TestIntegridadeConfrontantesAnuencias(unittest.TestCase):
         est = next(g for g in self._resumo()["confrontantes"] if g["id"] == cid)
         self.assertTrue(est["dispensada"])
         self.assertFalse(est["dispensa_inferida"])
+
+    def _tornar_joao_o_proprietario(self, por_cpf: bool):
+        """Cadastra o cliente do levantamento e aponta o confrontante João para ele (mesma pessoa ou mesmo CPF)."""
+        with DatabaseManager() as conn:
+            c = conn.cursor()
+            c.execute("INSERT INTO pessoas (id, nome, cpf_cnpj) VALUES (900, 'Dono da Fazenda', '188.864.429-04')")
+            c.execute("INSERT INTO clientes (id, pessoa_id, profissional_id) VALUES (900, 900, 100)")
+            c.execute("INSERT INTO propriedade_clientes (propriedade_id, cliente_id, percentual_participacao) VALUES (100, 900, 100)")
+            if por_cpf:  # cadastro duplicado da mesma pessoa: casa pelo CPF
+                c.execute("INSERT INTO pessoas (id, nome, cpf_cnpj) VALUES (901, 'Dono duplicado', '18886442904')")
+                c.execute("UPDATE confrontantes SET pessoa_id = 901 WHERE id = ?", (self.joao["id"],))
+            else:
+                c.execute("UPDATE confrontantes SET pessoa_id = 900 WHERE id = ?", (self.joao["id"],))
+            conn.commit()
+
+    def test_confrontante_que_e_o_proprietario_vem_dispensado(self):
+        for por_cpf in (False, True):
+            with self.subTest(por_cpf=por_cpf):
+                self.setUp()
+                self._tornar_joao_o_proprietario(por_cpf)
+                joao = next(g for g in self._resumo()["confrontantes"] if g["id"] == self.joao["id"])
+                self.assertTrue(joao["dispensada"])
+                self.assertTrue(joao["mesmo_proprietario"])
+                self.assertTrue(joao["dispensa_inferida"])
+                s = self.client.get("/levantamentos/100/documentos/status-cartorio").json()
+                self.assertEqual((s["confrontantes_totais"], s["confrontantes_dispensados"]), (0, 2))
+
+    def test_exigir_prevalece_sobre_mesmo_proprietario(self):
+        self._tornar_joao_o_proprietario(False)
+        r = self.client.post(f"/levantamentos/100/confrontantes/{self.joao['id']}/dispensa-anuencia", json={"dispensada": False})
+        self.assertEqual(r.status_code, 200, r.text)
+        joao = next(g for g in self._resumo()["confrontantes"] if g["id"] == self.joao["id"])
+        self.assertFalse(joao["dispensada"])
+        self.assertEqual(joao["status_anuencia"], "PENDENTE")
 
     def test_dispensa_de_particular_e_confrontante_inexistente(self):
         r = self.client.post(f"/levantamentos/100/confrontantes/{self.joao['id']}/dispensa-anuencia", json={"dispensada": True})

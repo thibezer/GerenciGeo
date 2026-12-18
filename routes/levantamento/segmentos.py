@@ -16,6 +16,7 @@ from routes.deps import verificar_levantamento_arquivado, exigir_vinculos_do_lev
 from services.gestores.anuencia_status import (
     STATUS_DISPENSADO,
     definir_dispensa,
+    ids_confrontantes_do_proprietario,
     mapa_status_registrado,
     sincronizar_assinatura,
     status_efetivo,
@@ -859,6 +860,11 @@ def execute_query_status_anuencias(levantamento_id: int) -> dict:
     with DatabaseManager() as conn:
         return mapa_status_registrado(conn.cursor(), levantamento_id)
 
+
+def execute_query_confrontantes_do_proprietario(levantamento_id: int) -> set:
+    with DatabaseManager() as conn:
+        return ids_confrontantes_do_proprietario(conn.cursor(), levantamento_id)
+
 @router.get("/levantamentos/{id}/matriculas/{matricula_id}/resumo-confrontantes")
 def get_resumo_confrontantes_matricula(id: int, matricula_id: int):
     """
@@ -897,6 +903,7 @@ def get_resumo_confrontantes_matricula(id: int, matricula_id: int):
             return calcular_distancia_elipsoidal_m(r["lat1"], r["lon1"], r["lat2"], r["lon2"])
 
         status_registrado = execute_query_status_anuencias(id)
+        do_proprietario = execute_query_confrontantes_do_proprietario(id)
 
         grupos = {}      # confrontante_id -> resumo
         sem_conf = {"qtd_divisas": 0, "comprimento_m": 0.0, "trechos": []}
@@ -932,9 +939,12 @@ def get_resumo_confrontantes_matricula(id: int, matricula_id: int):
             trecho_atual["comprimento_m"] += d
 
         for g in grupos.values():
-            g["status_anuencia"] = status_efetivo(status_registrado.get(g["id"]), g["nome"], g["qtd_divisas"], g["assinadas"])
+            g["mesmo_proprietario"] = g["id"] in do_proprietario
+            g["status_anuencia"] = status_efetivo(
+                status_registrado.get(g["id"]), g["nome"], g["qtd_divisas"], g["assinadas"], g["mesmo_proprietario"]
+            )
             g["dispensada"] = g["status_anuencia"] == STATUS_DISPENSADO
-            # dispensa sem registro explícito = inferida pelo nome (via/curso d'água público)
+            # dispensa sem registro explícito = inferida (via/curso d'água público pelo nome, ou o próprio proprietário)
             g["dispensa_inferida"] = g["dispensada"] and status_registrado.get(g["id"]) is None
 
         def arredonda(g):
