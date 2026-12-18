@@ -1,8 +1,14 @@
 """Operações geométricas puras sobre polígonos perimetrais (Shoelace, extremo norte, ordenação horária)."""
 
-from typing import Sequence
+import math
+from typing import Optional, Sequence
 
-from services.geodesia.projecoes import calcular_zona_utm_segura, latlon_to_utm
+from services.geodesia.projecoes import (
+    calcular_zona_utm_segura,
+    ecef_to_geodesic,
+    geodesic_to_ecef,
+    latlon_to_utm,
+)
 
 
 def calcular_area_shoelace(
@@ -25,6 +31,43 @@ def calcular_area_shoelace(
 
     area_sinalizada = soma / 2.0
     return area_sinalizada if sinalizada else abs(area_sinalizada)
+
+
+def calcular_area_sgl_m2(
+    pontos_lat_lon_alt: Sequence[tuple[float, float, Optional[float]]],
+) -> float:
+    """
+    Calcula a área (m²) no Sistema Geodésico Local (SGL), conforme o Manual Técnico de
+    Georreferenciamento do INCRA (itens 3.8.1 e 3.8.3) e o memorial descritivo do SIGEF.
+
+    Cada ponto é (lat, lon, alt_elipsoidal) em graus/metros (alt ausente = 0). As coordenadas são
+    convertidas para cartesianas geocêntricas (GRS80), depois para locais (e, n, u) com origem na
+    MÉDIA das coordenadas geocêntricas da parcela, e a área sai pela fórmula de Gauss em (e, n).
+    """
+    n = len(pontos_lat_lon_alt)
+    if n < 3:
+        return 0.0
+
+    ecef = [
+        geodesic_to_ecef(float(lat), float(lon), float(alt) if alt is not None else 0.0)
+        for lat, lon, alt in pontos_lat_lon_alt
+    ]
+    x0 = sum(p[0] for p in ecef) / n
+    y0 = sum(p[1] for p in ecef) / n
+    z0 = sum(p[2] for p in ecef) / n
+
+    lat0, lon0, _ = ecef_to_geodesic(x0, y0, z0)
+    sin_lat, cos_lat = math.sin(math.radians(lat0)), math.cos(math.radians(lat0))
+    sin_lon, cos_lon = math.sin(math.radians(lon0)), math.cos(math.radians(lon0))
+
+    pontos_en = []
+    for x, y, z in ecef:
+        dx, dy, dz = x - x0, y - y0, z - z0
+        e = -sin_lon * dx + cos_lon * dy
+        nn = -sin_lat * cos_lon * dx - sin_lat * sin_lon * dy + cos_lat * dz
+        pontos_en.append((e, nn))
+
+    return calcular_area_shoelace(pontos_en)
 
 
 def encontrar_indice_extremo_norte(pontos: Sequence[dict]) -> int:

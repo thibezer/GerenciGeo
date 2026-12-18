@@ -1,8 +1,12 @@
 import math
 
 from services.geodesia.constantes import LIMITES_ALTIMETRICOS, LIMITES_PLANIMETRICOS
-from services.geodesia.elipsoide import calcular_geodesica_grs80, formatar_azimute_gms
-from services.geodesia.poligono import calcular_area_shoelace
+from services.geodesia.elipsoide import (
+    calcular_distancia_sgl,
+    calcular_geodesica_grs80,
+    formatar_azimute_gms,
+)
+from services.geodesia.poligono import calcular_area_sgl_m2
 from services.geodesia.projecoes import calcular_zona_utm_segura, epsg_utm_sirgas2000, latlon_to_utm
 
 class SigefValidator:
@@ -158,9 +162,13 @@ class SigefValidator:
             dn = next_pt["n"] - curr["n"]
             dh = next_pt["alt"] - curr["alt"]
 
-            # Use strict ellipsoidal geometry (pyproj.Geod with GRS80) instead of planar Euclidean
-            az_forward, _, d_horizontal = calcular_geodesica_grs80(
+            # Azimute geodésico (GRS80) e distância horizontal no SGL, como no memorial do SIGEF
+            az_forward, _, _ = calcular_geodesica_grs80(
                 curr["lat"], curr["lon"], next_pt["lat"], next_pt["lon"]
+            )
+            d_horizontal = calcular_distancia_sgl(
+                curr["lat"], curr["lon"], next_pt["lat"], next_pt["lon"],
+                curr["alt"], next_pt["alt"],
             )
 
             perimetro_total += d_horizontal
@@ -178,8 +186,8 @@ class SigefValidator:
                 "delta_h": dh
             })
 
-        # 3. Cálculo de Área pela Fórmula de Gauss (Shoelace Algorithm)
-        area_m2 = calcular_area_shoelace([(p["e"], p["n"]) for p in pontos_plano])
+        # 3. Área pela fórmula de Gauss em coordenadas locais (SGL), padrão do manual INCRA / SIGEF
+        area_m2 = calcular_area_sgl_m2([(p["lat"], p["lon"], p["alt"]) for p in pontos_plano])
         area_ha = area_m2 / 10000.0
 
         # 3.1. Validação de Autointerssecção

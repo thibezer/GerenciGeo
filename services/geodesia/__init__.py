@@ -25,6 +25,7 @@ from services.geodesia.elipsoide import (
     formatar_azimute_gms,
 )
 from services.geodesia.poligono import (
+    calcular_area_sgl_m2,
     calcular_area_shoelace,
     encontrar_indice_extremo_norte,
     ordenar_perimetro_horario_extremo_norte,
@@ -58,6 +59,7 @@ __all__ = [
     "LIMITES_PLANIMETRICOS",
     "SNAP_TOLERANCIA_METROS",
     "_extrair_coordenadas_metricas",
+    "calcular_area_sgl_m2",
     "calcular_area_shoelace",
     "calcular_delta_ecef_base",
     "calcular_deltas_mm",
