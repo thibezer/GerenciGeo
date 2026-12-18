@@ -124,6 +124,7 @@ export const patchModalShadow = (modalEl: HTMLElement) => {
     :host([body-flush]) .ui-modal__body {
       padding-top: 0 !important;
       padding-bottom: 0 !important;
+      scrollbar-gutter: auto !important;
     }
     .ui-modal__footer {
       padding: var(--ui-modal-footer-py, 6px) var(--modal-pad-x) !important;
