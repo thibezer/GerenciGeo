@@ -66,7 +66,6 @@ function htmlParcela(parcela: ParcelaSigef, permitirImportar: boolean): string {
   const seguro = codigo ? encodeURIComponent(codigo) : '';
   const downloadUrl = seguro ? `https://sigef.incra.gov.br/geo/exportar/parcela/shp/${seguro}/` : '';
   const detalheUrl = seguro ? `https://sigef.incra.gov.br/geo/parcela/detalhe/${seguro}/` : 'https://sigef.incra.gov.br/consultar/parcelas';
-  const situacao = props.situacao_informada || props.status || 'Certificada';
   const area = formatarArea(props.area_hectares ?? props.area_ha ?? props.area);
 
   const acaoImportar = permitirImportar && codigo ? `
@@ -80,7 +79,6 @@ function htmlParcela(parcela: ParcelaSigef, permitirImportar: boolean): string {
     <div style="background:#0f1712; color:#ffffff; padding:12px; margin:-14px -20px; border-radius:10px; font-family:var(--geo-font-sans, sans-serif); line-height:1.4; min-width:230px; border:1px solid rgba(255,255,255,0.15); box-shadow:0 8px 24px rgba(0,0,0,0.6);">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; padding-bottom:5px; border-bottom:1px solid rgba(255, 255, 255, 0.1);">
         <span style="font-weight:700; font-size:11px; color:#00f5a0; text-transform:uppercase; letter-spacing:0.5px;">SIGEF / INCRA</span>
-        <span style="font-size:10px; color:rgba(255, 255, 255, 0.6);">${escapeHtml(situacao)}</span>
       </div>
       <div style="font-weight:700; font-size:12px; margin-bottom:4px; color:#ffffff; word-break:break-word;">${escapeHtml(nome)}</div>
       <div style="font-size:11px; color:rgba(255, 255, 255, 0.7); margin-bottom:2px;">Cód: <span style="font-family:var(--geo-font-mono, monospace); color:#00f5a0;">${escapeHtml(props.codigo_imovel || 'N/A')}</span></div>

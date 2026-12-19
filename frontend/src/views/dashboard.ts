@@ -96,6 +96,12 @@ export const dashboardRoute: RouteDef = {
       overlayPane.style.pointerEvents = 'none';
     }
 
+    // Tooltip e popup sempre acima da camada SIGEF (overlayPane = 650)
+    const tooltipPane = map.getPane('tooltipPane');
+    if (tooltipPane) tooltipPane.style.zIndex = '700';
+    const popupPane = map.getPane('popupPane');
+    if (popupPane) popupPane.style.zIndex = '710';
+
     // Google Satellite Hybrid
     L.tileLayer('https://{s}.google.com/vt/lyrs=s,h&x={x}&y={y}&z={z}', {
       maxZoom: 24,
