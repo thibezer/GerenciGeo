@@ -26,45 +26,45 @@
           </div>
           <h1 class="text-[15px] font-bold tracking-tight sidebar-text whitespace-nowrap">Gerenci<span class="text-mint-vibrant">Geo</span></h1>
         </div>
-        <button id="btn-toggle-sidebar" class="text-white/60 hover:text-mint-vibrant p-0.5 hover:bg-white/5 rounded transition-all shrink-0 ml-1" title="Expandir menu">
+        <button id="btn-toggle-sidebar" aria-label="Recolher ou expandir menu" aria-expanded="true" class="text-white/60 hover:text-mint-vibrant p-0.5 hover:bg-white/5 rounded transition-all shrink-0 ml-1" title="Expandir menu">
           <i data-lucide="chevron-right" class="w-4 h-4"></i>
         </button>
       </div>
 
-      <nav class="flex-1 space-y-1">
-        <a href="#dashboard" class="nav-link active flex items-center gap-2 px-2 py-1.5 text-xs rounded-technical transition-all hover:bg-white/5 group">
+      <nav class="flex-1 space-y-1 overflow-y-auto min-h-0" aria-label="Navegação principal">
+        <a href="#dashboard" class="nav-link active flex items-center gap-2 px-2 py-1.5 text-xs rounded-technical transition-all hover:bg-white/5 group title="Dashboard">
           <i data-lucide="layout-dashboard" class="w-4 h-4 text-white/60 group-hover:text-mint-vibrant shrink-0"></i>
           <span class="sidebar-text whitespace-nowrap">Dashboard</span>
         </a>
-        <a href="#clientes" class="nav-link flex items-center gap-2 px-2 py-1.5 text-xs rounded-technical transition-all hover:bg-white/5 group">
+        <a href="#clientes" class="nav-link flex items-center gap-2 px-2 py-1.5 text-xs rounded-technical transition-all hover:bg-white/5 group title="Clientes">
           <i data-lucide="users" class="w-4 h-4 text-white/60 group-hover:text-mint-vibrant shrink-0"></i>
           <span class="sidebar-text whitespace-nowrap">Clientes</span>
         </a>
-        <a href="#levantamentos" class="nav-link local-only-route flex items-center gap-2 px-2 py-1.5 text-xs rounded-technical transition-all hover:bg-white/5 group">
+        <a href="#levantamentos" class="nav-link local-only-route flex items-center gap-2 px-2 py-1.5 text-xs rounded-technical transition-all hover:bg-white/5 group title="Levantamentos">
           <i data-lucide="map-pin" class="w-4 h-4 text-white/60 group-hover:text-mint-vibrant shrink-0"></i>
           <span class="sidebar-text whitespace-nowrap">Levantamentos</span>
         </a>
-        <a href="#propriedades" class="nav-link flex items-center gap-2 px-2 py-1.5 text-xs rounded-technical transition-all hover:bg-white/5 group">
+        <a href="#propriedades" class="nav-link flex items-center gap-2 px-2 py-1.5 text-xs rounded-technical transition-all hover:bg-white/5 group title="Propriedades">
           <i data-lucide="home" class="w-4 h-4 text-white/60 group-hover:text-mint-vibrant shrink-0"></i>
           <span class="sidebar-text whitespace-nowrap">Propriedades</span>
         </a>
-        <a href="#matriculas" class="nav-link flex items-center gap-2 px-2 py-1.5 text-xs rounded-technical transition-all hover:bg-white/5 group">
+        <a href="#matriculas" class="nav-link flex items-center gap-2 px-2 py-1.5 text-xs rounded-technical transition-all hover:bg-white/5 group title="Matrículas">
           <i data-lucide="file-text" class="w-4 h-4 text-white/60 group-hover:text-mint-vibrant shrink-0"></i>
           <span class="sidebar-text whitespace-nowrap">Matrículas</span>
         </a>
-        <a href="#contagem_pontos" class="nav-link local-only-route flex items-center gap-2 px-2 py-1.5 text-xs rounded-technical transition-all hover:bg-white/5 group">
+        <a href="#contagem_pontos" class="nav-link local-only-route flex items-center gap-2 px-2 py-1.5 text-xs rounded-technical transition-all hover:bg-white/5 group title="Contagem de Pontos">
           <i data-lucide="list-ordered" class="w-4 h-4 text-white/60 group-hover:text-mint-vibrant shrink-0"></i>
           <span class="sidebar-text whitespace-nowrap">Contagem de Pontos</span>
         </a>
-        <a href="#hgo" class="nav-link local-only-route flex items-center gap-2 px-2 py-1.5 text-xs rounded-technical transition-all hover:bg-white/5 group">
+        <a href="#hgo" class="nav-link local-only-route flex items-center gap-2 px-2 py-1.5 text-xs rounded-technical transition-all hover:bg-white/5 group title="Organizador HGO">
           <i data-lucide="folder-tree" class="w-4 h-4 text-white/60 group-hover:text-mint-vibrant shrink-0"></i>
           <span class="sidebar-text whitespace-nowrap">Organizador HGO</span>
         </a>
-        <a href="#fronteira" class="nav-link local-only-route flex items-center gap-2 px-2 py-1.5 text-xs rounded-technical transition-all hover:bg-white/5 group">
+        <a href="#fronteira" class="nav-link local-only-route flex items-center gap-2 px-2 py-1.5 text-xs rounded-technical transition-all hover:bg-white/5 group title="Área de Fronteira">
           <i data-lucide="file-check" class="w-4 h-4 text-white/60 group-hover:text-mint-vibrant shrink-0"></i>
           <span class="sidebar-text whitespace-nowrap">Área de Fronteira</span>
         </a>
-        <a href="#ccir" class="nav-link local-only-route flex items-center gap-2 px-2 py-1.5 text-xs rounded-technical transition-all hover:bg-white/5 group">
+        <a href="#ccir" class="nav-link local-only-route flex items-center gap-2 px-2 py-1.5 text-xs rounded-technical transition-all hover:bg-white/5 group title="Banco CCIR">
           <i data-lucide="database" class="w-4 h-4 text-white/60 group-hover:text-mint-vibrant shrink-0"></i>
           <span class="sidebar-text whitespace-nowrap">Banco CCIR</span>
         </a>
@@ -72,12 +72,12 @@
 
       <div class="mt-auto pt-3 border-t border-white/10 space-y-2.5" id="sidebar-footer">
         <div class="flex items-center gap-2 px-1">
-          <div class="w-7 h-7 rounded-full bg-mint-vibrant/20 border border-mint-vibrant/40 flex items-center justify-center text-[11px] font-bold text-mint-vibrant shrink-0">
+          <div class="w-7 h-7 rounded-full bg-mint-vibrant/20 border border-mint-vibrant/40 flex items-center justify-center text-[11px] font-bold text-mint-vibrant shrink-0" id="sidebar-user-avatar">
             AD
           </div>
           <div class="flex-1 min-w-0 sidebar-text">
-            <p class="text-xs font-semibold truncate">Admin</p>
-            <p class="text-[10px] text-white/40 truncate">Licença Profissional</p>
+            <p id="sidebar-user-name" class="text-xs font-semibold truncate">Admin</p>
+            <p id="sidebar-user-role" class="text-[10px] text-white/40 truncate">Licença Profissional</p>
           </div>
         </div>
         <div class="flex gap-1.5 sidebar-footer-actions">
@@ -85,7 +85,7 @@
             <i data-lucide="settings" class="w-3.5 h-3.5 shrink-0"></i>
             <span class="sidebar-text">Configurações</span>
           </button>
-          <button class="px-2 py-1.5 btn-secondary text-white/40 hover:text-red-400 hover:border-red-400/40 rounded flex items-center justify-center transition" id="btn-sidebar-logout" title="Sair do Sistema">
+          <button class="px-2 py-1.5 btn-secondary text-white/40 hover:text-red-400 hover:border-red-400/40 rounded flex items-center justify-center transition" id="btn-sidebar-logout" title="Sair do Sistema" aria-label="Sair do Sistema">
             <i data-lucide="log-out" class="w-3.5 h-3.5 shrink-0"></i>
           </button>
         </div>
@@ -93,14 +93,14 @@
     </aside>
 
     <!-- Overlay da Sidebar Mobile -->
-    <div id="sidebar-overlay" class="md:hidden"></div>
+    <div id="sidebar-overlay" class="md:hidden" aria-hidden="true"></div>
 
     <!-- Main Content Area -->
     <main class="flex-1 flex flex-col relative min-w-0 overflow-hidden bg-[#09090B]">
       <!-- Topbar: só no mobile (botão de menu). No desktop a navegação fica na sidebar/ribbon e o
            status/acesso à Nuvem fica em Configurações. -->
       <header id="global-topbar" class="h-13 border-b border-white/5 bg-[#111113]/80 backdrop-blur-md px-4 flex items-center gap-3 z-20 shrink-0 md:hidden">
-        <button id="btn-hamburger-mobile" class="p-1.5 hover:bg-white/5 rounded text-white flex items-center justify-center cursor-pointer" title="Menu">
+        <button id="btn-hamburger-mobile" aria-label="Abrir menu" class="p-1.5 hover:bg-white/5 rounded text-white flex items-center justify-center cursor-pointer" title="Menu">
            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
         </button>
         <h2 id="breadcrumb-current" class="text-sm font-semibold text-white tracking-tight">Dashboard</h2>

@@ -317,8 +317,10 @@ const navigate = async (route: string, param: string | null = null) => {
   
   document.querySelectorAll('.nav-link').forEach(link => {
     link.classList.remove('active');
+    link.removeAttribute('aria-current');
     if (link.getAttribute('href') === `#${route}`) {
       link.classList.add('active');
+      link.setAttribute('aria-current', 'page');
     }
   });
 };
@@ -420,10 +422,12 @@ const initApp = () => {
   // Atualiza informações do usuário na barra lateral caso autenticado
   const currentUser = AuthService.getUser();
   if (currentUser) {
-    const userNameEl = document.querySelector('#sidebar-footer .text-sm.font-semibold');
-    const userAvatarEl = document.querySelector('#sidebar-footer .w-8.h-8');
-    if (userNameEl) userNameEl.textContent = currentUser.name;
-    if (userAvatarEl) userAvatarEl.textContent = AuthService.getInitials(currentUser.name);
+    const userNameEl = document.getElementById('sidebar-user-name');
+    const userRoleEl = document.getElementById('sidebar-user-role');
+    const userAvatarEl = document.getElementById('sidebar-user-avatar');
+    if (userNameEl) { userNameEl.textContent = currentUser.name; userNameEl.title = currentUser.name; }
+    if (userRoleEl) userRoleEl.textContent = (currentUser.role || '').toLowerCase() === 'admin' ? 'Administrador' : 'Usuário';
+    if (userAvatarEl) { userAvatarEl.textContent = AuthService.getInitials(currentUser.name); userAvatarEl.title = currentUser.name; }
   }
 
   // Configuração do botão de logout da barra lateral
@@ -483,9 +487,13 @@ const initApp = () => {
         initIcons();
       }
       
-      // Dispara resize global para redimensionar Leaflet automaticamente
+      btnToggleSidebar.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+
+      // Dispara resize global só depois da animação de largura (0.3s), senão o Leaflet mede o tamanho antigo
       window.dispatchEvent(new Event('resize'));
+      setTimeout(() => window.dispatchEvent(new Event('resize')), 320);
     });
+    btnToggleSidebar.setAttribute('aria-expanded', sidebar.classList.contains('sidebar-collapsed') ? 'false' : 'true');
   }
 
   // Controle da sidebar mobile (hamburger e overlay)
@@ -509,6 +517,10 @@ const initApp = () => {
     };
 
     btnHamburger.addEventListener('click', () => toggleMobileSidebar(true));
+    // Ao ampliar a janela para desktop, fecha o estado "aberto" do celular (evita overlay/estado preso)
+    window.matchMedia('(min-width: 768px)').addEventListener('change', (e) => {
+      if (e.matches) toggleMobileSidebar(false);
+    });
     sidebarOverlay.addEventListener('click', () => toggleMobileSidebar(false));
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && sidebar.classList.contains('sidebar-mobile-active')) toggleMobileSidebar(false);
