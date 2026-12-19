@@ -3,15 +3,15 @@
  */
 import L from 'leaflet';
 import type { RouteDef } from '../types';
-import { showToast } from '../utils';
+import { showToast, escapeHtml } from '../utils';
 import { renderDashboardTemplate } from './dashboard/dashboard_template';
 import {
   fetchStatus,
   fetchGeometrias,
-  downloadLocalShapefile
+  downloadLocalShapefile,
+  type ImovelGeo
 } from './dashboard/dashboard_service';
 import {
-  sanitizeHtml,
   NorthArrowControl,
   FullscreenControl,
   enquadrarTodosImoveis,
@@ -41,8 +41,7 @@ export const dashboardRoute: RouteDef = {
         }
       });
 
-
-    // 4. Configuração Inicial do Mapa Leaflet
+    // 2. Configuração Inicial do Mapa Leaflet
     let defaultCenter: [number, number] = [-23.7661, -53.3204];
     let defaultZoom = 14;
     const savedCenter = localStorage.getItem('gerencigeo_dashboard_center');
@@ -51,12 +50,16 @@ export const dashboardRoute: RouteDef = {
 
     if (savedCenter) {
       try {
-        defaultCenter = JSON.parse(savedCenter);
-        hasSavedPosition = true;
-      } catch (e) {}
+        const c = JSON.parse(savedCenter);
+        if (Array.isArray(c) && c.length === 2 && c.every(n => Number.isFinite(n))) {
+          defaultCenter = [c[0], c[1]];
+          hasSavedPosition = true;
+        }
+      } catch { /* posição inválida: usa padrão */ }
     }
-    if (savedZoom) {
-      defaultZoom = parseInt(savedZoom);
+    const zoomNum = parseInt(savedZoom ?? '', 10);
+    if (Number.isFinite(zoomNum)) {
+      defaultZoom = zoomNum;
       hasSavedPosition = true;
     }
 
@@ -123,124 +126,126 @@ export const dashboardRoute: RouteDef = {
     };
 
     // Controle de camadas nativo do Leaflet inicia recolhido para não poluir visualmente
-    let layersControl = L.control.layers(undefined, overlayMaps, { collapsed: true }).addTo(map);
+    const layersControl = L.control.layers(undefined, overlayMaps, { collapsed: true }).addTo(map);
 
-    // 5. Consulta GetFeatureInfo do SIGEF (Módulo Unificado)
+    // 3. Consulta GetFeatureInfo do SIGEF (Módulo Unificado)
     map.on('click', async (e: L.LeafletMouseEvent) => {
       if (!map.hasLayer(sigef)) return;
       await consultarSigefNoMapa(map, e);
     });
 
-    // 6. Geometrias dos Imóveis Locais e Camadas
+    // 4. Geometrias dos Imóveis Locais e Camadas
     const localLayersGroup = L.layerGroup().addTo(map);
-    const localMatriculas: any[] = [];
+    layersControl.addOverlay(localLayersGroup, 'Nossos Imóveis');
+    const poligonos = new Map<number, L.Polygon>();
+    let painel: L.Control | null = null;
 
-    (window as any).downloadLocalShapefile = downloadLocalShapefile;
+    const estadoEl = document.getElementById('map-estado');
+    const estadoMsg = document.getElementById('map-estado-msg');
+    const resumoEl = document.getElementById('dash-resumo');
+    const mostrarEstado = (msg: string | null) => {
+      if (!estadoEl || !estadoMsg) return;
+      estadoEl.style.opacity = msg ? '1' : '0';
+      if (msg) estadoMsg.textContent = msg;
+    };
 
-    const processarGeometrias = (data: any[]) => {
-      if (!data || data.length === 0) return;
+    const focarImovel = (id: number) => {
+      const poly = poligonos.get(id);
+      if (!poly) return;
+      map.fitBounds(poly.getBounds(), { padding: [50, 50], maxZoom: 18 });
+      poly.openPopup();
+    };
 
-      localMatriculas.length = 0;
+    const montarPopup = (item: ImovelGeo): HTMLElement => {
+      const areaHa = Number(item.area_ha);
+      const area = Number.isFinite(areaHa) && areaHa > 0
+        ? areaHa.toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })
+        : '—';
+      const local = [item.municipio, item.uf].filter(Boolean).map(v => escapeHtml(String(v))).join('/') || '—';
+      const el = document.createElement('div');
+      el.className = 'p-3 font-sans min-w-[220px] text-white';
+      el.innerHTML = `
+        <h4 class="text-xs font-mono uppercase tracking-widest text-mint-vibrant font-bold mb-1">${escapeHtml(item.nome_propriedade || '')}</h4>
+        <div class="space-y-1 my-2 py-2 border-t border-b border-white/5 text-[11px]">
+          <p class="text-white/60">Matrícula: <strong class="text-white font-mono font-medium">${escapeHtml(String(item.numero_matricula ?? ''))}</strong></p>
+          <p class="text-white/60">Área CCIR: <strong class="text-white font-mono font-medium">${area} ha</strong></p>
+          <p class="text-white/60">Local: <strong class="text-white font-medium">${local}</strong></p>
+        </div>
+        <button type="button" class="w-full bg-mint-vibrant/20 hover:bg-mint-vibrant/40 border border-mint-vibrant/40 text-mint-vibrant hover:text-white text-[10px] font-mono uppercase tracking-wider font-bold py-2 px-3 rounded shadow transition-all duration-300 flex items-center justify-center gap-1.5 cursor-pointer">
+          <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Shapefile (.ZIP)
+        </button>`;
+      el.querySelector('button')?.addEventListener('click', () => baixarShapefile(item));
+      return el;
+    };
+
+    const baixarShapefile = (m: ImovelGeo) => {
+      downloadLocalShapefile(m.levantamento_id, m.id, String(m.numero_matricula));
+      showToast(`Gerando Shapefile da matrícula ${m.numero_matricula}...`, 'info');
+    };
+
+    const estiloBase = { color: '#10b981', weight: 2, fillColor: '#10b981', fillOpacity: 0.15 };
+
+    const processarGeometrias = (dados: ImovelGeo[]) => {
+      if (mapInstance !== map) return; // tela já foi trocada
+      const imoveis = (dados || []).filter(i => Array.isArray(i.coordenadas) && i.coordenadas.length >= 3);
+
       localLayersGroup.clearLayers();
+      poligonos.clear();
+      if (painel) { map.removeControl(painel); painel = null; }
 
-      data.forEach(item => {
-        localMatriculas.push(item);
-        const latLons = item.coordenadas.map((c: any) => [c.lat, c.lon] as [number, number]);
+      if (imoveis.length === 0) {
+        if (resumoEl) resumoEl.textContent = '';
+        mostrarEstado('Nenhum imóvel com poligonal cadastrado');
+        return;
+      }
 
-        const polygon = L.polygon(latLons, {
-          color: '#10b981',
-          weight: 2,
-          fillColor: '#10b981',
-          fillOpacity: 0.15,
-          className: 'local-parcel-polygon'
-        });
-
-        polygon.on('mouseover', () => {
-          polygon.setStyle({ fillOpacity: 0.35, weight: 3, color: '#059669' });
-        });
-
-        polygon.on('mouseout', () => {
-          polygon.setStyle({ fillOpacity: 0.15, weight: 2, color: '#10b981' });
-        });
-
-        const nomePropriedade = sanitizeHtml(item.nome_propriedade || '');
-        const numeroMatricula = sanitizeHtml(String(item.numero_matricula || ''));
-        const areaHa = parseFloat(item.area_ha || 0).toFixed(4);
-        const municipio = sanitizeHtml(item.municipio || '');
-        const uf = sanitizeHtml(item.uf || '');
-        const popupHtml = `
-          <div class="p-3 font-sans min-w-[220px] text-white">
-            <h4 class="text-xs font-mono uppercase tracking-widest text-mint-vibrant font-bold mb-1">${nomePropriedade}</h4>
-            <div class="space-y-1 my-2 py-2 border-t border-b border-white/5 text-[11px]">
-              <p class="text-white/60">Matrícula: <strong class="text-white font-mono font-medium">${numeroMatricula}</strong></p>
-              <p class="text-white/60">Área CCIR: <strong class="text-white font-mono font-medium">${areaHa} ha</strong></p>
-              <p class="text-white/60">Local: <strong class="text-white font-medium">${municipio}/${uf}</strong></p>
-            </div>
-            <button 
-              onclick="window.downloadLocalShapefile(${item.levantamento_id}, ${item.id}, '${numeroMatricula}')"
-              class="w-full bg-mint-vibrant/20 hover:bg-mint-vibrant/40 border border-mint-vibrant/40 text-mint-vibrant hover:text-white text-[10px] font-mono uppercase tracking-wider font-bold py-2 px-3 rounded shadow transition-all duration-300 flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="inline" style="margin-right: 4px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              Shapefile (.ZIP)
-            </button>
-          </div>
-        `;
-
-        polygon.bindPopup(popupHtml, { className: 'glass-popup', maxWidth: 300 });
+      imoveis.forEach(item => {
+        const latLons = item.coordenadas.map(c => [c.lat, c.lon] as [number, number]);
+        const polygon = L.polygon(latLons, { ...estiloBase, className: 'local-parcel-polygon' });
+        polygon.on('mouseover', () => polygon.setStyle({ fillOpacity: 0.35, weight: 3, color: '#059669' }));
+        polygon.on('mouseout', () => polygon.setStyle({ fillOpacity: 0.15, weight: 2, color: '#10b981' }));
+        polygon.bindTooltip(escapeHtml(item.nome_propriedade || ''), { sticky: true, direction: 'top' });
+        polygon.bindPopup(montarPopup(item), { className: 'glass-popup', maxWidth: 300 });
+        poligonos.set(item.id, polygon);
         localLayersGroup.addLayer(polygon);
       });
 
-      if (localMatriculas.length > 0) {
-        // Se o usuário não tiver uma posição previamente memorizada no localStorage, enquadra TODOS os imóveis
-        if (!hasSavedPosition) {
-          enquadrarTodosImoveis(map, localLayersGroup);
-        }
-
-        overlayMaps["Nossos Imóveis"] = localLayersGroup;
-        if (layersControl) {
-          map.removeControl(layersControl);
-        }
-        layersControl = L.control.layers(undefined, overlayMaps, { collapsed: true }).addTo(map);
-
-        // Painel Flutuante Colapsável e Inteligente
-        map.addControl(criarPainelCamadasLocaisControl(map, localMatriculas, localLayersGroup));
-
-        // Função global para focar no polígono selecionado
-        (window as any).focusLocalPolygon = (matId: number) => {
-          localLayersGroup.eachLayer((layer: any) => {
-            const bounds = layer.getBounds();
-            const pt = bounds.getCenter();
-            const targetMat = localMatriculas.find(x => x.id === matId);
-            if (targetMat && targetMat.coordenadas?.length > 0) {
-              const c1 = layer.getLatLngs()[0][0];
-              const tc1 = targetMat.coordenadas[0];
-              if (Math.abs(c1.lat - tc1.lat) < 1e-6 && Math.abs(c1.lng - tc1.lon) < 1e-6) {
-                map.fitBounds(bounds, { padding: [50, 50], maxZoom: 18 });
-                layer.openPopup(pt);
-              }
-            }
-          });
-        };
+      const totalHa = imoveis.reduce((acc, i) => acc + (Number(i.area_ha) || 0), 0);
+      if (resumoEl) {
+        resumoEl.textContent = `${imoveis.length} ${imoveis.length === 1 ? 'imóvel' : 'imóveis'} · ${totalHa.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} ha`;
       }
+      mostrarEstado(null);
+
+      // Sem posição memorizada pelo usuário, enquadra todos os imóveis
+      if (!hasSavedPosition) enquadrarTodosImoveis(map, localLayersGroup);
+
+      painel = criarPainelCamadasLocaisControl(map, imoveis, localLayersGroup, {
+        onFocar: focarImovel,
+        onShapefile: baixarShapefile
+      });
+      map.addControl(painel);
     };
 
     fetchGeometrias()
-      .then((data: any[]) => {
+      .then(data => {
         localStorage.setItem('gerencigeo_cached_geometrias', JSON.stringify(data));
         processarGeometrias(data);
       })
       .catch(err => {
-        console.error("[Dashboard] Erro ao carregar geometrias:", err);
+        console.error('[Dashboard] Erro ao carregar geometrias:', err);
         const cached = localStorage.getItem('gerencigeo_cached_geometrias');
         if (cached) {
           try {
-            const data = JSON.parse(cached);
-            showToast("Modo offline: Geometrias carregadas a partir do cache local.", "info");
-            processarGeometrias(data);
+            processarGeometrias(JSON.parse(cached));
+            showToast('Modo offline: geometrias carregadas do cache local.', 'info');
+            return;
           } catch (e) {
-            console.error("Erro ao converter dados de cache:", e);
+            console.error('Erro ao converter dados de cache:', e);
           }
         }
+        mostrarEstado('Não foi possível carregar os imóveis');
+        showToast('Falha ao carregar os imóveis do mapa.', 'error');
       });
   },
   cleanup: () => {
