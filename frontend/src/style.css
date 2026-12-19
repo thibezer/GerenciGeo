@@ -167,6 +167,12 @@ select.glass-input option {
 /* ==========================================================================
    Retractable Sidebar (Barra Lateral Retrátil)
    ========================================================================== */
+/* Faixa reta: nenhum elemento da sidebar (links, botões, logo, avatar) tem cantos arredondados */
+#sidebar,
+#sidebar * {
+  border-radius: 0 !important;
+}
+
 #sidebar {
   /* .glass-card força raio com !important; a sidebar encosta nas bordas da tela e não deve ter cantos arredondados */
   border-radius: 0 !important;
