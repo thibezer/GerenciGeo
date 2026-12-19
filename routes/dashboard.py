@@ -1,9 +1,8 @@
 """
-routes/dashboard.py — Status, logs e estatísticas gerais do sistema
+routes/dashboard.py — Status, logs do terminal HGO e geometrias do mapa do dashboard
 """
 import logging
 from fastapi import APIRouter, HTTPException
-from database.repository import HistoricoRinexRepo
 from database.connection import execute_query
 
 router = APIRouter(tags=["Dashboard & Status"])
@@ -23,39 +22,6 @@ def get_status():
 @router.get("/logs")
 def get_logs():
     return {"logs": system_logs}
-
-@router.get("/history")
-def get_history():
-    try:
-        repo = HistoricoRinexRepo()
-        return repo.get_all_ordered()
-    except Exception as e:
-        logging.getLogger(__name__).error(f"Erro ao buscar histórico RINEX: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Erro ao buscar histórico de arquivos RINEX.")
-
-@router.get("/stats")
-def get_stats():
-    try:
-        cli = execute_query("SELECT COUNT(*) as count FROM clientes", fetch_one=True)
-        prop = execute_query("SELECT COUNT(*) as count FROM propriedades", fetch_one=True)
-        prof = execute_query("SELECT COUNT(*) as count FROM profissionais", fetch_one=True)
-        return {
-            "clientes": cli['count'] if cli else 0,
-            "propriedades": prop['count'] if prop else 0,
-            "profissionais": prof['count'] if prof else 0
-        }
-    except Exception:
-        return {"clientes": 0, "propriedades": 0, "profissionais": 0}
-
-@router.delete("/history/{item_id}")
-def delete_history_item(item_id: int):
-    try:
-        repo = HistoricoRinexRepo()
-        repo.delete(item_id)
-        return {"message": "Registro removido"}
-    except Exception as e:
-        logging.getLogger(__name__).error(f"Erro ao deletar item do histórico id={item_id}: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Erro ao remover registro do histórico.")
 
 @router.get("/dashboard/matriculas-geometrias")
 def get_dashboard_matriculas_geometrias():

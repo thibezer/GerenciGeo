@@ -1818,22 +1818,6 @@ if (preg_match('#^/auth/users/(\d+)$#', $route, $m)) {
     jsonResponse(['error' => 'Método não permitido.'], 405);
 }
 
-// 2. Estatísticas do Dashboard
-if ($route === '/stats' || (isset($_GET['action']) && $_GET['action'] === 'stats')) {
-    $pdo = getDb();
-    $totalClientes = (int)$pdo->query("SELECT COUNT(*) FROM clientes")->fetchColumn();
-    $totalProps = (int)$pdo->query("SELECT COUNT(*) FROM propriedades")->fetchColumn();
-    $totalProf = (int)$pdo->query("SELECT COUNT(*) FROM profissionais")->fetchColumn();
-    $totalLevs = (int)$pdo->query("SELECT COUNT(*) FROM levantamentos")->fetchColumn();
-
-    jsonResponse([
-        'clientes' => $totalClientes,
-        'propriedades' => $totalProps,
-        'profissionais' => $totalProf,
-        'levantamentos' => $totalLevs
-    ]);
-}
-
 // 4. Geometrias das Matrículas para o Mapa Geral
 if ($route === '/dashboard/matriculas-geometrias' || (isset($_GET['action']) && $_GET['action'] === 'matriculas-geometrias')) {
     try {
