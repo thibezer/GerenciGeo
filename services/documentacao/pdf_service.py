@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -93,8 +94,22 @@ def html_para_pdf(html: str, timeout: int = 90) -> bytes:
             origem.as_uri(),
         ]
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        proc = subprocess.run(cmd, capture_output=True, timeout=timeout, creationflags=flags)
+        # Sem pipes: o Edge deixa processos filhos vivos e prenderia a leitura. Espera o arquivo aparecer e encerra a árvore.
+        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=flags)
+        try:
+            limite = time.time() + timeout
+            ultimo_tam = -1
+            while time.time() < limite:
+                if destino.exists():
+                    tam = destino.stat().st_size
+                    if tam > 0 and tam == ultimo_tam:
+                        break  # tamanho estável: escrita concluída
+                    ultimo_tam = tam
+                elif proc.poll() is not None and time.time() > limite - timeout + 15:
+                    break  # navegador saiu e nada apareceu
+                time.sleep(0.3)
+        finally:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True, creationflags=flags)
         if not destino.exists() or destino.stat().st_size == 0:
-            erro = (proc.stderr or b"").decode("utf-8", "ignore")[-300:]
-            raise RuntimeError(f"O navegador não gerou o PDF. {erro}".strip())
+            raise RuntimeError("O navegador não gerou o PDF (Edge/Chrome não respondeu).")
         return destino.read_bytes()
